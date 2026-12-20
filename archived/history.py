@@ -49,7 +49,7 @@ def _matches(conn: sqlite3.Connection, q: str) -> list[tuple[int, str, int | Non
     """(id, source, year) of every kept record that holds all the words, oldest first and
     undated last. Without words this reads only the projects_kept_by_year index."""
     sql, params = "SELECT id, source, year FROM projects INDEXED BY projects_kept_by_year WHERE drop_reason IS NULL", []
-    for word in q.split()[:12]:  # every word must appear, like the board's search
+    for word in q.split():  # every word must appear, like the board's search
         sql += " AND (title LIKE ? ESCAPE '\\' OR excerpt LIKE ? ESCAPE '\\' OR source_id LIKE ? ESCAPE '\\')"
         params.extend([_like(word)] * 3)
     rows = [(int(r[0]), r[1], r[2]) for r in conn.execute(sql, params)]
@@ -73,13 +73,13 @@ def _periods(years: dict[int | None, int]) -> list[dict]:
 
 def _decades(years: dict[int | None, int], key: int) -> list[dict]:
     """The decades of one century that hold anything. BC centuries stay whole."""
-    if key <= 0:
+    if key < 0:
         return []
     groups: dict[int, int] = {}
     for year, n in years.items():
         if year is not None and century(year) == key:
             groups[year // 10 * 10] = groups.get(year // 10 * 10, 0) + n
-    return [{"label": f"{d}s", "from": d, "to": d + 9, "count": groups[d]} for d in sorted(groups)]
+    return [{"label": f"{d}s" if d else "1-9", "from": d or 1, "to": d + 9, "count": groups[d]} for d in sorted(groups)]
 
 
 def timeline(conn: sqlite3.Connection, *, source: str | None = None, year_from: int | None = None,

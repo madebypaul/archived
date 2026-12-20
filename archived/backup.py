@@ -15,6 +15,7 @@ import sqlite3
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 from archived import config, db
 from archived.models import SCORE_FIELDS, SOURCE_LABELS
@@ -36,13 +37,18 @@ def _folder(to: str | Path | None, default: str) -> Path:
 
 def backup(to: str | Path | None = None) -> Path:
     """A full copy of the database, checked before it gets its final name."""
-    path = _folder(to, "backups") / f"archived-{datetime.now():%Y%m%d-%H%M%S}.db"
-    part = path.with_suffix(".part")
+    folder = _folder(to, "backups")
+    name = f"archived-{datetime.now():%Y%m%d-%H%M%S}"
+    part = folder / f"{name}-{uuid4().hex[:8]}.part"
     try:
         with closing(db.connect()) as src, closing(sqlite3.connect(part)) as dst:
             src.backup(dst)
             if (state := dst.execute("PRAGMA quick_check").fetchone()[0]) != "ok":
                 raise OSError(f"the copy did not pass its check: {state}")
+        path, n = folder / f"{name}.db", 1
+        while path.exists():  # two in one second: an older backup is never written over
+            n += 1
+            path = folder / f"{name}-{n}.db"
         os.replace(part, path)
     finally:
         part.unlink(missing_ok=True)
@@ -87,8 +93,12 @@ def export(to: str | Path | None = None, scores: bool = False) -> tuple[list[Pat
             out = csv.DictWriter(f, fields)
             out.writeheader()
             out.writerows({k: _cell(v) for k, v in r.items()} for r in rows)
-        for part, path in zip(parts, files):
-            os.replace(part, path)
+        # The CSV goes first: a spreadsheet that has it open locks it, and then both files stay old.
+        try:
+            os.replace(parts[1], files[1])
+        except PermissionError as exc:
+            raise ValueError(f"{files[1]} is open in another program; close it and export again") from exc
+        os.replace(parts[0], files[0])
     finally:
         for part in parts:
             part.unlink(missing_ok=True)

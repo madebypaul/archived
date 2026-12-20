@@ -326,14 +326,16 @@ def test_cli_verify_collects_urls_from_tool_results():
         {"type": "system", "subtype": "init"},
         {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "WebSearch", "input": {}}]}},
         {"type": "user", "message": {"content": [{"type": "tool_result", "content": [
-            {"type": "text", "text": 'Links: [{"title":"A","url":"https://example.org/found"}]'}]}]}},
+            {"type": "text", "text": 'Links: [{"title":"A","url":"https://example.org/found"}]\n'
+                                     'https://example.org/line.\n\nNext https://example.org/caf\u00e9\n'}]}]}},
         {"type": "result", "subtype": "success", "is_error": False, "structured_output": {"ok": 1}},
     ]
     run = Runner(stdout="\n".join(json.dumps(e) for e in events))
     b = S.CliBackend(binary="cli-test", runner=run)
     data, urls, meta = b.verify_json("SYS", "USER", VERIFY_SCHEMA, "another-model")
     cmd, _ = run.calls[0]
-    assert data == {"ok": 1} and urls == ["https://example.org/found"]
+    assert data == {"ok": 1} and urls == [
+        "https://example.org/found", "https://example.org/line", "https://example.org/caf\u00e9"]
     assert _flag(cmd, "--model") == "another-model" and _flag(cmd, "--tools") == "WebSearch"
     assert _flag(cmd, "--allowedTools") == "WebSearch" and _flag(cmd, "--output-format") == "stream-json"
 

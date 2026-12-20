@@ -399,8 +399,9 @@ class CliBackend:
             if ev.get("type") == "user":
                 for block in (_get(ev.get("message") or {}, "content") or []):
                     if isinstance(block, dict) and block.get("type") == "tool_result":
-                        for u in re.findall(r"https?://[^\s<>\"'`)\]}]+", json.dumps(block.get("content"))):
-                            u = u.rstrip(".,;\\")
+                        for u in re.findall(r"https?://[^\s\\<>\"'`)\]}]+",
+                                            json.dumps(block.get("content"), ensure_ascii=False)):
+                            u = u.rstrip(".,;")
                             if u not in urls:
                                 urls.append(u)
             elif ev.get("type") == "result":

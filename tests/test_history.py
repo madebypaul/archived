@@ -72,7 +72,16 @@ def test_counts_apply_every_other_filter(conn):
     assert history.timeline(conn, year_from=1, year_to=3000)["decades"] == []
 
 
+def test_the_first_century_has_decades_too(conn):
+    for year in (5, 14, 19):
+        db.upsert_project(conn, RawRecord(source="ciphers", source_id=f"FAKE-Y{year}", title="Fake scrap", year=year,
+                                          link=f"https://example.org/y{year}"))
+    decades = history.timeline(conn, year_from=1, year_to=99)["decades"]
+    assert [(d["label"], d["from"], d["to"], d["count"]) for d in decades] == [("1-9", 1, 9, 1), ("10s", 10, 19, 2)]
+
+
 def test_search_needs_every_word_and_takes_them_literally(conn):
+    assert history.timeline(conn, q="fake " * 12 + "electric")["total"] == 1
     assert titles(history.timeline(conn, q="LAMP electric")) == ["Fake electric lamp"]
     assert history.timeline(conn, q="100%")["total"] == 8
     assert history.timeline(conn, q="1_0")["total"] == 0  # LIKE wildcards are plain text here

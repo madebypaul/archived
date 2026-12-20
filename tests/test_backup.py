@@ -40,6 +40,31 @@ def test_backup_is_a_full_working_copy(filled):
         assert conn.execute("SELECT note FROM my_status").fetchone()[0] == "FAKE PRIVATE NOTE"
 
 
+def test_two_backups_in_one_second_are_both_kept(filled, monkeypatch):
+    class Frozen(backup.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2000, 1, 2, 3, 4, 5)
+    monkeypatch.setattr(backup, "datetime", Frozen)
+    assert [backup.backup().name for _ in range(2)] == ["archived-20000102-030405.db", "archived-20000102-030405-2.db"]
+    assert len(list((filled / "backups").iterdir())) == 2
+
+
+def test_an_export_that_finds_the_csv_open_changes_nothing(filled, monkeypatch):
+    files, _ = backup.export()
+    before = [f.read_bytes() for f in files]
+    real = backup.os.replace
+
+    def locked(src, dst):
+        if str(dst).endswith(".csv"):
+            raise PermissionError("in use")
+        real(src, dst)
+    monkeypatch.setattr(backup.os, "replace", locked)
+    with pytest.raises(ValueError, match="close it and export again"):
+        backup.export(scores=True)
+    assert [f.read_bytes() for f in files] == before and len(list(files[0].parent.iterdir())) == 2
+
+
 def test_export_holds_only_public_fields(filled):
     (as_json, as_csv), n = backup.export()
     assert n == 2 and {p.name for p in as_json.parent.iterdir()} == {"archive.json", "archive.csv"}
