@@ -104,6 +104,18 @@ SKEPTIC_BY_SOURCE = {
         "You solved exactly the official statement, not a weaker variant.",
         "The proof is checked formally (e.g. Lean) or by an expert; any computation is reproducible from code.",
     ),
+    "physics": (
+        "Ordinary causes are ruled out one by one, and the list of what was ruled out is written down.",
+        "The measurement repeats: another day, another instrument or another open data set gives the same result.",
+        "Any model predicts data it was not fitted to, with honest error bars.",
+        "Recent papers are read first: the question is still open.",
+    ),
+    "medicine": (
+        "Desk research only: published or open data, no testing on people, no medical advice, no cure claims.",
+        "The finding holds in a second, independent record or data set.",
+        "Recent reviews and trial registries are read first: the question is still open.",
+        "Someone qualified has read it before anything is published.",
+    ),
     "skyplates": (
         "Plate defects, emulsion flaws, dust, ghosts and scan artifacts are ruled out on more than one plate or epoch.",
         "Cross-matched against modern catalogs (e.g. Gaia, SIMBAD, VSX): it is not an already-known object.",

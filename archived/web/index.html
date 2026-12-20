@@ -25,6 +25,37 @@ a{color:inherit;text-decoration:none}
 /* top: the wordmark only; the "/" hotkey sits in the search column's header (htop, mc) */
 .top{margin-bottom:26px}
 .top b{letter-spacing:2px;font-size:15px}
+.top{display:flex;align-items:baseline;justify-content:space-between}
+.views{display:flex;gap:22px;font-size:13px}
+.views a{color:var(--dim)}
+.views a:hover{color:var(--fg)}
+.views a[aria-current]{color:var(--fg);text-decoration:underline 1px;text-underline-offset:5px}
+/* history: the whole archive on a timeline */
+#browse{border:1px solid var(--faint);padding:4px 12px 10px;min-width:0}
+#browse legend{font-size:12px;line-height:20px;color:var(--dim);padding:0 5px;margin-left:-5px}
+.ln{display:grid;grid-template-columns:88px 1fr;font-size:13px;line-height:24px}
+.ln>.h{color:var(--dim);font-size:12px}
+.ln>div{display:flex;flex-wrap:wrap;gap:0 20px;min-width:0}
+.ln a{color:var(--mid);white-space:nowrap}
+.ln a i{display:inline-block;font-style:normal;color:var(--dim);font-size:12px;margin-left:7px}
+.ln a:hover{color:var(--fg)}
+.ln a[aria-current]{color:var(--fg);text-decoration:underline 1px;text-underline-offset:4px}
+#hq{width:36ch;margin-top:3px}
+#hsum{font-size:12px;line-height:20px;color:var(--dim);margin-top:6px;min-height:20px}
+.hh,.hr{display:grid;grid-template-columns:88px 1fr 130px 54px;align-items:center}
+.hh{margin-top:12px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
+.hr{padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.hr:hover{background:var(--hover)}
+.hr:focus-visible{outline:0}
+.hr:hover .t,.hr:focus-visible .t{text-decoration:underline;text-underline-offset:4px}
+.hr>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.hr .y,.hr .src{color:var(--mid)}
+.hr .t{font-size:14px;padding-right:16px}
+.hr .s{font-weight:bold}
+.hr .s.no{font-weight:normal;color:var(--faint)}
+.per{padding:26px 0 7px;font-size:12px;letter-spacing:2px;color:var(--fg);border-bottom:1px solid var(--faint);font-weight:normal}
+.hmore{padding:22px 0 0 88px}
+.notyet{font-size:12px;color:var(--dim);white-space:nowrap}
 
 /* controls: two real fieldsets with the legend cut into a 1px border (arXiv); how to rank apart
    from what to show (FluxBB). Under both, one plain status line: the count, what ranks the board,
@@ -209,7 +240,7 @@ a{color:inherit;text-decoration:none}
 <div id="warn" class="warn" hidden></div>
 
 <main id="board">
-<div class="top"><b>archived_</b></div>
+<div class="top"><b>archived_</b><nav class="views" aria-label="views"><a href="#/" aria-current="page">ranked</a><a href="#/history">history</a></nav></div>
 
 <form class="ctl" id="ctl" autocomplete="off" aria-label="rank and filter">
   <fieldset id="g-rank" data-g="rank"><legend id="k-rank">rank by</legend>
@@ -241,6 +272,20 @@ a{color:inherit;text-decoration:none}
 
 <div class="foot"><span id="counts"></span><span id="star"></span><button id="more" class="btn" type="button">FIND MORE</button></div>
 <div class="job" id="job"></div>
+</main>
+
+<main id="history" hidden>
+<div class="top"><b>archived_</b><nav class="views" aria-label="views"><a href="#/">ranked</a><a href="#/history" aria-current="page">history</a></nav></div>
+<fieldset id="browse"><legend>browse</legend>
+  <div class="ln"><span class="h" id="k-hs">source</span><div id="h-src" role="group" aria-labelledby="k-hs"></div></div>
+  <div class="ln"><span class="h" id="k-hc">century</span><div id="h-cen" role="group" aria-labelledby="k-hc"></div></div>
+  <div class="ln" id="l-dec" hidden><span class="h" id="k-hd">decade</span><div id="h-dec" role="group" aria-labelledby="k-hd"></div></div>
+  <div class="ln"><label class="h" for="hq">search</label><div><input class="tb" id="hq" type="search" maxlength="200" placeholder="electric lamp" autocomplete="off" spellcheck="false" aria-label="search titles and descriptions; each word must appear"></div></div>
+</fieldset>
+<p id="hsum" aria-live="polite"></p>
+<div class="hh"><span>YEAR</span><span>RECORD</span><span>SOURCE</span><span>SCORE</span></div>
+<div id="hrows"><div class="empty">loading…</div></div>
+<div class="hmore"><button id="hmore" class="btn" type="button" hidden>SHOW MORE</button></div>
 </main>
 
 <main id="detail" hidden></main>
@@ -851,7 +896,8 @@ a{color:inherit;text-decoration:none}
   /* Every string from the API is untrusted: DOM is built with createElement/textContent only,
      links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
   var STORE = "archived.filters.v1";
-  var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", skyplates: "sky plates"};
+  var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", physics: "physics", medicine: "medicine",
+    skyplates: "sky plates"};
   var STATUS_TABS = [["new", "new"], ["working", "working"], ["solved", "solved"], ["skip", "skipped"], ["dead", "dead"]];
   var NOT_NEXT = ["solved", "skipped", "dead"];  /* models.NOT_NEXT_STATUSES: the NEXT tag skips these */
   var BAR_LABELS = {solvable_now: "solvable now", uncrowded: "not crowded"};
@@ -870,7 +916,9 @@ a{color:inherit;text-decoration:none}
     opts: [], sources: [], years: ["", ""], difficulty: [], budgetMin: "", budgetMax: "", category: null,
     search: "", showHidden: false, starredOnly: false,
     view: null, detailId: null, backOk: false, boardScroll: null, lastOpened: null, lastIndex: -1,
-    drafts: {}, saved: {}, evOpen: null, job: null, jobText: ""};
+    drafts: {}, saved: {}, evOpen: null, job: null, jobText: "",
+    extra: {}, listHash: "#/", histScroll: null,  /* records the board does not hold; the list to go back to */
+    hist: {at: {source: "", from: null, to: null, undated: false, q: ""}, key: null, data: null, rows: [], error: null}};
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, cls, text) {
@@ -972,9 +1020,14 @@ a{color:inherit;text-decoration:none}
 
   /* ----------------------------------------------------------------- state */
   function bound(v) { return v === "" ? null : Number(v); }
+  /* with no source ticked, sources kept "by name only" stay off the board (starred or searched rows still show) */
+  function pickedSources() {
+    if (S.sources.length || S.starredOnly || S.search.trim()) return S.sources;
+    return W.sources.filter(function (s) { return (W.by_name_only || []).indexOf(s) < 0; });
+  }
   function filters() {
     var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
-    return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
+    return {sources: pickedSources(), years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
       budget_min: bound(S.budgetMin), budget_max: bound(S.budgetMax),
       category: S.sources.length === 1 ? S.category : null, search: S.search,
       include_hidden: S.showHidden, starred_only: S.starredOnly};
@@ -996,7 +1049,6 @@ a{color:inherit;text-decoration:none}
     var digits = function (v) { return typeof v === "string" && /^\d{0,5}$/.test(v) ? v : ""; };
     S.opts = canon(d.opts, RANK_OPTS);
     S.sources = canon(d.sources, W.sources);
-    if (S.sources.length === W.sources.length) S.sources = [];
     S.difficulty = canon(d.difficulty, W.difficulty);
     if (S.difficulty.length === W.difficulty.length) S.difficulty = [];
     S.budgetMin = digits(d.budgetMin);
@@ -1044,10 +1096,10 @@ a{color:inherit;text-decoration:none}
   }
   function current(id) {
     for (var i = 0; i < S.all.length; i++) if (S.all[i].id === id) return S.all[i];
-    return null;
+    return S.extra[id] || null;  /* opened from the history, not scored yet */
   }
   function eachCopy(id, fn) {
-    S.all.concat(S.inBudget ? S.inBudget.rows : []).forEach(function (r) { if (r.id === id) fn(r); });
+    S.all.concat(S.inBudget ? S.inBudget.rows : [], S.extra[id] || []).forEach(function (r) { if (r.id === id) fn(r); });
   }
   function ranked() { return R.rank(boardRows(), S.opts, filters()); }
 
@@ -1169,7 +1221,7 @@ a{color:inherit;text-decoration:none}
         b.parentNode.classList.toggle("zero", c === 0 && !b.checked);  /* greyed, never hidden (mc) */
       });
     });
-    var n = ranked().length, all = R.rank(S.all, [], {include_hidden: S.showHidden}).length, box = $("cnt");
+    var n = ranked().length, all = R.rank(S.all, [], {include_hidden: S.showHidden, sources: S.sources.length ? [] : pickedSources()}).length, box = $("cnt");
     box.replaceChildren();
     if (n === all) box.textContent = "all " + all + " match";
     else { box.appendChild(el("b", null, n)); box.appendChild(document.createTextNode(" of " + all + " match")); }
@@ -1559,6 +1611,7 @@ a{color:inherit;text-decoration:none}
     p.appendChild(value instanceof Node ? value : document.createTextNode(String(value)));
     return p;
   }
+  function hasCard(r) { return S.all.indexOf(r) >= 0; }
   function metaEl(r) {
     var m = el("div", "meta");
     var add = function (value, title) {
@@ -1569,6 +1622,7 @@ a{color:inherit;text-decoration:none}
     };
     add(srcLabel(r));
     if (typeof r.year === "number") add(fmtYear(r.year, true, r.year_approx === true), yearTitle(r));
+    if (!hasCard(r)) { if (r.category) add(words(r.category)); return m; }
     if (r.difficulty) add(r.difficulty);
     add(r.cost_usd === null || r.cost_usd === undefined ? "cost unknown" : fmtCost(r.cost_usd) + " to try", costTitle(r));
     if (r.payoff) add("payoff: " + r.payoff);
@@ -1646,9 +1700,9 @@ a{color:inherit;text-decoration:none}
     if (!ok) throw new Error("the browser refused the clipboard");
   }
   function growNote(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; }
-  function backLink(label) {
-    var a = el("a", null, label);
-    a.href = "#/";
+  function backLink() {  /* to the list this page was opened from */
+    var a = el("a", null, /^#\/history/.test(S.listHash) ? "← history" : "← board");
+    a.href = S.listHash;
     a.addEventListener("click", function (e) {
       if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;  /* new tab etc.: the browser's */
       goBoard(e);
@@ -1658,7 +1712,7 @@ a{color:inherit;text-decoration:none}
   function goBoard(e) {
     if (e) e.preventDefault();
     if (S.backOk) history.back();  /* the entry before this one is the board: filters, search and scroll come back */
-    else location.hash = "#/";
+    else location.hash = S.listHash;
   }
   function detailEl(r) {
     var frag = document.createDocumentFragment();
@@ -1666,11 +1720,12 @@ a{color:inherit;text-decoration:none}
     for (var i = 0; i < list.length; i++) if (list[i].id === r.id) { pos = i; break; }
     var opts = S.opts.length ? S.opts.join(" + ") : "best overall";
     var hidden = (W.hidden_statuses || []).indexOf(r.status) >= 0 && !S.showHidden;
-    var where = pos >= 0 ? "#" + (pos + 1) + " of " + list.length :
+    var card = hasCard(r);
+    var where = !card ? "not scored yet" : pos >= 0 ? "#" + (pos + 1) + " of " + list.length :
       hidden ? words(r.status) + ", hidden from the board" : "not on the board with these filters";
     var back = el("div", "back");
-    back.appendChild(backLink("← board"));
-    back.appendChild(el("span", "ctx", where + " · " + opts));
+    back.appendChild(backLink());
+    back.appendChild(el("span", "ctx", card ? where + " · " + opts : where));
     frag.appendChild(back);
 
     var dh = el("div", "dh"), left = el("div"), h1 = el("h1", null, r.title);
@@ -1682,9 +1737,11 @@ a{color:inherit;text-decoration:none}
     left.appendChild(dt);
     left.appendChild(metaEl(r));
     dh.appendChild(left);
-    var big = el("div", "big", R.scoreRow(r, S.opts));
-    big.appendChild(el("small", null, "SCORE"));
-    dh.appendChild(big);
+    if (card) {
+      var big = el("div", "big", R.scoreRow(r, S.opts));
+      big.appendChild(el("small", null, "SCORE"));
+      dh.appendChild(big);
+    }
     frag.appendChild(dh);
 
     var what = section("what it is"), summary = text(r.summary), excerpt = text(r.excerpt);
@@ -1695,10 +1752,12 @@ a{color:inherit;text-decoration:none}
     } else what.appendChild(el("p", "m dim", "no description in the record"));
     frag.appendChild(what);
 
-    var why = section("why nobody did it");
-    why.appendChild(para("m", "why it died: ", words(r.why_it_died) || "unknown"));
-    if (text(r.what_changed)) why.appendChild(para("m", "what changed: ", r.what_changed));
-    frag.appendChild(why);
+    if (card) {
+      var why = section("why nobody did it");
+      why.appendChild(para("m", "why it died: ", words(r.why_it_died) || "unknown"));
+      if (text(r.what_changed)) why.appendChild(para("m", "what changed: ", r.what_changed));
+      frag.appendChild(why);
+    }
 
     if (text(r.first_test) || text(r.physics_risk)) {
       var ft = section("first test");
@@ -1707,16 +1766,18 @@ a{color:inherit;text-decoration:none}
       frag.appendChild(ft);
     }
 
-    var sc = section("scores");
-    sc.appendChild(barsEl(r));
-    if (r.obvious_combination) sc.appendChild(para("m why", null, "obvious combination: rank by patent halves ownable"));
-    if (text(r.why_line)) sc.appendChild(para("m why", null, r.why_line));
-    frag.appendChild(sc);
+    if (card) {
+      var sc = section("scores");
+      sc.appendChild(barsEl(r));
+      if (r.obvious_combination) sc.appendChild(para("m why", null, "obvious combination: rank by patent halves ownable"));
+      if (text(r.why_line)) sc.appendChild(para("m why", null, r.why_line));
+      frag.appendChild(sc);
+    }
 
     var src = section("source"), allowed = allowedLinks(r);
     var p1 = el("p", "src1");
     p1.appendChild(link(r.link, "original record ↗", "u"));
-    p1.appendChild(el("span", "by", scoredBy(r)));
+    if (card) p1.appendChild(el("span", "by", scoredBy(r)));
     src.appendChild(p1);
     src.appendChild(para("m", "record: ", srcLabel(r) + " · " + (r.source_id || "?")));
     if (r.year_approx === true && typeof r.year === "number") src.appendChild(para("m", "year: ", yearTitle(r)));
@@ -1822,13 +1883,14 @@ a{color:inherit;text-decoration:none}
     var sel = focusNote ? [act.selectionStart, act.selectionEnd] : null;
     var r = S.loaded && S.detailId !== null ? current(S.detailId) : null;
     if (S.loadError) {
-      frag.appendChild(el("div", "back")).appendChild(backLink("← board"));
+      frag.appendChild(el("div", "back")).appendChild(backLink());
       frag.appendChild(emptyEl("error"));
     } else if (!S.loaded) {
       frag.appendChild(el("p", "nf", "loading…"));
     } else if (!r) {
-      var nf = el("p", "nf", "not found · ");
-      nf.appendChild(backLink("← board"));
+      if (S.detailId !== null && S.extra[S.detailId] === undefined) loadProject(S.detailId);
+      var nf = el("p", "nf", S.detailId !== null && S.extra[S.detailId] === undefined ? "loading… · " : "not found · ");
+      nf.appendChild(backLink());
       frag.appendChild(nf);
     } else {
       frag.appendChild(detailEl(r));
@@ -1838,6 +1900,147 @@ a{color:inherit;text-decoration:none}
     var ta = host.querySelector("textarea.note");
     if (ta) growNote(ta);
     if (focusNote && ta && ta.dataset.id === focusNote) { ta.focus({preventScroll: true}); ta.setSelectionRange(sel[0], sel[1]); }
+  }
+
+  var loadingProject = null;
+  function loadProject(id) {  /* a record the board does not hold: fetch it once (null = there is none) */
+    if (loadingProject === id) return;
+    loadingProject = id;
+    var done = function (row) {
+      loadingProject = null;
+      S.extra[id] = row;
+      if (S.view !== "detail" || S.detailId !== id) return;
+      renderDetail();
+      var h1 = $("d-title");
+      if (h1) h1.focus({preventScroll: true});
+    };
+    api("/api/project/" + encodeURIComponent(String(id))).then(done, function (err) {
+      if (err.status === 404) done(null);
+      else { loadingProject = null; showError(err); }
+    });
+  }
+
+  /* ----------------------------------------------------------------- history: every record, oldest first */
+  var HIST_PAGE = 200, histSeq = 0, histTimer = null;
+  function histParams(hash) {
+    var q = new URLSearchParams((hash.split("?")[1] || "")), year = function (k) {
+      return /^-?\d{1,5}$/.test(q.get(k) || "") ? Number(q.get(k)) : null;
+    };
+    return {source: W && W.sources.indexOf(q.get("source")) < 0 ? "" : q.get("source") || "", from: year("from"), to: year("to"),
+      undated: q.get("undated") === "1", q: (q.get("q") || "").slice(0, 200)};
+  }
+  function histQuery(h) {
+    var q = new URLSearchParams();
+    if (h.source) q.set("source", h.source);
+    if (h.undated) q.set("undated", "1");
+    else {
+      if (h.from !== null) q.set("from", h.from);
+      if (h.to !== null) q.set("to", h.to);
+    }
+    if (h.q) q.set("q", h.q);
+    return q.toString();
+  }
+  function histHash(h) { var q = histQuery(h); return "#/history" + (q ? "?" + q : ""); }
+  function histWith(change) { return histHash(Object.assign({}, S.hist.at, change)); }
+  function loadHistory(more) {
+    var at = S.hist.at, key = histQuery(at), seq = ++histSeq;
+    var rows = more ? S.hist.rows : [];
+    return api("/api/history?" + (key ? key + "&" : "") + "limit=" + HIST_PAGE + "&offset=" + rows.length).then(function (res) {
+      if (seq !== histSeq) return;
+      S.hist.data = res;
+      S.hist.key = key;
+      S.hist.rows = rows.concat(res.rows);
+      S.hist.error = null;
+      renderHistory();
+    }, function (err) {
+      if (seq !== histSeq) return;
+      S.hist.error = err.message || String(err);
+      renderHistory();
+    });
+  }
+  function facetLink(label, count, on, change) {
+    var a = el("a", null, label);
+    a.href = histWith(change);
+    if (on) a.setAttribute("aria-current", "true");
+    if (count !== null) a.appendChild(el("i", null, count.toLocaleString("en-US")));
+    return a;
+  }
+  function renderFacetLine(host, links) {
+    var act = document.activeElement, i = act ? Array.prototype.indexOf.call(host.children, act) : -1;
+    host.replaceChildren.apply(host, links);
+    if (i >= 0 && host.children[i]) host.children[i].focus({preventScroll: true});
+  }
+  function periodOf(y) {  /* the heading a year sits under: decades in our era, centuries before it */
+    if (typeof y !== "number") return "undated";
+    if (y >= 100) return Math.floor(y / 10) * 10 + "s";
+    if (y >= 0) return "1-99";
+    return y > -100 ? "99-1 BC" : Math.floor(-y / 100) * 100 + "s BC";
+  }
+  function histRow(r) {
+    var a = el("a", "hr"), card = current(r.id), scored = !!card && hasCard(card);
+    a.href = "#/p/" + encodeURIComponent(String(r.id));
+    a.dataset.id = String(r.id);
+    a.appendChild(cell("y", typeof r.year === "number" ? (r.year_approx ? "c. " : "") + yr(r.year) : "", yearTitle(r)));
+    a.appendChild(cell("t", r.title, r.title));
+    a.appendChild(cell("src", srcLabel(r)));
+    a.appendChild(cell(scored ? "s" : "s no", scored ? R.scoreRow(card, S.opts) : "·", scored ? null : "not scored yet"));
+    return a;
+  }
+  function renderHistory() {
+    var h = S.hist, at = h.at, d = h.data, host = $("hrows"), frag = document.createDocumentFragment();
+    if (document.activeElement !== $("hq")) $("hq").value = at.q;
+    if (h.error) {
+      frag.appendChild(el("div", "empty", "could not load the history: " + h.error));
+      host.replaceChildren(frag);
+      return;
+    }
+    if (!d || !W) return;  /* the first answer is on its way */
+    var noYears = {from: null, to: null, undated: false}, all = function (list) {
+      return list.reduce(function (n, x) { return n + x.count; }, 0);
+    };
+    renderFacetLine($("h-src"), [facetLink("all", all(d.sources), !at.source, {source: ""})].concat(d.sources.map(function (s) {
+      return facetLink(SOURCE_NAMES[s.source] || s.source, s.count, at.source === s.source, {source: s.source});
+    })));
+    renderFacetLine($("h-cen"), [facetLink("all", all(d.centuries), at.from === null && at.to === null && !at.undated, noYears)].concat(
+      d.centuries.map(function (c) {
+        var un = c.from === null, on = un ? at.undated : !at.undated && at.from !== null && at.from >= c.from && at.to !== null && at.to <= c.to;
+        return facetLink(c.label, c.count, on, un ? {from: null, to: null, undated: true} : {from: c.from, to: c.to, undated: false});
+      })));
+    $("l-dec").hidden = !d.decades.length;
+    renderFacetLine($("h-dec"), d.decades.map(function (c) {
+      return facetLink(c.label, c.count, at.from === c.from && at.to === c.to, {from: c.from, to: c.to, undated: false});
+    }));
+    var span = typeof d.first === "number" ? " · " + (d.first === d.last ? yr(d.first) : yr(d.first) + " to " + yr(d.last)) : "";
+    $("hsum").textContent = d.total.toLocaleString("en-US") + (d.total === 1 ? " record" : " records") + span;
+    var last = null;
+    h.rows.forEach(function (r) {
+      var p = periodOf(r.year);
+      if (p !== last) frag.appendChild(el("h2", "per", p));
+      last = p;
+      frag.appendChild(histRow(r));
+    });
+    if (!h.rows.length) frag.appendChild(el("div", "empty", "nothing in the archive matches"));
+    host.replaceChildren(frag);
+    var left = d.total - h.rows.length;
+    $("hmore").hidden = left <= 0;
+    $("hmore").textContent = "SHOW " + Math.min(left, HIST_PAGE) + " MORE";
+  }
+  function openHistory(hash) {
+    S.hist.at = histParams(hash);
+    if (S.hist.data && S.hist.key === histQuery(S.hist.at)) { renderHistory(); return Promise.resolve(); }
+    return loadHistory(false);
+  }
+  function bindHistory() {
+    $("hmore").addEventListener("click", function () { loadHistory(true); });
+    $("hq").addEventListener("input", function () {
+      clearTimeout(histTimer);
+      histTimer = setTimeout(function () {  /* typing edits this entry, so Back leaves the search in one step */
+        S.hist.at = Object.assign({}, S.hist.at, {q: $("hq").value.trim()});
+        S.listHash = histHash(S.hist.at);
+        history.replaceState(null, "", S.listHash);
+        loadHistory(false);
+      }, 250);
+    });
   }
 
   /* ----------------------------------------------------------------- footer + jobs */
@@ -1894,7 +2097,7 @@ a{color:inherit;text-decoration:none}
     var more = $("more");
     more.disabled = running || !W;
     more.title = S.sources.length === 1 ? "fetch the next " + FIND_LIMIT + " from " + (SOURCE_NAMES[S.sources[0]] || S.sources[0]) :
-      "fetch the next " + FIND_LIMIT + " across all sources";
+      "fetch the next " + FIND_LIMIT + " records (sky plates only when ticked)";
   }
   function jobLine(job) {
     var p = job.status === "done" && job.result && typeof job.result === "object" ? job.result : (job.progress || {});
@@ -1978,6 +2181,7 @@ a{color:inherit;text-decoration:none}
     var h = location.hash || "", m = /^#\/p\/(\d{1,15})$/.exec(h);
     if (m) return {view: "detail", id: Number(m[1])};
     if (/^#\/p\//.test(h)) return {view: "detail", id: null};  /* not an id: "not found" */
+    if (/^#\/history(\?|$)/.test(h)) return {view: "history", id: null};
     return {view: "board", id: null};
   }
   var BOARD_SPOT = "archived.board";  /* sessionStorage: the board's scroll and opened row survive a reload */
@@ -1990,11 +2194,14 @@ a{color:inherit;text-decoration:none}
       S.lastIndex = all.indexOf($("rows").querySelector('.r[data-id="' + CSS.escape(String(to.id)) + '"]'));
       try { sessionStorage.setItem(BOARD_SPOT, JSON.stringify({y: S.boardScroll, id: to.id, i: S.lastIndex})); } catch (e) { /* storage off */ }
     }
-    S.backOk = was === "board" && to.view === "detail" ? true : (to.view === "detail" ? false : S.backOk);
+    if (was === "history" && to.view === "detail") S.histScroll = window.scrollY;
+    S.backOk = was !== "detail" && was !== null && to.view === "detail" ? true : (to.view === "detail" ? false : S.backOk);
+    if (to.view !== "detail") S.listHash = to.view === "history" ? location.hash : "#/";
     S.view = to.view;
     S.detailId = to.id;
     $("board").hidden = S.view !== "board";
     $("detail").hidden = S.view !== "detail";
+    $("history").hidden = S.view !== "history";
     if (S.view === "detail") {
       S.lastOpened = to.id;
       renderDetail();
@@ -2003,8 +2210,20 @@ a{color:inherit;text-decoration:none}
       if (h1) h1.focus({preventScroll: true});
       return;
     }
+    if (S.view === "history") {
+      document.title = "history · archived_";
+      openHistory(location.hash).then(function () {
+        if (S.view !== "history") return;
+        window.scrollTo(0, was === "detail" && S.histScroll ? S.histScroll : 0);
+        var row = was === "detail" && S.lastOpened !== null ?
+          $("hrows").querySelector('.hr[data-id="' + CSS.escape(String(S.lastOpened)) + '"]') : null;
+        if (row) row.focus({preventScroll: true});
+      });
+      return;
+    }
     document.title = "archived_";
     render();
+    if (was === "history") window.scrollTo(0, 0);
     if (was === "detail") {
       var known = S.boardScroll !== null;
       if (known) window.scrollTo(0, S.boardScroll);
@@ -2020,6 +2239,7 @@ a{color:inherit;text-decoration:none}
   /* ----------------------------------------------------------------- top level */
   function render() {
     if (S.view === "detail") { renderDetail(); renderFoot(); return; }
+    if (S.view === "history") { if (S.hist.key === null && S.hist.data) loadHistory(false); else renderHistory(); renderFoot(); return; }
     if (W) { buildControls(); renderControls(); }
     renderRows();
     renderFoot();
@@ -2033,7 +2253,9 @@ a{color:inherit;text-decoration:none}
     S.counts = res[2];
     S.inBudget = null;
     S.loadError = null;
+    if (S.loaded) S.hist.key = null;  /* new records may have arrived */
     S.loaded = true;
+    S.extra = {};
   }
   function failed(err) {
     S.loadError = err.message || String(err);
@@ -2061,11 +2283,13 @@ a{color:inherit;text-decoration:none}
   function init() {
     if ("scrollRestoration" in history) history.scrollRestoration = "manual";
     bindControls();
+    bindHistory();
     document.addEventListener("keydown", function (e) {
       var t = e.target, typing = t && ((t.tagName === "INPUT" && t.type !== "checkbox") || t.tagName === "TEXTAREA" ||
         t.tagName === "SELECT" || t.isContentEditable);  /* a ticked checkbox still lets "/" through */
       if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
       if (S.view === "board" && e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
+      else if (S.view === "history" && e.key === "/") { e.preventDefault(); $("hq").focus(); $("hq").select(); }
       else if (S.view === "detail" && e.key === "Escape") goBoard(e);
     });
     window.addEventListener("hashchange", route);

@@ -9,11 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-SOURCES = ("patents", "ciphers", "prizes", "skyplates")
+SOURCES = ("patents", "ciphers", "prizes", "physics", "medicine", "skyplates")
+# Left out when a run covers "all" sources: a short fixed list with nothing new to fetch. Ask for it by name.
+BY_NAME_ONLY = ("skyplates",)
 SOURCE_LABELS = {
     "patents": "PATENT",
     "ciphers": "CIPHER",
     "prizes": "PRIZE",
+    "physics": "PHYSICS",
+    "medicine": "MEDICINE",
     "skyplates": "SKY PLATE",
 }
 

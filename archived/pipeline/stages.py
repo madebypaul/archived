@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from archived import config, db, ranking
-from archived.models import PAYOFF, RawRecord, ScoreCard
+from archived.models import BY_NAME_ONLY, PAYOFF, RawRecord, ScoreCard
 from archived.pipeline import scorers as S
 from archived.pipeline.budget import Budget
 from archived.pipeline.gate import is_borderline, physics_gate, soft_physics_flags
@@ -630,7 +630,7 @@ def _collect_pending(conn: sqlite3.Connection, backend: Any, budget: Budget, sum
 def _sources_for_run(source: str | None) -> list[Source]:
     if source:
         return [get_source(source)]
-    found = all_sources()
+    found = [s for s in all_sources() if s.name not in BY_NAME_ONLY]
     if not found:
         raise SourceUnavailable("no sources are installed yet (archived/sources/*.py)")
     return found
