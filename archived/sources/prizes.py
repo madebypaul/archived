@@ -100,6 +100,13 @@ CATEGORIES = (
     "algebraic geometry",
     "computation",
     "mathematical physics",
+    "physics",
+    "chemistry",
+    "biology and medicine",
+    "materials and energy",
+    "computer science",
+    "engineering",
+    "history and archaeology",
     "other",
 )
 
