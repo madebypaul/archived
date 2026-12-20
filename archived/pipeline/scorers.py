@@ -13,7 +13,8 @@ Errors:
 - ScorerError: this one call failed (bad output, timeout, 5xx). Retried once.
 
 ARCHIVED_SCORER unset = auto: anthropic if ANTHROPIC_API_KEY is set, else
-claude-cli if `claude` is on PATH, else none (code-only scorecards).
+claude-cli if `claude` is on PATH or in ~/.local/bin (where its installer puts it),
+else none (code-only scorecards).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -288,8 +290,19 @@ def _anthropic_call(fn: Callable[[], Any]) -> Any:
 # ============================================================================ claude CLI
 
 
+# Where Claude Code's own installer puts the CLI. On Windows this folder may not be on
+# PATH, so `claude` can be installed and logged in and still not be found there.
+CLAUDE_INSTALL_DIR = os.path.join(os.path.expanduser("~"), ".local", "bin")
+
+
 def claude_bin() -> str | None:
-    return _env("ARCHIVED_CLAUDE_BIN") or shutil.which("claude")
+    """ARCHIVED_CLAUDE_BIN, else `claude` on PATH, else the installer's folder."""
+    return _env("ARCHIVED_CLAUDE_BIN") or shutil.which("claude") or _installed_claude()
+
+
+def _installed_claude() -> str | None:
+    path = os.path.join(CLAUDE_INSTALL_DIR, "claude.exe" if os.name == "nt" else "claude")
+    return path if os.path.isfile(path) else None
 
 
 class ClaudeCliBackend:
@@ -316,7 +329,7 @@ class ClaudeCliBackend:
                 output_format: str = "json", effort: str | None = None, max_turns: int | None = None,
                 max_budget_usd: float | None = None) -> list[str]:
         if not self.binary:
-            raise ScorerUnavailable("the `claude` CLI is not on PATH. Install Claude Code, set "
+            raise ScorerUnavailable("the `claude` CLI is not on PATH or in ~/.local/bin. Install Claude Code, set "
                                     "ARCHIVED_CLAUDE_BIN, or pick another ARCHIVED_SCORER.")
         cmd = [self.binary, "-p", "--model", model or self.model, "--output-format", output_format,
                "--json-schema", json.dumps(schema, separators=(",", ":")),

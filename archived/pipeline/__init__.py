@@ -12,12 +12,13 @@ Each also takes an optional keyword `progress=callable(summary_dict)` for live p
 (the server's background jobs use it).
 
 Scorer backend: ARCHIVED_SCORER = anthropic | claude-cli | ollama | none (unset = auto:
-anthropic if ANTHROPIC_API_KEY is set, else claude-cli if `claude` is on PATH, else none).
+anthropic if ANTHROPIC_API_KEY is set, else claude-cli if `claude` is on PATH or in
+~/.local/bin, else none).
 
 Environment (all optional):
     ARCHIVED_SCORE_MODEL     scoring model (default claude-haiku-5-5), effort ARCHIVED_SCORE_EFFORT (low)
     ARCHIVED_VERIFY_MODEL    verify model (default claude-haiku-5-5), effort ARCHIVED_VERIFY_EFFORT (medium)
-    ARCHIVED_CLAUDE_BIN      path to the `claude` CLI (default: found on PATH)
+    ARCHIVED_CLAUDE_BIN      path to the `claude` CLI (default: found on PATH or in ~/.local/bin)
     OLLAMA_URL, OLLAMA_MODEL local Ollama (stage-1 junk check whenever it answers; scorer if chosen)
     ARCHIVED_BATCH           auto (default) | off: Message Batches for >100 records in one anthropic pass
     ARCHIVED_BATCH_MAX_WAIT  seconds to wait for a batch before leaving it pending (default 3600);

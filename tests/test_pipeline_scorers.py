@@ -402,6 +402,21 @@ def test_scorer_selection(monkeypatch):
         S.scorer_name()
 
 
+def test_claude_found_in_the_installer_folder_when_not_on_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(S.shutil, "which", lambda name: None)
+    monkeypatch.setattr(S, "CLAUDE_INSTALL_DIR", str(tmp_path))
+    assert S.claude_bin() is None and S.scorer_name() == "none"
+    exe = tmp_path / ("claude.exe" if S.os.name == "nt" else "claude")
+    exe.write_text("")
+    assert S.claude_bin() == str(exe) and S.scorer_name() == "claude-cli"
+    monkeypatch.setattr(S.shutil, "which", lambda name: "/usr/bin/claude-test")  # PATH wins
+    assert S.claude_bin() == "/usr/bin/claude-test"
+    monkeypatch.setenv("ARCHIVED_CLAUDE_BIN", "/opt/claude-test")  # the explicit setting wins
+    assert S.claude_bin() == "/opt/claude-test"
+    monkeypatch.setenv("ARCHIVED_SCORER", "none")
+    assert S.scorer_name() == "none"
+
+
 def test_code_scorecard_is_conservative_and_valid():
     r = RawRecord(source="prizes", source_id="TEST-1", title="t", year=1900, link="https://example.org/1")
     card = S.code_scorecard(r, {"prize_usd": 1_000_000, "has_wikipedia": True, "github_repos": 3}, "prize")
