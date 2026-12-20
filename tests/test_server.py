@@ -164,6 +164,13 @@ def test_page_is_self_contained_and_never_parses_api_data_as_html():
     assert re.findall(r"<span>(.*?)</span>", hdr) == ["#", "SCORE", "PROJECT", "SOURCE", "LEVEL", "COST", "PAYOFF"]
 
 
+def test_no_page_function_is_silently_replaced_by_a_later_one():
+    # two functions of one name in one scope is no error in JavaScript: the later one wins
+    for ident in ("ranker", "view", "app"):
+        names = re.findall(r"^  (?:async )?function (\w+)", block(page_html(), ident), re.M)
+        assert names and sorted(names) == sorted(set(names)), ident
+
+
 def test_requests_for_other_hosts_are_refused(findings):
     app = server.create_app()
     with TestClient(app, base_url="http://evil.example") as c:
@@ -888,6 +895,11 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.boxesHover = await boxes();
       await page.mouse.move(0, 0);
 
+      // rank by, level, years and budget sit under "more": closed at first, and a reload remembers it open
+      out.moreClosed = !(await page.isVisible("#g-rank"));
+      await page.click("#b-rare");
+      out.moreOpen = await page.isVisible("#g-rank");
+
       // rank by money: instant re-rank in the browser; the hint goes, the frame counts it
       out.hintBefore = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
       await page.click("#g-rank .ck:has-text('money')");
@@ -1370,6 +1382,7 @@ def test_filter_frame_counts_keyboard_and_fields(ui):
     assert ui["yearEditing"] == "-500" and ui["yearShown"] == "500BC" and ui["yearUndo"] == "500BC"
     assert ui["help"] == "500 BC or later"
     assert ui["frameYear"] == "2 set · reset"  # every source ticked counts as no filter
+    assert ui["moreClosed"] is True and ui["moreOpen"] is True
     # reset clears the whole frame: rank, budget and the search; every source, every level and the hunt are ticked
     assert ui["afterReset"] == ["nothing set", "", "", len(SOURCES) + len(DIFFICULTY) + 1]
 

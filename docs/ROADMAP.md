@@ -79,7 +79,8 @@ low one turns out great, that is the signal to adjust. Every tune goes through
 - v1 is built and on `main` (PRs #1 to #3): the leaderboard UI, the filter, the project
   page, the star, the scoring pipeline, 4 sources, prizes beyond math, and the logo. Since then:
   physics and medical, the history view, backup and export, then math, astronomy (which took in
-  the sky plates), lost languages, the first old-report archive, and the `only the hunt` filter.
+  the sky plates), lost languages, the first old-report archive, the `only the hunt` filter, and
+  the `laptop only` switch.
 - The patents file holds about 480k patents. The code filter keeps about 15k, and only a few
   dozen have been scored so far.
 - **Scores are low across the board** (the best are in the 20s out of 100). That is honest:
