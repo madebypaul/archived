@@ -2,7 +2,7 @@
 
     archived find-more [--source S] [--limit 100] [--max-calls 25]
     archived import --source S FILE [--max-calls 25]
-    archived score [--max-calls 25]
+    archived score [--source S] [--max-calls 25]
     archived verify [--top 10] [--rank-by money,recognition] [filters] [--max-calls 25]
     archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950]
                  [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
@@ -202,7 +202,9 @@ def _describe(options: list[str], filters: dict) -> str:
         parts.append("source " + ",".join(filters["sources"]))
     lo, hi = filters["years"]
     if lo is not None or hi is not None:
-        parts.append(f"years {lo if lo is not None else ''}-{hi if hi is not None else ''}")
+        from archived.ranking import format_year
+
+        parts.append(f"years {format_year(lo, '')}-{format_year(hi, '')}")
     if filters["difficulty"]:
         parts.append("difficulty " + ",".join(filters["difficulty"]))
     if filters["budget"] != "any":
@@ -249,7 +251,10 @@ def cmd_score(args: argparse.Namespace) -> int:
     run = _pipeline("run_score", "score")
     conn = _connect()
     try:
-        _print_result(run(conn, args.max_calls))
+        if args.source:
+            _print_result(run(conn, args.max_calls, source=args.source))
+        else:
+            _print_result(run(conn, args.max_calls))
         _print_counts(conn)
     finally:
         conn.close()
@@ -287,15 +292,15 @@ def cmd_top(args: argparse.Namespace) -> int:
             _out(f"no project matches these filters ({counts['ranked']} ranked in total).")
         return EXIT_OK
     _out("")
-    head = (f"{'#':>3}  {'SCORE':>5}  {'ID':>5}  {_clip('PROJECT', 40)}  {'YEAR':>4}  "
+    head = (f"{'#':>3}  {'SCORE':>5}  {'ID':>5}  {_clip('PROJECT', 40)}  {'YEAR':>8}  "
             f"{_clip('SOURCE', 9)}  {_clip('LEVEL', 7)}  {'COST':>8}  {_clip('PAYOFF', 7)}  WHY")
     _out(head)
     _out("-" * len(head.rstrip()) + "-" * 20)
     for r in rows[: args.n]:
-        year = str(r["year"]) if r.get("year") is not None else "?"
+        year = ranking.format_year(r.get("year"))
         cost = f"${r['cost_usd']:,}" if r.get("cost_usd") is not None else "?"
         title = ("NEXT " if r["rank"] == 1 else "") + (r.get("title") or "")
-        _out(f"{r['rank']:>3}  {r['score']:>5}  {r['id']:>5}  {_clip(title, 40)}  {year:>4}  "
+        _out(f"{r['rank']:>3}  {r['score']:>5}  {r['id']:>5}  {_clip(title, 40)}  {year:>8}  "
              f"{_clip(r.get('source_label'), 9)}  {_clip(r.get('difficulty'), 7)}  {cost:>8}  "
              f"{_clip(r.get('payoff'), 7)}  {_clip(r.get('why_line'), 60).rstrip()}")
     _out("")
@@ -398,6 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_import)
 
     p = sub.add_parser("score", help="(re)score records without a current scorecard")
+    p.add_argument("--source", type=_one_source, default=None, help="only this source (default: all)")
     _add_max_calls(p)
     p.set_defaults(func=cmd_score)
 

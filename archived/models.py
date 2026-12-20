@@ -84,7 +84,8 @@ class RawRecord:
     source: str  # one of SOURCES
     source_id: str  # stable id from the source itself, e.g. "US-1781541-A"
     title: str
-    year: int | None  # patent: grant year; cipher: year written; plate: year taken; prize: year first posed
+    year: int | None  # patent: grant year; cipher: year written; plate: year taken; prize: year first posed.
+    # BCE years are negative ints (-1800 = 1800 BCE); None = the source states no year.
     link: str  # URL of the real source record, built only from stored ids
     excerpt: str = ""  # the text the scorer reads (OCR excerpt, description...)
     category: str | None = None  # source-specific category, e.g. "cooling"

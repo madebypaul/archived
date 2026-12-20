@@ -89,7 +89,7 @@ a{color:inherit;text-underline-offset:3px}
 
 <div class="f" id="f-rank"><span class="k">rank by</span></div>
 <div class="f" id="f-source"><span class="k">source</span></div>
-<div class="f" id="f-years"><span class="k">years</span><input class="yr" id="y-from" inputmode="numeric" maxlength="4" placeholder="from" aria-label="from year"> – <input class="yr" id="y-to" inputmode="numeric" maxlength="4" placeholder="to" aria-label="to year"></div>
+<div class="f" id="f-years"><span class="k">years</span><input class="yr" id="y-from" inputmode="numeric" maxlength="5" placeholder="from" aria-label="from year (negative = BCE)" title="negative = BCE"> – <input class="yr" id="y-to" inputmode="numeric" maxlength="5" placeholder="to" aria-label="to year (negative = BCE)" title="negative = BCE"></div>
 <div class="f" id="f-diff"><span class="k">difficulty</span></div>
 <div class="f" id="f-budget"><span class="k">budget</span></div>
 <div class="f" id="f-cat" hidden><span class="k">category</span></div>
@@ -234,6 +234,8 @@ a{color:inherit;text-underline-offset:3px}
     var BASE = W.base, BOOSTS = W.boosts, OPTIONS = W.options, SOURCES = W.sources, DIFF = W.difficulty;
     var HIDDEN = W.hidden_statuses || ["skipped", "dead"];
     var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
+    var AT1 = W.cheapness && typeof W.cheapness.at_1usd === "number" ? W.cheapness.at_1usd : 200;
+    var PER_DECADE = W.cheapness && typeof W.cheapness.per_decade === "number" ? W.cheapness.per_decade : 50;
     var LIMIT = typeof W.budget_limit_usd === "number" ? W.budget_limit_usd : 1000;
     var SOURCE_ALIASES = {};
     Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
@@ -262,7 +264,7 @@ a{color:inherit;text-underline-offset:3px}
       var c = pyFloat(cost);
       if (Number.isNaN(c)) return UNKNOWN;
       if (c <= 0) return 100;
-      return Math.max(0, Math.min(100, 200 - 50 * Math.log10(c)));
+      return Math.max(0, Math.min(100, AT1 - PER_DECADE * Math.log10(c)));
     }
     function num(row, key) {
       var v = row[key];
@@ -490,6 +492,17 @@ a{color:inherit;text-underline-offset:3px}
     if (c < 999500) return "$" + Math.round(c / 1000) + "k";
     return "$" + (c / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
   }
+  function cleanYear(s) {
+    /* digits with an optional leading minus (BCE), at most 4 digits */
+    s = String(s || "");
+    var neg = /^\s*-/.test(s);
+    var digits = s.replace(/\D/g, "").slice(0, 4);
+    return (neg ? "-" : "") + digits;
+  }
+  function fmtYear(y, short) {
+    if (y === null || y === undefined || typeof y !== "number") return "?";
+    return y < 0 ? String(-y) + (short ? "BC" : " BCE") : String(y);
+  }
   function words(code) { return String(code || "").toLowerCase().replace(/_/g, " "); }
 
   /* ----------------------------------------------------------------- api */
@@ -518,7 +531,8 @@ a{color:inherit;text-underline-offset:3px}
 
   /* ----------------------------------------------------------------- state */
   function filters() {
-    return {sources: S.sources, years: [S.years[0] || null, S.years[1] || null], difficulty: S.difficulty,
+    var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
+    return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
       budget: S.budget, category: S.sources.length === 1 ? S.category : null, search: S.search,
       include_hidden: S.showHidden};
   }
@@ -540,7 +554,7 @@ a{color:inherit;text-underline-offset:3px}
     S.difficulty = only(d.difficulty, W.difficulty);
     S.budget = d.budget === "<1k" ? "<1k" : "any";
     var yr = Array.isArray(d.years) ? d.years : [];
-    S.years = [0, 1].map(function (i) { return typeof yr[i] === "string" ? yr[i].replace(/\D/g, "").slice(0, 4) : ""; });
+    S.years = [0, 1].map(function (i) { return typeof yr[i] === "string" ? cleanYear(yr[i]) : ""; });
     S.category = typeof d.category === "string" && d.category ? d.category : null;
     S.search = typeof d.search === "string" ? d.search.slice(0, 200) : "";
     S.showHidden = d.showHidden === true;
@@ -621,11 +635,11 @@ a{color:inherit;text-underline-offset:3px}
     t.title = r.title || "";
     p.appendChild(t);
     if (first) p.appendChild(el("span", "tag", "NEXT"));
-    var year = r.year === null || r.year === undefined ? "?" : String(r.year);
+    var year = fmtYear(r.year, true);
     d.appendChild(cell(first ? "s" : "", r.rank));
     d.appendChild(cell("s", r.score));
     d.appendChild(p);
-    d.appendChild(cell(first ? "" : "dim", year));
+    d.appendChild(cell(first ? "" : "dim", year, typeof r.year === "number" && r.year < 0 ? fmtYear(r.year) : null));
     d.appendChild(cell("w", r.source_label || r.source));
     d.appendChild(cell(first ? "" : "w", r.difficulty));
     d.appendChild(cell("w wy", r.why_line, r.why_line));
@@ -977,7 +991,7 @@ a{color:inherit;text-underline-offset:3px}
     $("q").addEventListener("keydown", function (e) { if (e.key === "Escape") $("q").blur(); });
     ["y-from", "y-to"].forEach(function (id, i) {
       $(id).addEventListener("input", function () {
-        var v = $(id).value.replace(/\D/g, "").slice(0, 4);
+        var v = cleanYear($(id).value);
         if (v !== $(id).value) $(id).value = v;
         S.years[i] = v;
         changed();

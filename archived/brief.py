@@ -255,7 +255,7 @@ def render_brief(
     add(f"- Source: {label} ({source})")
     add(f"- Source id: `{clean(project.get('source_id'), 120).replace('`', '')}`")
     add(f"- Title: {title}")
-    add(f"- Year: {project.get('year') if project.get('year') is not None else 'unknown'}")
+    add(f"- Year: {ranking.format_year(project.get('year'), 'unknown')}")
     if project.get("category"):
         add(f"- Category: {clean(project.get('category'), 60)}")
     add(f"- Link: <{link}>" if link else "- Link: (missing or not an http(s) URL; check the source)")
@@ -450,7 +450,7 @@ def render_starred(rows: list[dict]) -> str:
         out.append("")
         out.append(f"- Score {r['score']} · {r.get('source_label') or r['source']} · "
                    f"`{clean(r.get('source_id'), 120).replace('`', '')}` · "
-                   f"year {r.get('year') if r.get('year') is not None else 'unknown'} · "
+                   f"year {ranking.format_year(r.get('year'), 'unknown')} · "
                    f"archived id {r['id']}")
         out.append(f"- Link: <{link}>" if link else "- Link: (missing)")
         out.append(f"- Level {clean(r.get('difficulty'))} · cost {_money(r.get('cost_usd'))} · "

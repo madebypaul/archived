@@ -1,12 +1,165 @@
 # archived
 
-A private index of old problems that modern tools can now solve: expired patents,
-unsolved historical ciphers, open prize problems, and a century of sky plates.
-archived finds them, scores them, and ranks the best one to research next.
-It does not solve them. That happens in a Claude Code session, started from a
-SOLVE brief.
+A private, local index of old problems that modern tools may now solve: expired
+patents, unsolved historical ciphers, open prize problems, a century of sky plates.
 
-> `findings/` holds everything private (database, caches, briefs) and is never
-> committed. It stays private until any provisional patent is filed.
+- It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
+- It **does not solve** anything. Solving happens in a normal Claude Code session,
+  started from a SOLVE brief (`archived brief ID`).
+- Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference:
+  [docs/mockup.html](docs/mockup.html) (its rows are fake samples).
 
-Full design: [docs/SPEC.md](docs/SPEC.md). Setup and usage land with v1.
+## Privacy rule
+
+- Everything private lives in `findings/` (gitignored): database, caches, downloads,
+  imports, briefs, exports, notes.
+- `findings/ stays private until any provisional patent is filed. Old patents are
+  public; your improvement is the secret.` (printed at every CLI start)
+- Nothing is deleted: junk stays in the DB with a `drop_reason`; old scorecards stay.
+- Requests send only `User-Agent: archived/0.1 (personal research index)`. No
+  personal details go into any request.
+- Scraped text is untrusted data: escaped in the UI, never executed, and the scorer
+  is told it is data, not instructions.
+
+## Install
+
+- Python 3.11+.
+- `pip install -r requirements.txt` (or `pip install -e ".[dev,parquet,bigquery]"`).
+- Run it as `archived ...` (after `pip install -e .`) or `python3 -m archived ...`.
+- Tests: `pytest` (no network; about 380 tests, a few seconds).
+
+## .env
+
+- `cp .env.example .env`, then fill in what you use. Every value is optional.
+- Real environment variables win over `.env`.
+- Main keys: `ARCHIVED_SCORER`, `ARCHIVED_SCORE_MODEL` (default `claude-haiku-5-5`),
+  `ARCHIVED_VERIFY_MODEL` (default `claude-sonnet-5-5`), `ANTHROPIC_API_KEY`,
+  `OLLAMA_URL` / `OLLAMA_MODEL`, `GOOGLE_CLOUD_PROJECT`, `ARCHIVED_BQ_MAX_GB`,
+  `ARCHIVED_FINDINGS_DIR` (default `./findings`).
+- Tuning keys (commented in `.env.example`): `ARCHIVED_SCORE_EFFORT` (low),
+  `ARCHIVED_VERIFY_EFFORT` (medium), `ARCHIVED_CLAUDE_BIN`, `ARCHIVED_BATCH`
+  (auto|off), `ARCHIVED_BATCH_MAX_WAIT` (3600 s), `ARCHIVED_PATENT_CATEGORIES`,
+  `ARCHIVED_WIKI_MIN_INTERVAL` (6.5 s), `ARCHIVED_DECODE_MIN_INTERVAL` (3 s),
+  `DASCHLAB_API_KEY`.
+
+## Scorer setup (`ARCHIVED_SCORER`)
+
+| backend | what it uses | setup |
+|---|---|---|
+| `claude-cli` | your **Claude subscription** through the `claude` CLI (`claude -p --model claude-haiku-5-5 --output-format json`, all tools off, nothing saved) | install Claude Code and log in once (`claude`); set `ARCHIVED_CLAUDE_BIN` if it is not on PATH |
+| `anthropic` | the official `anthropic` SDK; Message Batches for runs over 100 records | run `ant auth login`, or set `ANTHROPIC_API_KEY` |
+| `ollama` | a local model at `OLLAMA_URL` (`/api/chat`, JSON schema) | optional: `ollama pull llama3.1:8b` |
+| `none` | code-only cards from code signals, conservative defaults | nothing; the board works with no AI |
+
+- Unset = auto: `anthropic` if a key is set, else `claude-cli` if `claude` is on
+  PATH, else `none`.
+- Ollama is also the optional stage-1 junk check: it runs whenever `OLLAMA_URL`
+  answers, only for borderline records.
+- `archived verify` needs web search: `anthropic` or `claude-cli` only.
+- Every model call counts toward `--max-calls` (default 25 per run, all stages).
+
+## BigQuery setup (patents live fetch)
+
+- `pip install google-cloud-bigquery`
+- Create or pick a Google Cloud project with the BigQuery API on; set
+  `GOOGLE_CLOUD_PROJECT=<project-id>` in `.env`. Queries bill to it (1 TB/month free).
+- `gcloud auth application-default login` (or point `GOOGLE_APPLICATION_CREDENTIALS`
+  at a service-account key).
+- Table: `patents-public-data.patents.publications`, US utility grants 1880-1995.
+- Every query is dry-run first; `ARCHIVED_BQ_MAX_GB` (default 900) caps one whole
+  fetch, and each job carries `maximum_bytes_billed`.
+- Cost warning: stage 2 reads `description_localized`, and BigQuery bills whole
+  columns, so one fetch can scan hundreds of GB. Fetch big batches, and start with a
+  small `ARCHIVED_BQ_MAX_GB` to see the dry-run numbers.
+- No BigQuery? Import bulk files instead (see the source table below).
+
+## CLI
+
+```
+archived find-more [--source S] [--limit 100] [--max-calls 25]   fetch new records -> stages 0-2
+archived import --source S FILE [--max-calls 25]                  local bulk file -> stages 0-2
+archived score [--source S] [--max-calls 25]                       score records with no current card
+archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
+archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
+             [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
+archived brief ID                     findings/briefs/<id>-<slug>.md (the SOLVE brief)
+archived export-starred               findings/starred.md
+archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
+archived status ID STATUS [--note T]  new | starred | skipped | working | solved | dead
+archived counts                       scanned | dropped | scored | ranked
+```
+
+- `--source` takes `patents`, `ciphers`, `prizes`, `skyplates` (or `sky plates`).
+  On `top`/`verify` it can repeat or be a comma list. Without it, `find-more` splits
+  `--limit` across all sources and skips the unreachable ones.
+- `--rank-by`: `overall`, `money`, `patent`, `recognition`, `cheapest`, `impact` (any mix).
+- `--years`: `1800-1950`, `1900-`, `--years=-1950` (up to 1950), `1900`;
+  BCE as `500BCE-1950` or `--years=-500..1950`.
+- `--budget 1k` keeps cost <= $1,000 or unknown. `--all` shows skipped/dead too.
+- Exit codes: 0 ok, 1 error or source unavailable, 2 bad usage, 3 missing part/package.
+
+## Scoring pipeline
+
+- **Stage 0, code (free):** the source's `prefilter` plus a global physics gate
+  (perpetual motion, over-unity, free-energy, reactionless drives...). Dropped
+  records stay in the DB with the reason.
+- **Stage 1, ollama (optional):** "is this junk?" for borderline records only.
+- **Stage 2, scorecard:** one call per record returns the whole ScoreCard as strict
+  JSON (no id or URL fields). Code signals (prize_usd, has_wikipedia, years_open,
+  CPC codes...) go in as facts and are stored in `evidence`, with one reason per field.
+  `None` in a signal means unknown.
+- **Stage 3, verify:** `archived verify --top 10` has a Sonnet 5.5 agent with web search
+  re-check crowded, recognition, prize reality, prior art and difficulty. It writes a
+  new `verified` card and keeps only URLs the search actually returned. It never
+  touches a record's link.
+- Nothing re-runs: records dedupe on `(source, source_id)`; stage 2 skips records whose
+  newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
+- Validation clamps scores to 0-100, normalises choices, retries invalid output once,
+  and stops after 3 failed calls in a row.
+
+## Ranking math
+
+- Fields: `solvable_now, proof, payout, ownable, recognition, impact, uncrowded, cheapness`.
+- `uncrowded = 100 - crowded`.
+- `cheapness = clamp(200 - 50*log10(cost_usd), 0, 100)`: 100 at $100 or less, 50 at
+  $1,000, 0 at $10,000+; unknown cost = 50.
+- `weights = 1.0 per field + the boosts of every chosen option`:
+  money +1 payout; patent +1 ownable; recognition +1 recognition, +0.5 proof;
+  cheapest +1 cheapness; impact +1 impact; overall = no boost.
+- `score = floor(sum(w*v) / sum(w) + 0.5)` (half-up, identical in Python and the browser).
+- `patent` chosen and `obvious_combination` set: `ownable` is halved first.
+- Ties: higher proof, then lower cost (unknown last), then title A-Z.
+- Filters: sources, years, difficulty, budget, category (one source only), search;
+  skipped/dead hidden unless asked. The UI re-ranks in the browser with the same math
+  (it self-checks against Python's results on load).
+
+## Add a source
+
+1. Add the name to `models.SOURCES` and a label to `models.SOURCE_LABELS`.
+2. Create `archived/sources/<name>.py` with a `Source` subclass
+   (`archived/sources/base.py`): `fetch(limit, state)`, `import_file(path)`,
+   `prefilter(rec)`, and optionally `code_signals`, `scoring_context`,
+   `default_payoff`, `categories`. End the module with `SOURCE = MySource()`.
+3. Real data only: ids and links come from the source record, never from a model.
+   Missing credentials or network: raise `SourceUnavailable` with the exact fix.
+4. A seed file, if any, goes in `archived/sources/data/<name>_seed.json`, every entry
+   with `verified_url` and `verified_on` from a page you actually fetched.
+5. Add `tests/test_source_<name>.py` with small fixtures and no network.
+
+## Source status (v1, checked 2026-12-20)
+
+| source | live `fetch` | needs credentials | offline |
+|---|---|---|---|
+| patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates). **Not yet run against real BigQuery**: the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
+| ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
+| prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 9-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards); `import` YAML/JSON/JSONL/CSV/Parquet |
+| skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
+
+## Known limits
+
+- "Best overall" weighs all eight fields equally, so a famous, $0, huge-prize problem
+  (P vs NP) can rank first even with `solvable_now` near 0. Use the difficulty filter
+  (easy, medium) until the ranking gets a feasibility gate.
+- The anthropic backend, `verify` (both backends) and Ollama have only been tested
+  with mocks; `claude-cli` scoring has been run live.
+- `import_file` loads a whole file into memory; split multi-GB bulk files first.

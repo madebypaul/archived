@@ -18,6 +18,8 @@ title A-Z (case-insensitive), then id.
 Filters (a dict; every key optional):
   sources        iterable of source names (empty/None = all)
   years          (from, to) inclusive, either end None; or "1800-1950" / "1800-" / "-1950" / "1900".
+                 BCE years are negative ints (models.RawRecord.year); as text write
+                 "500BCE-1950", "-500..1950" or "1800BC-1450BC". "-1950" alone means "up to 1950".
                  Unknown year is excluded only when a range is set.
   difficulty     iterable of difficulty levels (empty = all)
   budget         "<1k" (alias "1k"): cost <= 1000 or unknown;  "any"/None: no limit
@@ -30,6 +32,7 @@ Filters (a dict; every key optional):
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -47,6 +50,8 @@ from archived.models import (
 BUDGET_LIMIT_USD = 1000
 BUDGETS = ("<1k", "any")
 UNKNOWN_COST_CHEAPNESS = 50.0
+CHEAPNESS_AT_1USD = 200.0  # cheapness = clamp(CHEAPNESS_AT_1USD - CHEAPNESS_PER_DECADE * log10(cost), 0, 100)
+CHEAPNESS_PER_DECADE = 50.0
 
 # Friendly spellings accepted by the CLI and API ("best overall", "sky plates", "PATENT"...).
 _OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
@@ -74,7 +79,7 @@ def cheapness(cost_usd: float | int | None) -> float:
         return UNKNOWN_COST_CHEAPNESS
     if cost <= 0:
         return 100.0
-    return max(0.0, min(100.0, 200.0 - 50.0 * math.log10(cost)))
+    return max(0.0, min(100.0, CHEAPNESS_AT_1USD - CHEAPNESS_PER_DECADE * math.log10(cost)))
 
 
 # ----------------------------------------------------------------------------- options
@@ -195,9 +200,23 @@ def normalize_budget(value: Any) -> str:
     return key
 
 
+_YEAR_TOKEN = r"(?:(-?\d+)\s*(BCE|BC|CE|AD)?)"
+_YEAR_RANGE = re.compile(rf"^\s*{_YEAR_TOKEN}?\s*(?:(\.\.|\bto\b|-)\s*{_YEAR_TOKEN}?)?\s*$", re.IGNORECASE)
+
+
+def _year_value(num: str | None, era: str | None) -> int | None:
+    if num is None:
+        return None
+    n = int(num)
+    if era and era.upper() in ("BCE", "BC"):
+        return -abs(n)
+    return n
+
+
 def parse_years(value: Any) -> tuple[int | None, int | None]:
     """"1800-1950" -> (1800, 1950); "1800-" -> (1800, None); "-1950" -> (None, 1950);
-    "1900" -> (1900, 1900); (a, b) / [a, b] / {"from": a, "to": b} pass through."""
+    "1900" -> (1900, 1900); "500BCE-1950" / "-500..1950" -> (-500, 1950) (BCE years are negative);
+    (a, b) / [a, b] / {"from": a, "to": b} pass through."""
     if value is None or value == "":
         return (None, None)
     if isinstance(value, Mapping):
@@ -207,11 +226,18 @@ def parse_years(value: Any) -> tuple[int | None, int | None]:
             raise ValueError(f"years must be (from, to), got {value!r}")
         lo, hi = value
     else:
-        text = str(value).strip().replace("–", "-").replace("—", "-").replace("..", "-")
-        if "-" in text:
-            lo, _, hi = text.partition("-")
-        else:
-            lo = hi = text
+        text = str(value).strip().replace("\u2013", "-").replace("\u2014", "-").replace("\u2212", "-")
+        if re.fullmatch(r"-\s*\d+", text):  # "-1950": everything up to 1950 (CLI convention)
+            return (None, int(text.replace("-", "").strip()))
+        m = _YEAR_RANGE.match(text)
+        if not m or not (m.group(1) or m.group(4)):
+            raise ValueError(f"bad years {value!r}; use e.g. 1800-1950, 1900-, -1950 or 500BCE-1950")
+        lo_i = _year_value(m.group(1), m.group(2))
+        hi_i = _year_value(m.group(4), m.group(5)) if m.group(3) else lo_i
+        if lo_i is not None and hi_i is not None and lo_i > hi_i:
+            lo_i, hi_i = hi_i, lo_i
+        return (lo_i, hi_i)
+
     def to_int(v: Any) -> int | None:
         if v is None or (isinstance(v, str) and v.strip() == ""):
             return None
@@ -223,6 +249,17 @@ def parse_years(value: Any) -> tuple[int | None, int | None]:
     if lo_i is not None and hi_i is not None and lo_i > hi_i:
         lo_i, hi_i = hi_i, lo_i
     return (lo_i, hi_i)
+
+
+def format_year(year: Any, unknown: str = "?") -> str:
+    """Display form of a stored year: 1930 -> "1930", -1800 -> "1800 BCE", None -> unknown."""
+    if year is None or isinstance(year, bool):
+        return unknown
+    try:
+        y = int(year)
+    except (TypeError, ValueError):
+        return unknown
+    return f"{-y} BCE" if y < 0 else str(y)
 
 
 def make_filters(
@@ -351,7 +388,9 @@ def weights_payload(categories: Mapping[str, Iterable[str]] | None = None) -> di
         "sources": list(SOURCES),
         "source_labels": dict(SOURCE_LABELS),
         "categories": {k: list(v) for k, v in categories.items()},
-        "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "formula": "clamp(200 - 50*log10(cost), 0, 100); cost<=0 -> 100"},
+        "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "at_1usd": CHEAPNESS_AT_1USD,
+                      "per_decade": CHEAPNESS_PER_DECADE,
+                      "formula": "clamp(200 - 50*log10(cost), 0, 100); cost<=0 -> 100"},
         "budget_limit_usd": BUDGET_LIMIT_USD,
         "hidden_statuses": list(HIDDEN_STATUSES),
         "rounding": "half-up (Math.round)",

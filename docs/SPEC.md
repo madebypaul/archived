@@ -75,6 +75,12 @@ add_calls(conn, run_id: int, n: int = 1) -> int            # returns calls used 
 counts(conn) -> dict                                        # scanned, dropped, scored, ranked
 ```
 
+`source_state` also holds one reserved row, `_pipeline` (pending Message Batches);
+it is not a source and the server/UI ignore it.
+
+`RawRecord.year`: BCE years are negative ints (`-1800` = 1800 BCE); `None` = the
+source states no year. Displays write them as `1800 BCE`.
+
 Board row (one per non-dropped project that has a scorecard):
 ```json
 {"id": 1, "source": "patents", "source_label": "PATENT", "source_id": "US-1781541-A",
@@ -90,17 +96,25 @@ Board row (one per non-dropped project that has a scorecard):
 ## Ranking (`ranking.py`, mirrored in JS from `/api/weights`)
 
 - Fields: `models.RANK_FIELDS`. `uncrowded = 100 - crowded`.
-  `cheapness = 100` at $0, `~50` at $1,000, `0` at $10,000+ (log10 scale, clamp);
-  unknown cost -> 50.
+  `cheapness = clamp(200 - 50*log10(cost_usd), 0, 100)`: 100 at $100 or less
+  (cost <= 0 -> 100), 50 at $1,000, 0 at $10,000+; unknown cost -> 50.
+  `/api/weights` carries the constants (`cheapness.at_1usd`, `per_decade`, `unknown`)
+  and the server adds each row's exact Python `cheapness` to `/api/board` rows, so the
+  browser ranks with the same float.
 - Selected options (any combination of `models.RANK_OPTIONS`, empty = overall):
   `weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt])`.
-  `score = round(sum(w*v) / sum(w))`.
+  `score = round_half_up(sum(w*v) / sum(w))` where `round_half_up(x) = floor(x + 0.5)`
+  (the same as JS `Math.round`; Python's banker's `round()` is NOT used).
 - `patent` selected and `obvious_combination` true -> `ownable` halved before scoring.
 - Ties: higher `proof`, then lower `cost_usd` (unknown last), then title A-Z.
 - Filters: `sources` (set), `years` (from, to inclusive; unknown year excluded only
   when a range is set), `difficulty` (set), `budget` (`<1k`: cost <= 1000 or unknown;
   `any`), `category` (only when exactly one source is selected), text search over
   title/why_line/excerpt. Hidden statuses (`skipped`, `dead`) excluded unless asked.
+- The filters dict (CLI -> `run_verify` -> `rank`, and `ranking.make_filters`) has the keys
+  `sources`, `years` `(from, to)`, `difficulty`, `budget` (`"<1k"` | `"any"`), `category`,
+  `search`, `include_hidden`. Years as text: `1800-1950`, `1900-`, `-1950` (= up to 1950),
+  `1900`, and BCE as `500BCE-1950` or `-500..1950`.
 - `rank(rows, options, filters) -> list[dict]` adds `score` and `rank` keys.
 
 ## Pipeline (`pipeline/`)
@@ -113,6 +127,8 @@ Stages, each result saved so nothing re-runs:
 2. **llm scorecard**: one call per record returns the whole ScoreCard (structured
    JSON, strict schema). Code signals from `source.code_signals` are given to the
    model as facts and stored in evidence. Default model `claude-haiku-5-5`, low effort.
+   A `None` code signal means unknown (never 0 or false); a non-USD prize has
+   `prize_usd = None` plus `prize_amount` and `prize_currency` (no invented exchange rate).
 3. **verify** (`archived verify --top 10 [filters]`): a Sonnet 5.5 agent with web
    search checks the top N for the chosen filters: crowded, recognition, prize
    reality, prior art, difficulty. Writes a new card with `stage="verified"` and the
@@ -134,13 +150,18 @@ Scorer backends (`ARCHIVED_SCORER`):
 ```
 archived find-more [--source S] [--limit 100] [--max-calls 25]   # fetch -> stages 0-2
 archived import --source S FILE [--max-calls 25]                  # local bulk file -> stages 0-2
-archived score [--max-calls 25]                                    # (re)score unscored records
+archived score [--source S] [--max-calls 25]                       # (re)score unscored records
 archived verify [--top 10] [--rank-by money,recognition] [...filters]
 archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget 1k|any]
 archived brief ID                                                  # findings/briefs/<id>-<slug>.md
 archived export-starred                                            # findings/starred.md
 archived serve [--port 8787]                                       # 127.0.0.1 only
+archived status ID STATUS [--note TEXT]                            # extra: star/skip/working/solved/dead
+archived counts                                                    # extra: scanned/dropped/scored/ranked
 ```
+`top` and `verify` also take `--category C`, `--search TEXT` and `--all` (include
+skipped/dead). Exit codes: 0 ok, 1 error (incl. source unavailable), 2 bad usage,
+3 a part or package is missing.
 
 ## Server (`server.py`, bind 127.0.0.1)
 
@@ -153,6 +174,9 @@ archived serve [--port 8787]                                       # 127.0.0.1 o
   background task; `GET /api/jobs/{id}` for progress
 - `GET /api/brief/{id}` -> writes + returns the brief markdown
 - `POST /api/export-starred` -> writes `findings/starred.md`
+- Extras: `GET /api/jobs` (recent jobs, so a reloaded page resumes), `?format=json`
+  on `/api/brief/{id}`. Local-only guards: Host must be 127.0.0.1/localhost, no
+  cross-site `/api/` requests, JSON-only same-origin POSTs, strict CSP.
 
 ## UI (`web/index.html`): a leaderboard with a filter, nothing else
 
