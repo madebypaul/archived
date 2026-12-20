@@ -1,0 +1,39 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "pages": [
+   {
+    "pageid": 449381,
+    "ns": 0,
+    "title": "List of ciphertexts",
+    "revisions": [
+     {
+      "slots": {
+       "main": {
+        "contentmodel": "wikitext",
+        "contentformat": "text/x-wiki",
+        "content": "{{short description|None}}\n\nSome famous [[ciphertext]]s (or [[cryptogram]]s), in chronological order by date, are:\n\n{{clear}}<!--This clear template is necessary to prevent table below from, to avoid running into the image above, being rendered at a width significantly reduced from available screen width.-->\n\n{| class=\"wikitable sortable collapsible\"\n|-\n!data-sort-type=\"number\"|Year of origin\n!Ciphertext\n!Decipherment status\n|-\n| 1400s (15th century)\n| [[Voynich manuscript]]\n| {{no | align=left | Unsolved}}\n|-\n| 1586\n| [[Babington Plot]] ciphers\n| {{yes | align=left | Solved}}\n|-\n| 1882\n| [[Henry Debosnys|Debosnys cipher]]\n| {{no | align=left | Unsolved}}\n|-\n| 1944\n| [[National Pigeon Service|Pigeon NURP 40 TW 194]]\n| {{no | align=left | Unsolved}}\n|-\n| 1948\n| [[Tamam Shud case]]\n| {{no | align=left | Unsolved}}\n|-\n|1991\n|Scorpion ciphers<ref>{{Cite web |title=Scorpion Ciphers |url=https://ciphermysteries.com/other-ciphers/scorpion-ciphers |access-date=2024-07-04 |website=Cipher Mysteries |language=en-GB}}</ref>\n| {{no | align=left | Unsolved}}\n|-\n| 2012–2016\n| [[Cicada 3301]] puzzles\n| {{partial | align=left | Partially solved (2 out of 3 puzzles solved)}}\n|}\n\n[[Category:Undeciphered historical codes and ciphers]]"
+       }
+      }
+     }
+    ]
+   },
+   {
+    "pageid": 10322382,
+    "ns": 0,
+    "title": "Undeciphered writing systems",
+    "revisions": [
+     {
+      "slots": {
+       "main": {
+        "contentmodel": "wikitext",
+        "contentformat": "text/x-wiki",
+        "content": "{{Short description|Writing and symbol systems without accepted decipherments}}\n[[File:Indus script.jpg|thumb|Seals showing the [[Indus script]], an ancient undeciphered script]]\nVarious decipherment claims have been proposed for several items listed here (including the [[Indus script]], the [[Phaistos Disc]], and the [[Isthmian script|Isthmian/Epi-Olmec script]]), but these proposals remain disputed and have not achieved broad acceptance in the scholarly literature unless otherwise noted.<ref name=\"Kenoyer2006\">{{cite book\n==Inclusion criteria==\n==Proto-writing==\n===Neolithic signs in China===\n====Yellow River civilization====\n* [[Banpo symbols]] – [[Yangshao culture]], 5th millennium BCE.<ref>{{cite book\n====Yangtze civilization====\n====Other areas====\n===Neolithic signs in Europe===\n==Asian scripts==\n===South Asia===\n* [[Indus script]] – {{circa|2800|1900 BCE}}.<ref>{{cite journal\n===West Asia===\n* [[Jiroft culture#Writing system|Jiroft script]] – {{circa|2200 BCE}}.{{citation needed|date=February 2026}}\n* The Deir Alla script. c. 1200 BCE. Briefly mentioned in the article on the [[Deir Alla inscription]], which itself is written not in the Deir Alla script but in the [[Phoenician alphabet]].\n===East Asia===\n* [[Khitan large script]] and [[Khitan small script]] – [[Khitan language|Khitan]], 10th century; partially understood but not fully deciphered.{{citation needed|date=February 2026}}\n===Central Asia===\n==European scripts==\n* [[Linear A]] – {{circa|1800|1450 BCE}}; the sign values are often transcribed using correspondences with [[Linear B]], but the underlying language remains unknown and most texts are not understood.<ref>{{cite encyclopedia\n==African scripts==\n===North Africa===\n===Sub-Saharan Africa===\n==American scripts==\n===Andean region===\n===Mesoamerica===\n* [[Mesoamerican chronology|Epiclassic/Early Postclassic]] hieroglyphs of [[Xochicalco]], [[Cacaxtla]], [[Teotenango]], [[Tula (Mesoamerican site)|Tula]] and [[Chichen Itza|Chichén Itzá]] – generally treated as part of broader regional glyphic traditions; many elements remain only partially understood. Intermediary between the Teotihuacan Classic Period hieroglyphs and their Mixteca-Puebla descendants of the Middle and Late Postclassic.<ref>{{cite book\n==Oceanian scripts==\n==Non-writing systems==\n==References==\n==External links=="
+       }
+      }
+     }
+    ]
+   }
+  ]
+ }
+}
