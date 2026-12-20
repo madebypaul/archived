@@ -26,7 +26,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - Python 3.11+.
 - `pip install -r requirements.txt` (or `pip install -e ".[dev,parquet,bigquery]"`).
 - Run it as `archived ...` (after `pip install -e .`) or `python3 -m archived ...`.
-- Tests: `pytest` (no network; about 460 tests, a few seconds).
+- Tests: `pytest` (no network; about 500 tests, a few seconds).
 
 ## .env
 

@@ -39,6 +39,7 @@ archived/
   web/index.html       ui: the single-file leaderboard
   sources/patents.py   source agent        sources/ciphers.py   source agent
   sources/prizes.py    source agent        sources/skyplates.py source agent
+  sources/patents_cache.py  one-time compact BigQuery table for patents (not a Source)
   sources/data/*.json  verified seed files (source agents)
 tests/                 each owner tests its own part (pytest, no network by default)
 ```
