@@ -512,7 +512,12 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
 
     A None (or missing) signal means unknown: it moves no score and its reason says
     "unknown", never false or 0. A prize stated in another currency counts as a
-    documented prize (no exchange rate is invented: payout is a mid score)."""
+    documented prize (no exchange rate is invented: payout is a mid score).
+
+    market (can one person build and sell something from it?) needs a model's read of the
+    record: code only knows whether an old patent has expired. Everything else gets a
+    conservative middle value whose reason says "unknown". The summary is always "" (code
+    never writes one; displays fall back to the excerpt)."""
     s = signals or {}
     reasons: dict[str, str] = {}
     payout = _prize_payout(s.get("prize_usd"))
@@ -525,12 +530,20 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
                              "to USD (no exchange rate in code), so a mid score")
     else:
         payout, reasons["payout"] = 15, "no documented prize in the code signals"
+    expired = _known_bool(s.get("patent_expired")) if rec.source == "patents" else None
+    if expired is True:
+        market = 40
+        reasons["market"] = ("patent_expired=True: the old patent no longer blocks building and selling "
+                             "it; buyer, cost to make and competitors unknown (not assessed without a model)")
+    else:
+        market = 30
+        reasons["market"] = "unknown: not assessed without a model (conservative middle default)"
     has_wiki = _known_bool(s.get("has_wikipedia"))
     repos = _known_int(s.get("github_repos"))
     wiki_crowd = {True: 25, False: 0, None: 10}[has_wiki]
     crowded = 30 + wiki_crowd + (min(40, repos * 4) if repos is not None else 0)
     out = {
-        "solvable_now": 30, "proof": 30, "payout": payout,
+        "solvable_now": 30, "proof": 30, "payout": payout, "market": market,
         "ownable": 30 if rec.source == "patents" else 20,
         "recognition": {True: 50, False: 25, None: 35}[has_wiki],
         "impact": 25,
@@ -542,6 +555,7 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
         "why_line": "code-only estimate; score with an AI backend for a real read",
         "first_test": "", "physics_risk": "not assessed",
         "obvious_combination": False,
+        "summary": "",
     }
 
     def shown(v: Any) -> str:

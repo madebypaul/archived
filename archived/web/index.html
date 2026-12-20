@@ -106,6 +106,8 @@ a{color:inherit;text-underline-offset:3px}
 "years":[["-500..1950", [-500, 1950]],["500BCE-1950", [-500, 1950]],["1800BC-1450BC", [-1800, -1450]],["-1800--1000", [-1800, -1000]],["-1950", [null, 1950]],["1900-", [1900, null]],["1900", [1900, 1900]],["1800 to 1950", [1800, 1950]],["1950-1800", [1800, 1950]],["  1800 – 1950 ", [1800, 1950]],["500 bce..", [-500, null]],["..1950", [null, 1950]],["1900 AD-1950 CE", [1900, 1950]],["-500", [null, 500]],["−500..1950", [-500, 1950]],["1500BCE to 500BCE", [-1500, -500]],["١٩٠٠-1950", [1900, 1950]],["1900—1950", [1900, 1950]],["100 bc - 50 bc", [-100, -50]]],
 "years_bad":["..", "abc", "1800-1900-2000", "-", "1900s", "to", "18th century"],
 "cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
+"budget":[[{},[null,null]],[{"budget_min":null,"budget_max":null},[null,null]],[{"budget_max":500},[null,500]],[{"budget_min":100,"budget_max":1000},[100,1000]],[{"budget_min":1000,"budget_max":100},[100,1000]],[{"budget_min":"","budget_max":" 250 "},[null,250]],[{"budget_max":"$1,000"},[null,1000]],[{"budget_max":"2500.5"},[null,2500.5]],[{"budget_min":0},[0,null]],[{"budget":"any"},[null,null]],[{"budget_max":"1e3"},[null,1000]],[{"budget_min":"$ 75","budget_max":"+80"},[75,80]]],
+"budget_bad":[{"budget_min":-1},{"budget_max":"-5"},{"budget_max":"abc"},{"budget_min":true},{"budget_max":"1k"},{"budget":"<1k"},{"budget":"1k"},{"budget_max":"nan"},{"budget_max":"1e400"},{"budget_max":[500]},{"budget_min":"1,0x"},{"budget_max":"١٠٠"}],
 "score":[
 {"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
 {"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
@@ -117,7 +119,15 @@ a{color:inherit;text-underline-offset:3px}
 {"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":57},
 {"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":50},
 {"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":62},
-{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":29}
+{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":29},
+{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":67},
+{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":66},
+{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":50},
+{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
+{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
+{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":51},
+{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":51},
+{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":33}
 ],
 "rowsets":{
 "ties":[
@@ -141,6 +151,15 @@ a{color:inherit;text-underline-offset:3px}
 {"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"patents","year":1920,"status":"skipped","id":6,"title":"Skipped one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
 {"solvable_now":50,"proof":99,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"prizes","year":1900,"status":"dead","id":7,"title":"Dead one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
 {"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"source":"prizes","year":1890,"difficulty":"extreme","id":8,"title":"Unknown cost rig","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"market":[
+{"solvable_now":50,"proof":50,"payout":20,"market":95,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":200,"obvious_combination":false,"id":1,"title":"Kit to sell","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":95,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"prizes","id":2,"title":"Prize, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":60,"market":null,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":3,"title":"Old card, market unknown","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":4,"title":"Middle market","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":60,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":5,"title":"No market key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":90,"recognition":50,"impact":50,"crowded":50,"cost_usd":150,"obvious_combination":true,"id":6,"title":"Obvious kit","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":70,"proof":50,"payout":50,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","id":7,"title":"Cipher, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
 ]
 },
 "rank":[
@@ -151,12 +170,22 @@ a{color:inherit;text-underline-offset:3px}
 {"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,56],[1,54],[5,46]]},
 {"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,56],[1,54],[5,46]]},
 {"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,56],[2,56],[1,54]]},
-{"name":"budget <1k keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget":"<1k"},"expect":[[3,61],[4,61],[2,61],[1,57],[8,50]]},
+{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,61],[4,61],[2,61],[1,57],[8,50],[5,42]]},
+{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,61],[4,61],[2,61],[1,57]]},
+{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
+{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
+{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,56],[4,56],[2,56],[1,54],[5,46]]},
+{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,56],[4,56]]},
+{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,56],[4,56],[2,56],[1,54]]},
 {"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,56],[4,56],[2,56],[1,54]]},
 {"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,54]]},
 {"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,56],[2,56],[1,54],[5,46]]},
 {"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,56],[1,54]]},
-{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget":"any","include_hidden":true},"expect":[[7,55],[2,55],[6,55],[1,53],[8,50],[5,47]]}
+{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[7,55],[2,55],[6,55],[1,53],[5,47]]},
+{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[6,62],[1,56],[2,55],[5,55],[3,55],[4,53],[7,52]]},
+{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,63],[1,56],[5,55],[3,55],[2,54],[4,52],[7,47]]},
+{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[6,56],[2,55],[1,55],[5,54],[3,54],[4,53],[7,52]]},
+{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[6,60],[1,58],[2,57],[5,57],[3,57],[4,54],[7,52]]}
 ]
 }
 </script>
@@ -164,9 +193,12 @@ a{color:inherit;text-underline-offset:3px}
 /* Mirror of archived/ranking.py. The numbers come from /api/weights (archived.models).
    score   = roundHalfUp(sum(w[f] * v[f]) / sum(w[f])) over rank_fields, summed in that order
    weights = base + boosts of every selected option (empty = overall; duplicates once)
+   unknown market (null on old cards) is left out of the row's mean: its weight leaves both sums
    uncrowded = 100 - crowded; cheapness = clamp(200 - 50*log10(cost), 0, 100), cost <= 0 -> 100,
    unknown -> cheapness.unknown; a board row's server-computed `cheapness` wins (exact Python float)
-   patent selected + obvious_combination -> ownable halved
+   patent selected + obvious_combination -> ownable halved (market never is)
+   budget_min / budget_max: USD, inclusive, null = no bound; either bound drops unknown cost;
+   min > max swapped; negative or non-numeric throws (the old `budget` key throws unless "any")
    ties: score desc, proof desc, cost asc (unknown last), casefold(title), title, id
    Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
    Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
@@ -177,7 +209,7 @@ a{color:inherit;text-underline-offset:3px}
     "all": "overall", "cheap": "cheapest", "patents": "patent"};
   var EXTRA_SOURCE_ALIASES = {"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
     "plates": "skyplates", "patent": "patents", "cipher": "ciphers", "prize": "prizes"};
-  var BUDGET_ALIASES = {"<1k": "<1k", "1k": "<1k", "<$1k": "<1k", "under1k": "<1k", "any": "any", "": "any"};
+  var BUDGET_NUMBER = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;  /* ranking._BUDGET_NUMBER */
   /* Python str.split() whitespace (str.isspace), not JS \s (which adds U+FEFF and misses \x1c-\x1f). */
   var PY_WS = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
   var PY_WS_EDGE = /^[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
@@ -259,7 +291,6 @@ a{color:inherit;text-underline-offset:3px}
     var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
     var AT1 = W.cheapness && typeof W.cheapness.at_1usd === "number" ? W.cheapness.at_1usd : 200;
     var PER_DECADE = W.cheapness && typeof W.cheapness.per_decade === "number" ? W.cheapness.per_decade : 50;
-    var LIMIT = typeof W.budget_limit_usd === "number" ? W.budget_limit_usd : 1000;
     var SOURCE_ALIASES = {};
     Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
     Object.keys(EXTRA_SOURCE_ALIASES).forEach(function (k) { SOURCE_ALIASES[k] = EXTRA_SOURCE_ALIASES[k]; });
@@ -295,10 +326,17 @@ a{color:inherit;text-underline-offset:3px}
       var n = pyFloat(v);
       return Number.isNaN(n) ? 0 : n;
     }
+    function known(row, key) { /* ranking.rank_values.known: null when missing or not a finite number */
+      var v = row[key];
+      if (isNone(v)) return null;
+      var n = pyFloat(v);
+      return Number.isFinite(n) ? n : null;
+    }
     function rankValues(row, options) {
       var opts = normalizeOptions(options);
       var values = {
         solvable_now: num(row, "solvable_now"), proof: num(row, "proof"), payout: num(row, "payout"),
+        market: known(row, "market"),
         ownable: num(row, "ownable"), recognition: num(row, "recognition"), impact: num(row, "impact"),
         uncrowded: 100 - num(row, "crowded"),
         cheapness: typeof row.cheapness === "number" ? row.cheapness : cheapness(row.cost_usd)
@@ -308,11 +346,12 @@ a{color:inherit;text-underline-offset:3px}
       FIELDS.forEach(function (f) { out[f] = values[f]; });
       return out;
     }
-    function scoreRow(row, options) {
+    function scoreRow(row, options) { /* a null value (unknown market) leaves both sums */
       var w = weights(options), v = rankValues(row, options), total = 0, sum = 0;
-      FIELDS.forEach(function (f) { total += w[f]; });
+      var present = FIELDS.filter(function (f) { return v[f] !== null; });
+      present.forEach(function (f) { total += w[f]; });
       if (total <= 0) return 0;
-      FIELDS.forEach(function (f) { sum += w[f] * v[f]; });
+      present.forEach(function (f) { sum += w[f] * v[f]; });
       return roundHalfUp(sum / total);
     }
     function normalizeSource(name) {
@@ -339,12 +378,37 @@ a{color:inherit;text-underline-offset:3px}
       }
       return out;
     }
-    function normalizeBudget(v) {
-      if (isNone(v)) return "any";
-      var key = String(v).trim().toLowerCase().replace(/ /g, "");
-      key = Object.prototype.hasOwnProperty.call(BUDGET_ALIASES, key) ? BUDGET_ALIASES[key] : key;
-      if (key !== "<1k" && key !== "any") throw new Error("unknown budget " + v);
-      return key;
+    function budgetBound(v, name) { /* ranking.parse_budget_bound */
+      if (isNone(v)) return null;
+      var n;
+      if (typeof v === "number") n = v;
+      else if (typeof v === "string") {
+        var t = pyStrip(v);
+        if (t === "") return null;
+        if (t.charAt(0) === "$") t = pyStrip(t.slice(1));
+        t = t.replace(/,/g, "");
+        if (!BUDGET_NUMBER.test(t)) throw new Error(name + " must be a number of US dollars (e.g. 500 or 1,000), got " + v);
+        n = Number(t);
+      } else throw new Error(name + " must be a number of US dollars, got " + v);
+      if (!Number.isFinite(n)) throw new Error(name + " must be a finite number of US dollars, got " + v);
+      if (n < 0) throw new Error(name + " must be 0 or more (US dollars), got " + v);
+      return n;
+    }
+    function normalizeBudget(lo, hi) { /* ranking.normalize_budget: [min, max], swapped when min > max */
+      var a = budgetBound(lo, "budget_min"), b = budgetBound(hi, "budget_max");
+      if (a !== null && b !== null && a > b) { var t = a; a = b; b = t; }
+      return [a, b];
+    }
+    function refuseOldBudget(v) { /* ranking.refuse_old_budget */
+      if (isNone(v) || (typeof v === "string" && ["", "any"].indexOf(pyStrip(v).toLowerCase()) >= 0)) return;
+      throw new Error("the budget filter " + v + " was replaced by budget_min / budget_max");
+    }
+    function withinBudget(cost, lo, hi) { /* ranking.within_budget */
+      if (lo === null && hi === null) return true;
+      if (isNone(cost)) return false;
+      if (lo !== null && cost < lo) return false;
+      if (hi !== null && cost > hi) return false;
+      return true;
     }
     function toYear(v) { /* ranking.parse_years.to_int: int(str(v).strip()) */
       if (isNone(v) || (typeof v === "string" && pyStrip(v) === "")) return null;
@@ -386,14 +450,17 @@ a{color:inherit;text-underline-offset:3px}
     }
     function normalizeFilters(filters) {
       var f = filters || {};
+      refuseOldBudget(f.budget);
       var cat = f.category, search = pick(f, ["search", "q", "text"]);
       cat = isNone(cat) || cat === "" ? null : pyStrip(String(cat));
       search = isNone(search) || search === "" ? null : pyStrip(String(search));
+      var budget = normalizeBudget(f.budget_min, f.budget_max);
       return {
         sources: normalizeSources(pick(f, ["sources", "source"])),
         years: parseYears(f.years),
         difficulty: normalizeDifficulty(f.difficulty),
-        budget: normalizeBudget(f.budget),
+        budget_min: budget[0],
+        budget_max: budget[1],
         category: cat,
         search: search,
         include_hidden: Boolean(f.include_hidden)
@@ -410,7 +477,7 @@ a{color:inherit;text-underline-offset:3px}
         if (hi !== null && y > hi) return false;
       }
       if (f.difficulty.length && f.difficulty.indexOf(row.difficulty) < 0) return false;
-      if (f.budget === "<1k" && !isNone(row.cost_usd) && row.cost_usd > LIMIT) return false;
+      if (!withinBudget(row.cost_usd, f.budget_min, f.budget_max)) return false;
       if (f.category && f.sources.length === 1) {
         if (String(row.category || "").toLowerCase() !== f.category.toLowerCase()) return false;
       }
@@ -477,6 +544,21 @@ a{color:inherit;text-underline-offset:3px}
       var threw = false;
       try { R.normalizeFilters({years: text}); } catch (e) { threw = true; }
       if (!threw) fails.push("years " + JSON.stringify(text) + " should be refused");
+    });
+    (cases.budget || []).forEach(function (c) {
+      n++;
+      var got;
+      try {
+        var nf = R.normalizeFilters(c[0]);
+        got = JSON.stringify([nf.budget_min, nf.budget_max]);
+      } catch (e) { got = "error: " + e.message; }
+      if (got !== JSON.stringify(c[1])) fails.push("budget " + JSON.stringify(c[0]) + " = " + got + ", want " + JSON.stringify(c[1]));
+    });
+    (cases.budget_bad || []).forEach(function (f) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters(f); } catch (e) { threw = true; }
+      if (!threw) fails.push("budget " + JSON.stringify(f) + " should be refused");
     });
     (cases.rank || []).forEach(function (c) {
       n++;
@@ -585,7 +667,8 @@ a{color:inherit;text-underline-offset:3px}
   function filters() {
     var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
     return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
-      budget: S.budget, category: S.sources.length === 1 ? S.category : null, search: S.search,
+      budget_min: null, budget_max: S.budget === "<1k" ? 1000 : null,
+      category: S.sources.length === 1 ? S.category : null, search: S.search,
       include_hidden: S.showHidden};
   }
   function save() {
@@ -655,7 +738,7 @@ a{color:inherit;text-underline-offset:3px}
       return opt(d, S.difficulty.indexOf(d) >= 0, function () { toggle(S.difficulty, d); changed(); });
     }), "pick any");
     line("f-budget", [
-      opt("< $1k", S.budget === "<1k", function () { S.budget = "<1k"; changed(); }, "cost up to $1,000, or unknown"),
+      opt("< $1k", S.budget === "<1k", function () { S.budget = "<1k"; changed(); }, "cost up to $1,000 (unknown cost hidden)"),
       opt("any", S.budget === "any", function () { S.budget = "any"; changed(); })
     ]);
     var cats = S.sources.length === 1 ? categoriesFor(S.sources[0]) : [];

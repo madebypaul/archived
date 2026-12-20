@@ -5,7 +5,8 @@
     archived score [--source S] [--max-calls 25]
     archived verify [--top 10] [--rank-by money,recognition] [filters] [--max-calls 25]
     archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950]
-                 [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
+                 [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
+                 [--category C] [--search TEXT] [--all]
     archived brief ID
     archived export-starred
     archived serve [--port 8787]
@@ -163,6 +164,29 @@ def _port(text: str) -> int:
     return v
 
 
+def _budget_bound(text: str) -> int | float:
+    from archived.ranking import parse_budget_bound
+
+    try:
+        v = parse_budget_bound(text, "budget")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+    if v is None:
+        raise argparse.ArgumentTypeError("expected a number of US dollars, e.g. 500 or 1,000")
+    return v
+
+
+OLD_BUDGET_HELP = ("--budget was replaced by --budget-min USD and --budget-max USD (inclusive; either one "
+                   "hides unknown-cost rows), e.g. --budget-max 1000")
+
+
+class _OldBudget(argparse.Action):
+    """The v1 flag `--budget 1k|any`: refused with the new spelling (exit 2)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):  # noqa: ANN001
+        parser.error(OLD_BUDGET_HELP)
+
+
 def _one_source(text: str) -> str:
     from archived.ranking import normalize_source
 
@@ -185,8 +209,11 @@ def _add_rank_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
     p.add_argument("--difficulty", default=None, metavar="LEVELS",
                    help="comma list of: easy, medium, hard, extreme")
-    p.add_argument("--budget", default="any", metavar="1k|any",
-                   help="1k = cost <= $1,000 or unknown; any = no limit (default)")
+    p.add_argument("--budget-min", type=_budget_bound, default=None, metavar="USD",
+                   help="cost at least this many dollars (inclusive); hides unknown-cost rows")
+    p.add_argument("--budget-max", type=_budget_bound, default=None, metavar="USD",
+                   help="cost at most this many dollars (inclusive); hides unknown-cost rows")
+    p.add_argument("--budget", action=_OldBudget, nargs="?", help=argparse.SUPPRESS)
     p.add_argument("--category", default=None, help="only with exactly one --source")
     p.add_argument("--search", default=None, metavar="TEXT", help="match title / why / excerpt")
     p.add_argument("--all", dest="include_hidden", action="store_true",
@@ -198,8 +225,9 @@ def _rank_inputs(args: argparse.Namespace) -> tuple[list[str], dict]:
 
     options = ranking.normalize_options(args.rank_by)
     filters = ranking.make_filters(
-        sources=args.source, years=args.years, difficulty=args.difficulty, budget=args.budget,
-        category=args.category, search=args.search, include_hidden=args.include_hidden,
+        sources=args.source, years=args.years, difficulty=args.difficulty, budget_min=args.budget_min,
+        budget_max=args.budget_max, category=args.category, search=args.search,
+        include_hidden=args.include_hidden,
     )
     if filters["category"] and len(filters["sources"]) != 1:
         _err("note: --category only applies with exactly one --source; ignoring it")
@@ -218,8 +246,13 @@ def _describe(options: list[str], filters: dict) -> str:
         parts.append(f"years {format_year(lo, '')}-{format_year(hi, '')}")
     if filters["difficulty"]:
         parts.append("difficulty " + ",".join(filters["difficulty"]))
-    if filters["budget"] != "any":
-        parts.append("budget <= $1k or unknown")
+    lo, hi = filters["budget_min"], filters["budget_max"]
+    if lo is not None and hi is not None:
+        parts.append(f"budget ${lo:,}-${hi:,} (unknown cost hidden)")
+    elif hi is not None:
+        parts.append(f"budget <= ${hi:,} (unknown cost hidden)")
+    elif lo is not None:
+        parts.append(f"budget >= ${lo:,} (unknown cost hidden)")
     if filters["category"]:
         parts.append(f"category {filters['category']}")
     if filters["search"]:

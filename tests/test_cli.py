@@ -100,6 +100,44 @@ def test_top_ranks_and_filters(findings, capsys):
     assert low
 
 
+def test_top_budget_min_max(findings, capsys):
+    seed(1, title="Free one", cost_usd=0)
+    seed(2, title="Cheap one", cost_usd=90)
+    seed(3, title="Mid one", cost_usd=500)
+    seed(4, title="Pricey one", cost_usd=5000)
+    seed(5, title="Unknown cost one", cost_usd=None)
+
+    def titles(*argv):
+        assert cli.main(["top", *argv]) == 0
+        out = capsys.readouterr().out
+        return {t for t in ("Free one", "Cheap one", "Mid one", "Pricey one", "Unknown cost one") if t in out}, out
+
+    got, _ = titles()
+    assert got == {"Free one", "Cheap one", "Mid one", "Pricey one", "Unknown cost one"}  # no bound keeps unknown
+    got, out = titles("--budget-max", "500")
+    assert got == {"Free one", "Cheap one", "Mid one"} and "budget <= $500 (unknown cost hidden)" in out
+    got, out = titles("--budget-min", "100", "--budget-max", "1,000")
+    assert got == {"Mid one"} and "budget $100-$1,000" in out
+    got, out = titles("--budget-min", "1000", "--budget-max", "90")  # swapped, both inclusive
+    assert got == {"Cheap one", "Mid one"} and "budget $90-$1,000" in out
+    got, out = titles("--budget-min", "0")
+    assert got == {"Free one", "Cheap one", "Mid one", "Pricey one"} and "budget >= $0" in out
+
+
+@pytest.mark.parametrize("argv,needle", [
+    (["top", "--budget", "1k"], "--budget was replaced by --budget-min USD and --budget-max USD"),
+    (["top", "--budget=any"], "--budget was replaced by --budget-min USD and --budget-max USD"),
+    (["verify", "--budget", "1k"], "--budget was replaced by --budget-min USD and --budget-max USD"),
+    (["top", "--budget"], "--budget was replaced"),
+    (["top", "--budget-max", "-5"], "must be 0 or more"),
+    (["top", "--budget-min", "abc"], "must be a number of US dollars"),
+    (["top", "--budget-max", "1k"], "must be a number of US dollars"),
+])
+def test_budget_flags_usage_errors(findings, capsys, argv, needle):
+    assert cli.main(argv) == cli.EXIT_USAGE
+    assert needle in capsys.readouterr().err
+
+
 def test_top_strips_terminal_escapes(findings, capsys):
     seed(1, title="Evil\x1b]0;pwned\x07 title", why_line="\x1b[2Jclear")
     cli.main(["top"])
@@ -169,7 +207,8 @@ def test_pipeline_calls_use_the_contract(findings, monkeypatch, capsys):
     assert cli.main(["import", "--source", "patents", str(data), "--max-calls", "0"]) == 0
     assert cli.main(["score"]) == 0
     assert cli.main(["verify", "--top", "3", "--rank-by", "money,recognition", "--source", "prizes",
-                     "--difficulty", "easy,medium", "--budget", "1k", "--years", "1800-1950"]) == 0
+                     "--difficulty", "easy,medium", "--budget-max", "1000", "--budget-min", "$50",
+                     "--years", "1800-1950"]) == 0
 
     (n0, a0), (n1, a1), (n2, a2), (n3, a3), (n4, a4) = calls
     assert n0 == "find" and a0[1:] == (None, 100, 25)
@@ -179,7 +218,8 @@ def test_pipeline_calls_use_the_contract(findings, monkeypatch, capsys):
     assert n4 == "verify" and a4[1] == 3 and a4[2] == ["money", "recognition"] and a4[4] == 25
     filters = a4[3]
     assert filters["sources"] == ["prizes"] and filters["difficulty"] == ["easy", "medium"]
-    assert filters["budget"] == "<1k" and filters["years"] == (1800, 1950)
+    assert filters["budget_min"] == 50 and filters["budget_max"] == 1000 and filters["years"] == (1800, 1950)
+    assert "budget" not in filters
     assert all(hasattr(args[0], "execute") for _, args in calls)  # a sqlite connection
     out = capsys.readouterr().out
     assert "fetched: 0" in out and "scanned" in out

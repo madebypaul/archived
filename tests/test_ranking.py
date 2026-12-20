@@ -158,19 +158,58 @@ def test_parse_years():
         ranking.parse_years("eighteen-hundred")
 
 
-def test_filter_difficulty_and_budget():
-    rows = [row(1, difficulty="easy", cost_usd=100), row(2, difficulty="hard", cost_usd=5000),
-            row(3, difficulty="medium", cost_usd=None), row(4, difficulty="extreme", cost_usd=1000)]
+def test_filter_difficulty():
+    rows = [row(1, difficulty="easy"), row(2, difficulty="hard"), row(3, difficulty="medium"),
+            row(4, difficulty="extreme")]
     ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
     assert ids({"difficulty": ["easy", "medium"]}) == [1, 3]
     assert ids({"difficulty": "extreme"}) == [4]
-    assert ids({"budget": "<1k"}) == [1, 3, 4]  # <= 1000 or unknown
-    assert ids({"budget": "1k"}) == [1, 3, 4]
-    assert ids({"budget": "any"}) == [1, 2, 3, 4]
     with pytest.raises(ValueError):
         ranking.rank(rows, [], {"difficulty": ["trivial"]})
-    with pytest.raises(ValueError):
-        ranking.rank(rows, [], {"budget": "5k"})
+
+
+def test_filter_budget_min_max():
+    rows = [row(1, cost_usd=0), row(2, cost_usd=90), row(3, cost_usd=100), row(4, cost_usd=500),
+            row(5, cost_usd=1000), row(6, cost_usd=1001), row(7, cost_usd=None)]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({}) == [1, 2, 3, 4, 5, 6, 7]  # no bound: unknown cost kept
+    assert ids({"budget_min": None, "budget_max": None}) == [1, 2, 3, 4, 5, 6, 7]
+    assert ids({"budget_min": "", "budget_max": ""}) == [1, 2, 3, 4, 5, 6, 7]
+    assert ids({"budget_max": 500}) == [1, 2, 3, 4]  # inclusive; unknown cost excluded
+    assert ids({"budget_min": 100, "budget_max": 1000}) == [3, 4, 5]
+    assert ids({"budget_min": 1000, "budget_max": 100}) == [3, 4, 5]  # swapped like years
+    assert ids({"budget_min": 0}) == [1, 2, 3, 4, 5, 6]  # any bound drops unknown cost
+    assert ids({"budget_max": 0}) == [1]
+    assert ids({"budget_min": 1001}) == [6]
+    assert ids({"budget_max": "$1,000"}) == [1, 2, 3, 4, 5]
+    assert ids({"budget_max": 999.5}) == [1, 2, 3, 4]
+    assert ids({"budget": "any"}) == [1, 2, 3, 4, 5, 6, 7]  # the old "no limit" spelling is harmless
+
+
+@pytest.mark.parametrize("bad", [-1, -0.5, "-5", "abc", "1k", "5k", True, False, float("nan"), float("inf"),
+                                 "nan", "1e400", [500], {"usd": 5}, "1,0x", "١٠٠", 10**400])
+def test_budget_bounds_reject_bad_values(bad):
+    for key in ("budget_min", "budget_max"):
+        with pytest.raises(ValueError, match=key):
+            ranking.normalize_filters({key: bad})
+
+
+def test_old_budget_key_is_refused_with_the_new_names():
+    for old in ("<1k", "1k", "5k"):
+        with pytest.raises(ValueError, match="budget_min / budget_max"):
+            ranking.rank([row(1)], [], {"budget": old})
+
+
+def test_parse_budget_bound():
+    assert ranking.parse_budget_bound(None) is None and ranking.parse_budget_bound("  ") is None
+    assert ranking.parse_budget_bound("1,000") == 1000 and isinstance(ranking.parse_budget_bound("1,000"), int)
+    assert ranking.parse_budget_bound(" $ 250 ") == 250
+    assert ranking.parse_budget_bound("2500.50") == 2500.5
+    assert ranking.parse_budget_bound(1000.0) == 1000 and isinstance(ranking.parse_budget_bound(1000.0), int)
+    assert ranking.parse_budget_bound(0) == 0
+    assert ranking.normalize_budget(900, 100) == (100, 900)
+    assert ranking.within_budget(None, None, None) and not ranking.within_budget(None, 0, None)
+    assert ranking.within_budget(1000, 100, 1000) and not ranking.within_budget(1001, None, 1000)
 
 
 def test_filter_search_and_hidden():
@@ -188,12 +227,46 @@ def test_filter_search_and_hidden():
 
 def test_make_filters_normalizes():
     f = ranking.make_filters(sources=["patents,ciphers"], years="1800-1950",
-                             difficulty="easy,medium", budget="1k", category="cooling",
+                             difficulty="easy,medium", budget_min="1,000", budget_max=100, category="cooling",
                              search=" mesh ")
     assert f == {"sources": ["patents", "ciphers"], "years": (1800, 1950),
-                 "difficulty": ["easy", "medium"], "budget": "<1k", "category": "cooling",
-                 "search": "mesh", "include_hidden": False}
+                 "difficulty": ["easy", "medium"], "budget_min": 100, "budget_max": 1000,
+                 "category": "cooling", "search": "mesh", "include_hidden": False}
     assert ranking.make_filters(sources="all")["sources"] == []
+    assert ranking.make_filters()["budget_min"] is None and ranking.make_filters()["budget_max"] is None
+
+
+def test_market_counts_in_the_mean_and_money_boosts_it():
+    base = dict(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60, crowded=20,
+                cost_usd=0)
+    r = row(**base, market=90)
+    # nine fields: (80+70+40+90+50+30+60+80+100)/9 = 66.67
+    assert ranking.score_row(r) == 67
+    # money: payout 2, market 2 -> (600 + 40 + 90) / 11 = 66.36
+    assert ranking.score_row(r, ["money"]) == 66
+    assert ranking.weights(["money"])["market"] == 2.0 and ranking.weights(["money"])["payout"] == 2.0
+    assert ranking.score_row(row(**base, market=0), ["money"]) == 50  # 0 is a real score, not unknown
+
+
+def test_unknown_market_leaves_the_mean():
+    base = dict(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60, crowded=20,
+                cost_usd=0)
+    unknown = row(**base, market=None)
+    missing = row(**base)  # an old row without the key at all
+    # market's weight leaves both sums: the same as the eight-field score
+    assert ranking.score_row(unknown) == ranking.score_row(missing) == 64  # 510 / 8 = 63.75
+    assert ranking.score_row(unknown, ["money"]) == 61  # (510 + 40) / 9, never 0 or 50 for market
+    assert ranking.score_row(unknown) != ranking.score_row(row(**base, market=0))
+    assert ranking.score_row(unknown) != ranking.score_row(row(**base, market=50))
+    assert ranking.rank_values(unknown)["market"] is None
+    assert ranking.rank_values(row(**base, market="junk"))["market"] is None
+    assert ranking.rank_values(row(**base, market=float("nan")))["market"] is None
+
+
+def test_patent_never_halves_market():
+    r = row(ownable=80, market=80, obvious_combination=True)
+    v = ranking.rank_values(r, ["patent"])
+    assert v["ownable"] == 40 and v["market"] == 80
 
 
 def test_option_aliases():

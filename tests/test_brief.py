@@ -208,3 +208,47 @@ def test_approximate_years_are_shown_as_approximate(conn):
                                   physics_risk="", stage="llm"))
     db.set_status(conn, pid, "starred")
     assert "year c. 1700 (approximate" in brief.render_starred(brief.starred_rows(conn))
+
+
+def test_brief_shows_summary_near_the_top_and_market_in_the_table(conn):
+    summary = "An old fog-catching net. Cheap printed mesh may make it work now. See https://invented.example/x"
+    pid = add(conn, market=72, summary=summary)
+    _, md = brief.build_brief(conn, pid)
+    assert "## In plain words" in md
+    assert md.index("## In plain words") < md.index("## Record") < md.index("## Scores")
+    plain = md.split("## In plain words", 1)[1].split("## Record", 1)[0]
+    assert "An old fog-catching net. Cheap printed mesh may make it work now." in plain
+    assert "invented.example" not in plain and "[unverified link removed]" in plain  # model URLs are not links
+    assert "| market | 72 | could one person build and sell" in md
+    rows = [line for line in md.splitlines() if line.startswith("| ") and " | " in line]
+    names = [line.split(" | ")[0][2:] for line in rows]
+    assert names.index("payout") + 1 == names.index("market")
+
+
+def test_brief_for_an_old_card_without_market_or_summary(conn):
+    pid = add(conn)  # an old card: market None, summary ""
+    _, md = brief.build_brief(conn, pid)
+    assert "## In plain words" not in md  # never fabricated; the excerpt is still in the brief
+    assert "| market | unknown (card scored before this field; left out of the ranking) |" in md
+    assert "test excerpt" in md
+
+
+def test_starred_export_shows_summary_and_market(conn):
+    new = add(conn, 1, title="Starred new", market=64, summary="A plain summary. It reads easily.")
+    old = add(conn, 2, title="Starred old")
+    db.set_status(conn, new, "starred")
+    db.set_status(conn, old, "starred")
+    md = brief.render_starred(brief.starred_rows(conn))
+    section_new = md.split("Starred new", 1)[1].split("## ", 1)[0]
+    section_old = md.split("Starred old", 1)[1].split("## ", 1)[0]
+    assert section_new.lstrip("\n").startswith("- In plain words: A plain summary. It reads easily.")
+    assert "market 64" in section_new and "payout 40 · market 64 · ownable 50" in section_new
+    assert "market unknown" in section_old and "A plain summary" not in section_old
+
+
+def test_summary_cannot_become_markdown_structure(conn):
+    pid = add(conn, summary="# Heading attempt. It should stay a sentence.")
+    _, md = brief.build_brief(conn, pid)
+    assert "\n\\# Heading attempt. It should stay a sentence." in md
+    assert "\n# Heading attempt" not in md
+    assert brief.md_paragraph("1. not a list") == "\\1. not a list" and brief.md_paragraph("1930 net") == "1930 net"

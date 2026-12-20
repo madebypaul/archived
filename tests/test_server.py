@@ -201,6 +201,45 @@ def test_board_rows_hidden_and_dropped(client, seeded):
         assert r["cheapness"] == ranking.cheapness(r["cost_usd"])
 
 
+def test_board_rows_carry_market_and_summary(client, findings):
+    conn = db.connect()
+    new = add_row(conn, 1, market=70, summary="A fake plain summary. It reads easily.")
+    old = add_row(conn, 2)  # a card made without market / summary (as old cards are)
+    conn.close()
+    rows = {r["id"]: r for r in client.get("/api/board").json()}
+    assert rows[new]["market"] == 70 and rows[new]["summary"] == "A fake plain summary. It reads easily."
+    assert rows[old]["market"] is None and rows[old]["summary"] == ""
+
+
+def test_board_budget_bounds(client, findings):
+    conn = db.connect()
+    ids = {c: add_row(conn, i, cost=c) for i, c in enumerate([0, 90, 100, 500, 1000, 1001, None], start=1)}
+    conn.close()
+
+    def got(query: str) -> list:
+        res = client.get("/api/board" + query)
+        assert res.status_code == 200, res.text
+        return sorted((r["cost_usd"] for r in res.json()), key=lambda c: (c is None, c or 0))
+
+    assert got("") == [0, 90, 100, 500, 1000, 1001, None]  # no bound: unknown cost kept
+    assert got("?budget_min=&budget_max=") == [0, 90, 100, 500, 1000, 1001, None]
+    assert got("?budget_max=500") == [0, 90, 100, 500]  # inclusive, unknown cost dropped
+    assert got("?budget_min=100&budget_max=1000") == [100, 500, 1000]
+    assert got("?budget_min=1000&budget_max=100") == [100, 500, 1000]  # swapped
+    assert got("?budget_min=0") == [0, 90, 100, 500, 1000, 1001]
+    assert got("?budget_max=%241%2C000") == [0, 90, 100, 500, 1000]  # "$1,000"
+    rows = client.get("/api/board?budget_max=500").json()
+    assert [r["id"] for r in rows] == sorted(r["id"] for r in rows)  # still id order: the page ranks
+    assert all(r["cheapness"] == ranking.cheapness(r["cost_usd"]) for r in rows)
+    assert ids[None] not in {r["id"] for r in rows}
+    for bad in ("?budget_min=-1", "?budget_max=abc", "?budget_max=1k", "?budget_max=nan"):
+        res = client.get("/api/board" + bad)
+        assert res.status_code == 422 and "budget_m" in res.json()["detail"], bad
+    res = client.get("/api/board?budget=%3C1k")  # the old param is refused, not ignored
+    assert res.status_code == 422 and "budget_min / budget_max" in res.json()["detail"]
+    assert client.get("/api/board?budget=any").status_code == 200
+
+
 def test_empty_board(client):
     assert client.get("/api/board").json() == []
     assert client.get("/api/counts").json() == {"scanned": 0, "dropped": 0, "scored": 0, "ranked": 0, "unscored": 0}
@@ -220,7 +259,9 @@ def test_weights_serve_the_models_constants(client, seeded):
     assert w["sources"] == list(SOURCES)
     assert w["source_labels"] == SOURCE_LABELS
     assert w["hidden_statuses"] == ["skipped", "dead"]
-    assert w["budget_limit_usd"] == ranking.BUDGET_LIMIT_USD
+    assert "budget_limit_usd" not in w  # budget is budget_min / budget_max now, no fixed limit
+    assert "market" in w["rank_fields"] and w["base"]["market"] == 1.0
+    assert w["boosts"]["money"] == {"payout": 1.0, "market": 1.0}
     assert w["cheapness"]["unknown"] == ranking.UNKNOWN_COST_CHEAPNESS
     # categories stored in the DB show up even when the source module is not installed
     assert "cooling" in w["categories"]["patents"]
@@ -432,6 +473,23 @@ def test_page_self_check_cases_hold_in_ranking_py():
     for c in cases["rank"]:
         got = [[r["id"], r["score"]] for r in ranking.rank(cases["rowsets"][c["rowset"]], c["options"], c["filters"])]
         assert got == c["expect"], c["name"]
+    # market (incl. NULL) in overall and money; budget min/max (no bound, max, min+max, swapped)
+    market_cases = [c for c in cases["score"] if "market" in c["row"]]
+    assert any(c["row"]["market"] is None for c in market_cases)
+    assert {"money"} <= {o for c in market_cases for o in c["options"]} and any(not c["options"] for c in market_cases)
+    assert any(r.get("market") is None for r in cases["rowsets"]["market"])
+    rank_filters = [c["filters"] for c in cases["rank"]]
+    assert {"budget_min": None, "budget_max": None} in rank_filters and {"budget_max": 500} in rank_filters
+    assert any(isinstance(f.get("budget_min"), int) and isinstance(f.get("budget_max"), int)
+               and f["budget_min"] > f["budget_max"] for f in rank_filters)  # min > max: swapped
+    assert any(f.get("budget_min") == 100 and f.get("budget_max") == 1000 for f in rank_filters)
+    for f, want in cases["budget"]:
+        nf = ranking.normalize_filters(f)
+        assert [nf["budget_min"], nf["budget_max"]] == want, f
+    assert len(cases["budget_bad"]) >= 8
+    for f in cases["budget_bad"]:
+        with pytest.raises(ValueError):
+            ranking.normalize_filters(f)
     # year text: BCE suffixes, leading minus, "..", "to", dashes; the page parses them like parse_years
     assert len(cases["years"]) >= 15 and len(cases["years_bad"]) >= 5
     for text, want in cases["years"]:
@@ -478,6 +536,9 @@ def random_rows(rng: random.Random, n: int) -> list[dict]:
                "obvious_combination": rng.random() < 0.3}
         for f in ("solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded"):
             row[f] = rng.choice([0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
+        market = rng.choice([None, None, "absent", 0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
+        if market != "absent":  # None = an old card (unknown market); "absent" = no key at all
+            row["market"] = market
         row["cheapness"] = ranking.cheapness(cost)  # as /api/board sends it
         rows.append(row)
     return rows
@@ -495,8 +556,11 @@ def random_runs(rng: random.Random, n: int) -> list[dict]:
             f["years"] = [rng.choice([None, 1850, 1900, 1930]), rng.choice([None, 1899, 1950, 1890])]
         if rng.random() < 0.3:
             f["difficulty"] = rng.sample(list(DIFFICULTY), rng.randint(1, 3))
-        if rng.random() < 0.3:
-            f["budget"] = rng.choice(["<1k", "any"])
+        bounds = [None, 0, 50, 90, 100, 140, 500, 999, 1000, 1001, 5000, 20000, "1,000", " $250 ", ""]
+        if rng.random() < 0.25:
+            f["budget_min"] = rng.choice(bounds)
+        if rng.random() < 0.25:
+            f["budget_max"] = rng.choice(bounds)
         if rng.random() < 0.3:
             f["category"] = rng.choice(["cooling", "WATER", "storage"])
         if rng.random() < 0.3:
@@ -538,6 +602,9 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
         assert js == py, run
         nonempty += bool(py)
     assert nonempty > 60  # the random filters still leave most runs with rows to compare
+    assert sum(1 for r in runs if "budget_min" in r["filters"] or "budget_max" in r["filters"]) > 30
+    unknown_market = sum(1 for r in rows if r.get("market") is None)
+    assert unknown_market > 20 and len(rows) - unknown_market > 60
     for cost, js in zip(costs, out["cheap"]):
         assert js == pytest.approx(ranking.cheapness(cost), rel=1e-12, abs=1e-12)
     bad = [(s, js) for s, js in zip(fold_sample, out["fold"]) if js != s.casefold()]

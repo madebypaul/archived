@@ -97,6 +97,24 @@ def test_verify_writes_verified_cards_for_the_top(conn, monkeypatch):
     assert len(db.score_history(conn, p_top)) == 2
 
 
+def test_verify_keeps_market_and_summary_and_takes_budget_bounds(conn, monkeypatch):
+    sold = seed(conn, 1, proof=90, market=77, summary="A test problem. It may be doable now.", cost_usd=100)
+    old = seed(conn, 2, proof=80, cost_usd=None)  # an old card: market unknown, no summary
+    pricey = seed(conn, 3, proof=70, cost_usd=5000, market=10)
+    v = FakeVerifier()
+    use(monkeypatch, v)
+    s = stages.run_verify(conn, 5, ["money"], {"budget_max": 1000}, 25)
+    assert s["candidates"] == 1 and s["verified"] == 1  # unknown cost and $5,000 are outside the budget
+    card = db.latest_score(conn, sold)
+    assert card["stage"] == "verified" and card["market"] == 77
+    assert card["summary"] == "A test problem. It may be doable now."
+    assert '"market": 77' in v.users[0]  # the verifier sees the current market score as data
+    assert db.latest_score(conn, old)["stage"] == "llm" and db.latest_score(conn, pricey)["stage"] == "llm"
+    s = stages.run_verify(conn, 5, [], {}, 25)
+    card = db.latest_score(conn, old)
+    assert card["stage"] == "verified" and card["market"] is None and card["summary"] == ""
+
+
 def test_verify_is_not_repeated_and_score_keeps_it(conn, monkeypatch):
     pid = seed(conn, 1)
     v = FakeVerifier()

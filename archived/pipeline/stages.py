@@ -211,6 +211,7 @@ def _card(project_id: int, f: dict[str, Any], *, model: str, stage: str, prompt_
         difficulty=f["difficulty"], payoff=f["payoff"], why_it_died=f["why_it_died"],
         what_changed=f["what_changed"], why_line=f["why_line"], first_test=f["first_test"],
         physics_risk=f["physics_risk"], obvious_combination=bool(f["obvious_combination"]),
+        market=f["market"], summary=f.get("summary") or "",
         evidence=evidence, model=model, prompt_version=prompt_version, stage=stage,
     )
 
