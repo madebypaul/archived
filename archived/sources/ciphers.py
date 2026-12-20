@@ -868,6 +868,13 @@ class CiphersSource(Source):
         cands = self._wiki_candidates(http)
         done_titles = set(state.get("wiki_titles_done", []))
         todo = [c for c in cands if c["target"] not in done_titles]
+        # The list marks some rows Solved: they are not candidates (module doc), so they must not use
+        # up --limit or a rate-limited detail call. They are remembered as seen, and counted.
+        already_solved = [c for c in todo if str(c.get("status") or "").lower() == "solved"]
+        if already_solved:
+            done_titles.update(c["target"] for c in already_solved)
+            state["solved_skipped"] = int(state.get("solved_skipped") or 0) + len(already_solved)
+            todo = [c for c in todo if str(c.get("status") or "").lower() != "solved"]
         # drop category-only person/place duplicates of a list row ("Olivier Levasseur" vs
         # "Cryptogram of Olivier Levasseur")
         labels = [c["label"].lower() for c in cands if c["list"] == "List of ciphertexts"]
@@ -910,7 +917,7 @@ class CiphersSource(Source):
                     continue
                 fragment = rec.extra.get("fragment", "")
                 needs_text = bool(fragment) or not _CIPHER_WORDS.search(page.get("extract") or "")
-                if needs_text and fulltext_budget > 0 and self.prefilter(rec)[0]:
+                if needs_text and fulltext_budget > 0 and self._prefilter(rec, require_words=False)[0]:
                     fulltext_budget -= 1
                     self._enrich_from_fulltext(http, rec, page["title"], fragment)
                 by_page[pid] = rec
@@ -1096,6 +1103,11 @@ class CiphersSource(Source):
     # ---- scoring hooks
 
     def prefilter(self, rec: RawRecord) -> tuple[bool, str]:
+        return self._prefilter(rec, require_words=True)
+
+    def _prefilter(self, rec: RawRecord, require_words: bool) -> tuple[bool, str]:
+        """require_words=False is the check made before the full article is read: a Wikipedia page
+        whose intro has no cipher word may still have a passage that does."""
         x = rec.extra or {}
         status = str(x.get("status") or "").lower()
         text = rec.excerpt or ""
@@ -1116,6 +1128,9 @@ class CiphersSource(Source):
             return False, "modern puzzle made for entertainment, no documented prize"
         if not rec.link or not rec.source_id:
             return False, "missing source id or link"
+        if require_words and x.get("origin_source") == "wikipedia" and not _CIPHER_WORDS.search(text):
+            # neither the page's intro nor the passage taken from the article names a cipher, code or script
+            return False, "page describes no cipher, code or unknown script"
         reason = {"unsolved": "unsolved per source", "partial": "partially solved per source",
                   "undeciphered": "listed as undeciphered"}.get(status, "listed among undeciphered codes")
         return True, reason

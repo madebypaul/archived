@@ -5,6 +5,7 @@ Entry points (each returns a small summary dict; all share one --max-calls budge
     run_find_more(conn, source, limit, max_calls)        fetch new records -> stages 0-2
     run_import(conn, source, path, max_calls)            local bulk file   -> stages 0-2
     run_score(conn, max_calls)                           records without a current card -> stage 2
+    run_score_top(conn, top, options, filters, max_calls) re-score the top N rows that lack achievable
     run_verify(conn, top, options, filters, max_calls)   web-check the top N -> stage 3
 
 Each also takes an optional keyword `progress=callable(summary_dict)` for live progress
@@ -15,7 +16,7 @@ anthropic if ANTHROPIC_API_KEY is set, else claude-cli if `claude` is on PATH, e
 
 Environment (all optional):
     ARCHIVED_SCORE_MODEL     scoring model (default claude-haiku-5-5), effort ARCHIVED_SCORE_EFFORT (low)
-    ARCHIVED_VERIFY_MODEL    verify model (default claude-sonnet-5-5), effort ARCHIVED_VERIFY_EFFORT (medium)
+    ARCHIVED_VERIFY_MODEL    verify model (default claude-haiku-5-5), effort ARCHIVED_VERIFY_EFFORT (medium)
     ARCHIVED_CLAUDE_BIN      path to the `claude` CLI (default: found on PATH)
     OLLAMA_URL, OLLAMA_MODEL local Ollama (stage-1 junk check whenever it answers; scorer if chosen)
     ARCHIVED_BATCH           auto (default) | off: Message Batches for >100 records in one anthropic pass
@@ -24,10 +25,10 @@ Environment (all optional):
 """
 
 from archived.pipeline.gate import is_borderline, physics_gate, soft_physics_flags
-from archived.pipeline.prompts import CODE_VERSION, PROMPT_VERSION, VERIFY_VERSION
-from archived.pipeline.stages import run_find_more, run_import, run_score, run_verify
+from archived.pipeline.prompts import ACCEPTED_PROMPT_VERSIONS, CODE_VERSION, PROMPT_VERSION, VERIFY_VERSION
+from archived.pipeline.stages import run_find_more, run_import, run_score, run_score_top, run_verify
 
 __all__ = [
-    "CODE_VERSION", "PROMPT_VERSION", "VERIFY_VERSION", "is_borderline", "physics_gate",
-    "run_find_more", "run_import", "run_score", "run_verify", "soft_physics_flags",
+    "ACCEPTED_PROMPT_VERSIONS", "CODE_VERSION", "PROMPT_VERSION", "VERIFY_VERSION", "is_borderline", "physics_gate",
+    "run_find_more", "run_import", "run_score", "run_score_top", "run_verify", "soft_physics_flags",
 ]

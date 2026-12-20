@@ -66,9 +66,20 @@ def strip_urls(text: str, keep: Any = ()) -> str:
     return _URL.sub(repl, text) if text else text
 
 
+# Proper names the model often writes without their accent; the board's titles carry the accent.
+# A small closed table (name as written -> name as shown). Not applied inside URLs or identifiers.
+NAME_FIXES = {"Erdos": "Erdős"}
+_NAME_FIX_RE = re.compile(r"(?<![\w/_=.#%~])(" + "|".join(map(re.escape, NAME_FIXES)) + r")(?![\w/_=#%~]|\.\w)")
+
+
+def fix_names(text: str) -> str:
+    """Apply NAME_FIXES to model text ("Erdos" -> "Erdős")."""
+    return _NAME_FIX_RE.sub(lambda m: NAME_FIXES[m.group(1)], text) if text else text
+
+
 def model_line(value: Any, max_len: int = MAX_LINE, keep: Any = ()) -> str:
-    """One clean line of model text with unverified URLs removed."""
-    return clean_line(strip_urls(clean_line(value, 4 * max_len), keep), max_len)
+    """One clean line of model text with unverified URLs removed and names normalised."""
+    return clean_line(fix_names(strip_urls(clean_line(value, 4 * max_len), keep)), max_len)
 
 
 def model_summary(value: Any, max_len: int = MAX_SUMMARY, keep: Any = ()) -> str:
@@ -77,7 +88,7 @@ def model_summary(value: Any, max_len: int = MAX_SUMMARY, keep: Any = ()) -> str
     Too long: cut after the last full sentence that fits (when that keeps at least a third),
     else at max_len with an ellipsis. Missing or empty -> "" (displays fall back to the excerpt).
     """
-    text = clean_line(strip_urls(clean_line(value, 4 * max_len), keep), 4 * max_len)
+    text = clean_line(fix_names(strip_urls(clean_line(value, 4 * max_len), keep)), 4 * max_len)
     if len(text) <= max_len:
         return text
     head = text[:max_len]
@@ -245,6 +256,8 @@ def validate_scorecard(raw: Any, *, legacy: bool = False) -> dict[str, Any]:
     # Physics-limited ideas are not solvable now, whatever else the model said.
     if out["why_it_died"] == "PHYSICS_LIMITED":
         out["solvable_now"] = min(out["solvable_now"], 5)
+        if out.get("achievable") is not None:
+            out["achievable"] = min(out["achievable"], 5)
     return out
 
 

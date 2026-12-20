@@ -35,7 +35,7 @@ from archived.models import RawRecord
 log = logging.getLogger("archived.pipeline")
 
 DEFAULT_SCORE_MODEL = "claude-haiku-5-5"
-DEFAULT_VERIFY_MODEL = "claude-sonnet-5-5"
+DEFAULT_VERIFY_MODEL = "claude-haiku-5-5"  # indexing runs on Haiku only
 DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 BACKENDS = ("anthropic", "claude-cli", "ollama", "none")
@@ -48,7 +48,7 @@ DEFAULT_VERIFY_MAX_TURNS = 5
 MIN_VERIFY_TURNS = 2  # at least one search and the final answer
 DEFAULT_VERIFY_MAX_USD = 1.0  # per-record spend cap passed to `claude -p --max-budget-usd`
 
-# Sonnet 5.5 refusal fallback (server-side, beta). "default" lets the API pick the
+# Server-side refusal fallback (server-side, beta). "default" lets the API pick the
 # recommended fallback model per refusal category. Rejected by the Batches API.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 WEB_SEARCH_TOOL = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
@@ -544,6 +544,7 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
     crowded = 30 + wiki_crowd + (min(40, repos * 4) if repos is not None else 0)
     out = {
         "solvable_now": 30, "proof": 30, "payout": payout, "market": market,
+        "achievable": 30,  # conservative default, like solvable_now (a model's read replaces it)
         "ownable": 30 if rec.source == "patents" else 20,
         "recognition": {True: 50, False: 25, None: 35}[has_wiki],
         "impact": 25,
@@ -563,6 +564,7 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
 
     reasons.update({
         "solvable_now": "default: not assessed without a model",
+        "achievable": "default: not assessed without a model",
         "proof": "default: not assessed without a model",
         "ownable": "default by source",
         "recognition": {True: "has_wikipedia", False: "no Wikipedia article (has_wikipedia=False)",
@@ -619,7 +621,7 @@ def get_junk_checker() -> OllamaBackend | None:
 
 
 class AnthropicVerifier:
-    """Sonnet 5.5 + web search + strict submit tool, with the server-side refusal fallback."""
+    """The verify model + web search + strict submit tool, with the server-side refusal fallback."""
 
     name = "anthropic"
     max_steps = 5  # requests per record: pause_turn resumes + one nudge

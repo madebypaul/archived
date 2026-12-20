@@ -412,3 +412,15 @@ def test_claimed_reason_cites_basis():
     seed = {r.source_id: r for r in P.load_seed()}
     keep, why = P.PrizesSource().prefilter(seed["clay-birch-swinnerton-dyer"])
     assert not keep and why.startswith("claimed") and "OpenAI" in why
+
+
+def test_eff_seed_titles_lead_with_the_distinguishing_part():
+    import json
+    from pathlib import Path
+
+    seed = json.loads((Path(__file__).parent.parent / "archived/sources/data/prizes_seed.json").read_text("utf-8"))
+    items = seed["entries"]
+    eff = [r["title"] for r in items if "EFF Cooperative Computing Award" in r["title"]]
+    assert sorted(eff) == ["1-billion-digit prime (EFF Cooperative Computing Award)",
+                           "100-million-digit prime (EFF Cooperative Computing Award)"]
+    assert len({t[:20] for t in eff}) == 2  # distinguishable in a truncated board cell

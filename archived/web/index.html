@@ -110,25 +110,40 @@ a{color:inherit;text-underline-offset:3px}
 "budget_bad":[{"budget_min":-1},{"budget_max":"-5"},{"budget_max":"abc"},{"budget_min":true},{"budget_max":"1k"},{"budget":"<1k"},{"budget":"1k"},{"budget_max":"nan"},{"budget_max":"1e400"},{"budget_max":[500]},{"budget_min":"1,0x"},{"budget_max":"١٠٠"}],
 "starred_only_bad":[{"starred_only":1},{"starred_only":0},{"starred_only":"true"},{"starred_only":"yes"},{"starred_only":""},{"starred_only":[true]}],
 "score":[
-{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
-{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
-{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":61},
-{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":62},
-{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":51},
-{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":48},
-{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":53},
-{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":57},
-{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":50},
-{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":62},
-{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":29},
-{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":67},
-{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":66},
-{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":50},
-{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
-{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
-{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":51},
-{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":51},
-{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":33}
+{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":53},
+{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":51},
+{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":50},
+{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":52},
+{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":31},
+{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":28},
+{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":31},
+{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":31},
+{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":46},
+{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":36},
+{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":7},
+{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":55},
+{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":55},
+{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":42},
+{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":53},
+{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":51},
+{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":30},
+{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":31},
+{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":8},
+{"name":"achievable multiplies the mean (40 -> x0.49)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":40},"options":[],"expect":31},
+{"name":"achievable beats solvable_now","row":{"solvable_now":10,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":100},"options":[],"expect":55},
+{"name":"null achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null},"options":[],"expect":53},
+{"name":"missing achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":53},
+{"name":"achievable 0 keeps the 0.15 floor","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":0},"options":[],"expect":10},
+{"name":"P vs NP shape: pays everything, cannot be won","row":{"solvable_now":8,"achievable":2,"proof":90,"payout":95,"market":0,"ownable":30,"recognition":100,"impact":90,"crowded":100,"cost_usd":0,"obvious_combination":false},"options":[],"expect":10},
+{"name":"achievable above 100 is clamped","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":250},"options":[],"expect":64},
+{"name":"text achievable is read like float()","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"40"},"options":[],"expect":31},
+{"name":"junk achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"0x10"},"options":[],"expect":53},
+{"name":"patent boost needs payoff patent? (counts)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"patent?"},"options":["patent"],"expect":59},
+{"name":"patent boost needs payoff patent? (build: none)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build"},"options":["patent"],"expect":57},
+{"name":"patent boost accepts a payoff list","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":["build","patent?"]},"options":["patent"],"expect":59},
+{"name":"patent halving still applies without the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"build"},"options":["patent"],"expect":52},
+{"name":"patent halving with the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"patent?"},"options":["patent"],"expect":51},
+{"name":"money still boosts every row","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build","market":90,"achievable":70},"options":["money"],"expect":49}
 ],
 "rowsets":{
 "ties":[
@@ -169,44 +184,74 @@ a{color:inherit;text-underline-offset:3px}
 {"solvable_now":60,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":2000,"obvious_combination":false,"id":4,"title":"Starred working","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"working","starred":true},
 {"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":5,"title":"Old row, no starred key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":80,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":6,"title":"Starred dead","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"dead","starred":true}
+],
+"achievable":[
+{"solvable_now":80,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":50,"id":1,"title":"mid a","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":50,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null,"id":2,"title":"old card, falls back","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":5,"proof":90,"payout":95,"ownable":50,"recognition":100,"impact":90,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":2,"id":3,"title":"famous conjecture","source":"prizes","year":1930,"difficulty":"extreme","category":null,"why_line":"","excerpt":"","status":"new","payoff":"prize"},
+{"solvable_now":30,"proof":60,"payout":10,"ownable":50,"recognition":10,"impact":20,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":90,"id":4,"title":"weekend build","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"}
+],
+"patent_pay":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":1,"title":"patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":2,"title":"name-it row, same numbers","source":"prizes","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"name it"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":3,"title":"list payoff row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":["build","patent?"]},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"achievable":60,"id":4,"title":"obvious patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"}
+],
+"search":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":1,"title":"US 223,275 (untitled in source)","source":"patents","source_id":"US-223275-A","summary":"A glass-blowing aid."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":2,"title":"Undated plate","source":"skyplates","source_id":"DASCH-77","summary":"A plate of the ASAS field with a Harvard stamp."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"short text","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":3,"title":"Other","source":"ciphers","source_id":"enwiki:9","summary":""}
 ]
 },
 "rank":[
-{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[4,50],[5,50],[6,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50]]},
-{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[4,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50],[5,47],[6,47]]},
-{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,56],[4,56],[2,56],[1,54],[8,50],[5,46]]},
-{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[7,58],[3,55],[4,55],[2,55],[6,55],[1,53],[8,50],[5,46]]},
-{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,56],[1,54],[5,46]]},
-{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,56],[1,54],[5,46]]},
-{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,56],[2,56],[1,54]]},
-{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,61],[4,61],[2,61],[1,57],[8,50],[5,42]]},
-{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,61],[4,61],[2,61],[1,57]]},
-{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
-{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
-{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,56],[4,56],[2,56],[1,54],[5,46]]},
-{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,56],[4,56]]},
-{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,56],[4,56],[2,56],[1,54]]},
-{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,56],[4,56],[2,56],[1,54]]},
-{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,54]]},
-{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,56],[2,56],[1,54],[5,46]]},
-{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,56],[1,54]]},
-{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[7,55],[2,55],[6,55],[1,53],[5,47]]},
-{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[6,62],[1,56],[2,55],[5,55],[3,55],[4,53],[7,52]]},
-{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,63],[1,56],[5,55],[3,55],[2,54],[4,52],[7,47]]},
-{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[6,56],[2,55],[1,55],[5,54],[3,54],[4,53],[7,52]]},
-{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[6,60],[1,58],[2,57],[5,57],[3,57],[4,54],[7,52]]},
-{"name":"starred_only keeps starred rows, hidden stay hidden","rowset":"starred","options":[],"filters":{"starred_only":true},"expect":[[1,59],[4,49]]},
-{"name":"starred_only + include_hidden","rowset":"starred","options":[],"filters":{"starred_only":true,"include_hidden":true},"expect":[[1,59],[3,59],[6,54],[4,49]]},
-{"name":"starred_only false keeps every visible row","rowset":"starred","options":[],"filters":{"starred_only":false},"expect":[[5,62],[2,61],[1,59],[4,49]]},
-{"name":"starred_only null is off","rowset":"starred","options":["cheapest"],"filters":{"starred_only":null,"include_hidden":true},"expect":[[5,67],[2,66],[1,63],[3,61],[6,53],[4,48]]},
-{"name":"starred_only + budget max 500","rowset":"starred","options":["cheapest"],"filters":{"starred_only":true,"include_hidden":true,"budget_max":500},"expect":[[1,63],[3,61]]}
+{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[5,33],[6,33],[4,29],[2,29],[3,29],[1,29],[10,29],[9,29],[8,29],[7,29]]},
+{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[5,31],[6,31],[4,29],[2,29],[3,29],[1,29],[10,29],[9,29],[8,29],[7,29]]},
+{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,32],[4,32],[2,32],[1,31],[8,29],[5,26]]},
+{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[6,55],[7,33],[3,32],[4,32],[2,32],[1,31],[8,29],[5,27]]},
+{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,32],[1,31],[5,26]]},
+{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,32],[1,31],[5,26]]},
+{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,32],[2,32],[1,31]]},
+{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,35],[4,35],[2,35],[1,32],[8,29],[5,24]]},
+{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,35],[4,35],[2,35],[1,32]]},
+{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[6,56],[7,32],[1,31]]},
+{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[6,56],[7,32],[1,31]]},
+{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,32],[4,32],[2,32],[1,31],[5,26]]},
+{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,32],[4,32]]},
+{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,32],[4,32],[2,32],[1,31]]},
+{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,32],[4,32],[2,32],[1,31]]},
+{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,31]]},
+{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,32],[2,32],[1,31],[5,26]]},
+{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,32],[1,31]]},
+{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[6,55],[7,32],[2,32],[1,31],[5,27]]},
+{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[7,39],[6,36],[2,32],[1,32],[5,31],[3,31],[4,30]]},
+{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,36],[7,35],[1,32],[5,32],[3,32],[2,31],[4,30]]},
+{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[7,39],[6,33],[2,32],[1,32],[5,31],[3,31],[4,30]]},
+{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[7,38],[6,35],[1,34],[2,33],[5,33],[3,33],[4,31]]},
+{"name":"starred_only keeps starred rows, hidden stay hidden","rowset":"starred","options":[],"filters":{"starred_only":true},"expect":[[1,44],[4,33]]},
+{"name":"starred_only + include_hidden","rowset":"starred","options":[],"filters":{"starred_only":true,"include_hidden":true},"expect":[[3,56],[1,44],[4,33],[6,31]]},
+{"name":"starred_only false keeps every visible row","rowset":"starred","options":[],"filters":{"starred_only":false},"expect":[[5,62],[2,56],[1,44],[4,33]]},
+{"name":"starred_only null is off","rowset":"starred","options":["cheapest"],"filters":{"starred_only":null,"include_hidden":true},"expect":[[5,66],[2,60],[3,58],[1,47],[4,32],[6,31]]},
+{"name":"starred_only + budget max 500","rowset":"starred","options":["cheapest"],"filters":{"starred_only":true,"include_hidden":true,"budget_max":500},"expect":[[3,58],[1,47]]},
+{"name":"achievability orders the board: the weekend build beats the famous conjecture","rowset":"achievable","options":[],"filters":{},"expect":[[4,41],[1,35],[2,33],[3,13]]},
+{"name":"null achievable ranks by its solvable_now fallback","rowset":"achievable","options":["money"],"filters":{},"expect":[[4,38],[1,34],[2,32],[3,13]]},
+{"name":"patent option lifts only patent? rows (payoff or list), halves obvious ones","rowset":"patent_pay","options":["patent"],"filters":{},"expect":[[3,47],[1,47],[2,45],[4,40]]},
+{"name":"without the patent option the payoff does not matter","rowset":"patent_pay","options":[],"filters":{},"expect":[[3,45],[2,45],[4,45],[1,45]]},
+{"name":"search reads the summary","rowset":"search","options":[],"filters":{"search":"harvard"},"expect":[[2,37]]},
+{"name":"search reads source_id (digits as people type them)","rowset":"search","options":[],"filters":{"search":"223275"},"expect":[[1,37]]},
+{"name":"search needs every term across title, summary, source_id","rowset":"search","options":[],"filters":{"search":"plate asas"},"expect":[[2,37]]},
+{"name":"search still reads the excerpt","rowset":"search","options":[],"filters":{"search":"short"},"expect":[[3,37]]}
 ]
 }
 </script>
 <script id="ranker">
 /* Mirror of archived/ranking.py. The numbers come from /api/weights (archived.models).
-   score   = roundHalfUp(sum(w[f] * v[f]) / sum(w[f])) over rank_fields, summed in that order
-   weights = base + boosts of every selected option (empty = overall; duplicates once)
+   value   = sum(w[f] * v[f]) / sum(w[f]) over rank_fields, summed in that order (achievable is not in the mean)
+   a       = achievable, or solvable_now when achievable is null/missing (old cards); clamped to 0..100
+   score   = roundHalfUp(value * (0.15 + 0.85 * a / 100)); the row also gets achievable_used = a
+   weights = base + boosts of every selected option (empty = overall; duplicates once);
+             an option in conditional_boosts ("patent") adds its boost only to rows whose payoff is
+             (or lists) its tag "patent?"
+   SCORE_EXPLAIN (below) is the one-line reason the board shows for the factor
    unknown market (null on old cards) is left out of the row's mean: its weight leaves both sums
    uncrowded = 100 - crowded; cheapness = clamp(200 - 50*log10(cost), 0, 100), cost <= 0 -> 100,
    unknown -> cheapness.unknown; a board row's server-computed `cheapness` wins (exact Python float)
@@ -215,7 +260,8 @@ a{color:inherit;text-underline-offset:3px}
    min > max swapped; negative or non-numeric throws (the old `budget` key throws unless "any")
    starred_only: true keeps rows whose starred === true (hidden ones still need include_hidden);
    null/undefined = false; any other non-boolean throws
-   ties: score desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   ties: score desc, achievable_used desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   search: every term must appear in title, why_line, summary, excerpt or source_id (casefolded)
    Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
    Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
    tests/test_server.py runs this script in node against ranking.py on random rows. */
@@ -324,6 +370,12 @@ a{color:inherit;text-underline-offset:3px}
     var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
     var AT1 = W.cheapness && typeof W.cheapness.at_1usd === "number" ? W.cheapness.at_1usd : 200;
     var PER_DECADE = W.cheapness && typeof W.cheapness.per_decade === "number" ? W.cheapness.per_decade : 50;
+    var COND = W.conditional_boosts || {"patent": {"payoff": "patent?"}};
+    var ACH = W.achievable || {};
+    var A_FLOOR = typeof ACH.floor === "number" ? ACH.floor : 0.15;
+    var A_SLOPE = typeof ACH.slope === "number" ? ACH.slope : 0.85;
+    var EXPLAIN = W.explain || "score = value \u00d7 achievability: a project you can't win scores low whatever it pays";
+    var SEARCH_FIELDS = ["title", "why_line", "summary", "excerpt", "source_id"];
     var SOURCE_ALIASES = {};
     Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
     Object.keys(EXTRA_SOURCE_ALIASES).forEach(function (k) { SOURCE_ALIASES[k] = EXTRA_SOURCE_ALIASES[k]; });
@@ -337,10 +389,15 @@ a{color:inherit;text-underline-offset:3px}
       });
       return out;
     }
-    function weights(options) {
+    function hasPayoff(row, tag) { /* ranking.has_payoff: payoff equals the tag, or a payoff list holds it */
+      var p = row.payoff;
+      return Array.isArray(p) ? p.indexOf(tag) >= 0 : p === tag;
+    }
+    function weights(options, row) { /* row omitted: conditional boosts count */
       var w = {};
       Object.keys(BASE).forEach(function (k) { w[k] = BASE[k]; });
       normalizeOptions(options).forEach(function (opt) {
+        if (row && COND[opt] && !hasPayoff(row, COND[opt].payoff)) return;
         var b = BOOSTS[opt] || {};
         Object.keys(b).forEach(function (f) { w[f] = (w[f] === undefined ? 0 : w[f]) + b[f]; });
       });
@@ -379,13 +436,22 @@ a{color:inherit;text-underline-offset:3px}
       FIELDS.forEach(function (f) { out[f] = values[f]; });
       return out;
     }
-    function scoreRow(row, options) { /* a null value (unknown market) leaves both sums */
-      var w = weights(options), v = rankValues(row, options), total = 0, sum = 0;
+    function achievableUsed(row) { /* ranking.achievable_used */
+      var a = known(row, "achievable");
+      if (a === null) a = known(row, "solvable_now");
+      if (a === null) a = 0;
+      return Math.max(0, Math.min(100, a));
+    }
+    function valueRow(row, options) { /* a null value (unknown market) leaves both sums */
+      var w = weights(options, row), v = rankValues(row, options), total = 0, sum = 0;
       var present = FIELDS.filter(function (f) { return v[f] !== null; });
       present.forEach(function (f) { total += w[f]; });
       if (total <= 0) return 0;
       present.forEach(function (f) { sum += w[f] * v[f]; });
-      return roundHalfUp(sum / total);
+      return sum / total;
+    }
+    function scoreRow(row, options) { /* ranking.score_row: value * (0.15 + 0.85 * a / 100), rounded half up */
+      return roundHalfUp(valueRow(row, options) * (A_FLOOR + A_SLOPE * achievableUsed(row) / 100));
     }
     function normalizeSource(name) {
       var key = pyStrip(name).toLowerCase();
@@ -522,7 +588,7 @@ a{color:inherit;text-underline-offset:3px}
         if (String(row.category || "").toLowerCase() !== f.category.toLowerCase()) return false;
       }
       if (f.search) {
-        var hay = casefold(["title", "why_line", "excerpt"].map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
+        var hay = casefold(SEARCH_FIELDS.map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
         var terms = casefold(f.search).split(PY_WS).filter(function (t) { return t !== ""; });
         for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) < 0) return false;
       }
@@ -530,6 +596,8 @@ a{color:inherit;text-underline-offset:3px}
     }
     function compare(a, b) {
       if (a.score !== b.score) return b.score - a.score;
+      var aa = achievableUsed(a), ab = achievableUsed(b);
+      if (aa !== ab) return ab - aa;
       var pa = a.proof || 0, pb = b.proof || 0;
       if (pa !== pb) return pb - pa;
       var na = isNone(a.cost_usd), nb = isNone(b.cost_usd);
@@ -549,6 +617,7 @@ a{color:inherit;text-underline-offset:3px}
         if (!passesNormalized(row, f)) return;
         var r = Object.assign({}, row);
         r.score = scoreRow(r, opts);
+        r.achievable_used = achievableUsed(r);
         out.push(r);
       });
       out.sort(compare);
@@ -556,6 +625,7 @@ a{color:inherit;text-underline-offset:3px}
       return out;
     }
     return {weights: weights, cheapness: cheapness, rankValues: rankValues, scoreRow: scoreRow,
+      valueRow: valueRow, achievableUsed: achievableUsed, explain: EXPLAIN,
       normalizeOptions: normalizeOptions, normalizeFilters: normalizeFilters,
       passes: function (row, filters) { return passesNormalized(row, normalizeFilters(filters)); },
       rank: rank, compare: compare};

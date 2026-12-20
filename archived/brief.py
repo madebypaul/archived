@@ -39,6 +39,7 @@ FIELD_TEXT = {
     "proof": "can a win be verified?",
     "payout": "prize, bounty or market value",
     "market": "could one person build and sell a product, kit or service from it, first?",
+    "achievable": "the chance one person with modern tools and a modest budget gets a verifiable win",
     "ownable": "patentable improvement, or a discovery you can name",
     "recognition": "would a win get public credit?",
     "impact": "tangible benefit",
