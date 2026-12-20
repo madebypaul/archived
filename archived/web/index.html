@@ -1,0 +1,2099 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>archived_</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#111;--fg:#e6e6e6;--dim:#666;--mid:#888;--line:#222;--faint:#3a3a3a;--foot:#555;--hover:#161616}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--fg);font:14px/1.5 "DejaVu Sans Mono",ui-monospace,monospace;max-width:1040px;margin:0 auto;padding:40px 56px 40px}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+input,textarea,input:focus-visible,textarea:focus-visible{outline:0}
+input[type=search]{-webkit-appearance:none;appearance:none}
+input[type=search]::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+button{cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:1px dotted var(--mid);outline-offset:3px}
+[hidden]{display:none!important}
+.dim{color:var(--dim)}
+.warn{border:1px solid var(--fg);padding:8px 12px;font-size:12px;margin:0 0 26px}
+
+/* top: the wordmark only; the "/" hotkey sits in the search column's header (htop, mc) */
+.top{margin-bottom:26px}
+.top b{letter-spacing:2px;font-size:15px}
+
+/* controls: two real fieldsets with the legend cut into a 1px border (arXiv); how to rank apart
+   from what to show (FluxBB). Under both, one plain status line: the count, what ranks the board,
+   "N set · reset" (fzf's info line). Inside the boxes everything sits on one 22px row grid.
+   Set = the box fills, the label brightens, the sentence under a range says it in words. */
+.ctl{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:12px;row-gap:10px;font-size:13px;line-height:22px}
+.ctl fieldset{border:1px solid var(--faint);padding:2px 12px 9px;min-width:0}
+.ctl legend{font-size:12px;line-height:20px;color:var(--dim);padding:0 5px;margin-left:-5px}
+.ctl fieldset.set legend{color:var(--fg)}
+.ctl legend .lh{color:var(--dim)}  /* one literal space before it: a 1ch gap */
+#g-rank{display:flex;flex-direction:column}
+#g-f{display:flex;flex-wrap:wrap;column-gap:24px;row-gap:10px}
+.ctl .col{display:flex;flex-direction:column;flex:none}
+.ctl .h{color:var(--dim);font-size:12px;line-height:22px;white-space:nowrap}
+.ctl .h.on{color:var(--fg)}
+.ctl .key{color:var(--faint)}
+.ctl .help,.ctl .say{font-size:12px;line-height:22px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl .help{margin-top:auto;padding-top:6px}  /* the gap keeps the bottom line from reading as one more option */
+.ctl .say:empty::before{content:"\00a0"}  /* an empty sentence keeps its line: nothing below moves */
+.ctl .say.on{color:var(--mid)}
+.ctl .say.f{color:var(--fg)}
+/* checkbox lists with a right-aligned count (Discogs facets); 3 digits wide so columns never move */
+.ck{display:flex;align-items:center;gap:9px;color:var(--mid);cursor:pointer;white-space:nowrap}
+.ck i{font-style:normal;color:var(--dim);margin-left:auto;padding-left:18px;font-size:12px;min-width:calc(3ch + 18px);text-align:right}
+.ck:hover span{color:var(--fg)}
+.ck.zero span,.ck.zero i{color:var(--faint)}
+/* a 1px box with a block inside when ticked (The Monospace Web), not a filled swatch */
+.ck input{appearance:none;-webkit-appearance:none;width:11px;height:11px;border:1px solid var(--dim);padding:2px;background:var(--bg);background-clip:content-box;flex:none;margin:0;cursor:pointer;position:relative;top:-1px}
+.ck input:hover{border-color:var(--mid)}
+.ck input:checked{border-color:var(--fg);background-color:var(--fg)}
+.ck input:checked + span{color:var(--fg)}
+.ck input:checked ~ i{color:var(--mid)}
+.ck input:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
+/* typed boxes: 1px, square, one 22px row tall, sized in ch; drawn 1px up so the typed text sits on
+   the row's baseline with the digits centred; focus = 2px inward, no glow */
+.tb{font:13px/20px "DejaVu Sans Mono",ui-monospace,monospace;color:var(--fg);background:var(--bg);border:1px solid var(--dim);padding:0 5px;height:22px;min-width:0;position:relative;top:-1px}
+.tb::placeholder{color:var(--dim);opacity:1}
+.tb:not(:placeholder-shown){border-color:var(--mid)}
+.ctl .tb:focus{border-color:var(--fg);outline:1px solid var(--fg);outline-offset:-2px}
+/* the ranges are stacked, so their edges line up: year box = "$" column + gap + budget box */
+.tb.yr{width:calc(8ch + 16px)}
+.tb.usd{width:calc(7ch + 12px)}
+.ctl .rng{display:flex;align-items:center;gap:4px;height:22px;color:var(--mid)}
+.ctl .u{flex:none;width:1ch}
+.ctl .dash{margin:0 3px}
+#c-rng .say{contain:inline-size}  /* the boxes set the width; a long sentence is cut, never widens it */
+/* search: the one wide box, no submit button (everything applies as you type) */
+.col.q{flex:1 1 22ch;min-width:22ch}
+.col.q .ck{margin-top:auto}  /* "starred only" sits on the search column's bottom line */
+#q{width:100%;max-width:44ch}
+/* category: a plain select on the source column's bottom line when exactly one source is ticked */
+.sw{position:relative;display:block;margin-top:auto;padding-top:6px;max-width:100%}
+.sw select.tb{appearance:none;-webkit-appearance:none;width:100%;padding-right:3ch;cursor:pointer;border-color:var(--dim)}
+.sw select.tb.on{border-color:var(--mid)}
+.sw::after{content:"\25BE";position:absolute;right:7px;bottom:1px;line-height:22px;color:var(--mid);pointer-events:none}
+.sw option{background:var(--bg);color:var(--fg)}
+/* the status line under both boxes: what matches, what ranks it, what is set */
+.ctl .sum{grid-column:1/-1;display:flex;justify-content:space-between;gap:24px;font-size:12px;line-height:20px;color:var(--dim);white-space:nowrap}
+.ctl .sum .mt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ctl .sum b{font-weight:normal;color:var(--fg)}
+.ctl .stat{flex:none}
+.ctl .stat.on #n{color:var(--mid)}
+#reset{color:var(--fg);text-decoration:underline 1px;text-underline-offset:3px}
+#reset:hover{text-decoration-thickness:2px}
+#reset:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
+
+/* board: no box around any row (row 1 stands out by size, weight and NEXT only);
+   each row is one link to its project page */
+.hdr,.r{display:grid;grid-template-columns:34px 54px 1fr 150px 82px 64px 74px 30px;align-items:center}
+.hdr{margin-top:12px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
+.r{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.r:hover{background:var(--hover)}
+.r:focus-visible{outline:0}  /* keyboard focus: the title underline and a bright row number, never a tint */
+.r:hover .t,.r:focus-visible .t{text-decoration:underline;text-underline-offset:4px}
+.r:focus-visible .n{color:var(--fg)}
+.r>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.r .n{color:var(--dim)}
+.r .s{font-weight:bold}
+.r .p{display:flex;align-items:baseline;padding-right:16px}
+.r .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.r .src,.r .lv,.r .c,.r .pay{color:var(--mid);font-size:13px}
+/* the star: a text glyph, dim when off, no box; a button inside the row's link that never opens it */
+.star{color:var(--dim);font-size:15px;line-height:1;padding:2px 0;text-align:center}
+.star:hover,.star:focus-visible{color:var(--fg)}
+.star[aria-pressed=true]{color:var(--fg)}
+.r .star{justify-self:end;width:30px}
+.r .star:focus-visible{outline-offset:-2px}
+.r.one{padding:18px 0}
+.r.one .n{color:var(--fg)}
+.r.one .s{font-size:20px}
+.r.one .t{font-weight:bold;font-size:16px;white-space:normal;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}  /* row 1 wraps to two lines, NEXT stays on the first */
+.r.one .src,.r.one .lv,.r.one .c,.r.one .pay{color:var(--fg)}
+.tag{flex:none;display:inline-block;font-size:10px;letter-spacing:2px;color:var(--dim);margin-left:12px;font-weight:normal}
+.empty{padding:26px 0 10px 88px;font-size:13px;color:var(--mid);line-height:1.9}
+.empty b{color:var(--fg);font-size:14px}
+.empty code{color:var(--fg)}
+.empty button{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
+.foot{margin-top:28px;display:flex;justify-content:space-between;align-items:center;gap:24px;font-size:12px;color:var(--foot)}
+.foot #counts{flex:0 1 auto;min-width:0}  /* long counts wrap; the export link and FIND MORE never shrink */
+.foot #star,.foot #more{flex:none}
+.foot #star:empty{display:none}
+.job{margin-top:10px;font-size:12px;color:var(--foot);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.job:empty{display:none}
+.lk{color:var(--foot);text-decoration:underline;text-underline-offset:3px}
+.lk:hover{color:var(--fg)}
+.lk:disabled,.lk:disabled:hover{color:var(--foot);cursor:default}
+.btn{display:inline-block;border:1px solid var(--fg);color:var(--fg);padding:6px 14px;font-size:12px;letter-spacing:1px;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--fg);color:var(--bg)}
+.btn:disabled,.btn:disabled:hover{border-color:var(--dim);color:var(--dim);background:none;cursor:default}
+
+/* narrow: rank by folds into one strip of checkboxes over the filter box */
+@media (max-width:1023px){
+  body{padding-top:24px} .top{margin-bottom:14px}
+  .ctl{grid-template-columns:minmax(0,1fr);row-gap:8px}
+  #g-rank{flex-direction:row;align-items:center;column-gap:26px;padding:0 12px 5px}
+  #g-rank .help{margin:0 0 0 auto;padding:0}
+  #s-bud,.sw{padding-top:0}  /* nothing shares the bottom line here: straight under the boxes */
+  .hdr{margin-top:10px} .foot{margin-top:16px}
+}
+@media (max-width:800px){#g-rank{column-gap:16px}}  /* "none = best overall" stays whole down to 760 */
+
+/* project page */
+.back{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:24px;margin-bottom:38px}
+.back a:hover,.back a:focus-visible{color:var(--fg)}
+.back .ctx{text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:30px}
+.dt{display:flex;align-items:baseline;gap:14px}
+.dt .star{flex:none;font-size:20px;position:relative;top:1px}
+.dh h1{min-width:0;font-size:22px;font-weight:bold;letter-spacing:.5px;line-height:1.3;overflow-wrap:anywhere}
+.dh h1:focus,.dh h1:focus-visible{outline:0}
+.big{flex:none;font-size:40px;font-weight:bold;line-height:1;text-align:right}
+.big small{display:block;font-size:10px;letter-spacing:2px;color:var(--dim);font-weight:normal;margin-top:6px}
+.meta{margin-top:10px;font-size:13px;color:var(--mid)}
+.sec{margin-top:32px;max-width:720px}
+.sk{font-size:10px;font-weight:normal;letter-spacing:2px;color:var(--dim);margin-bottom:8px;text-transform:uppercase}
+.sec p{line-height:1.7;overflow-wrap:anywhere}
+.sec p+p{margin-top:6px}
+.sec .m{color:var(--mid)}
+.sec .x{white-space:pre-line}
+.from{font-size:12px;color:var(--dim);margin-bottom:4px}
+.sec p+.from{margin-top:16px}
+.kl{color:var(--dim)}
+.bars{display:grid;grid-template-columns:120px 220px 40px auto;gap:6px 14px;align-items:center;font-size:12px}
+.bars .l{color:var(--mid)}
+.bar{height:6px;background:var(--line);position:relative}
+.bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--fg)}
+.bars .v{text-align:right}
+.bars .v.na{color:var(--dim)}
+.bars .est{color:var(--dim);font-size:11px;white-space:nowrap}
+.why{margin-top:12px;font-size:13px}
+.sec a.u,.ev a{text-decoration:underline;text-underline-offset:3px}
+.sec a.u:hover,.ev a:hover{color:var(--fg)}
+.src1 a.u{color:var(--fg)}
+.src1 .by{color:var(--mid);margin-left:3ch}
+.evt{margin-top:28px;font-size:12px}
+.evt .lk{color:var(--dim)}
+.evt .lk:hover{color:var(--fg)}
+.evs{margin-top:14px}
+.links a{margin-right:18px}
+.ev{color:var(--mid);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.ev .ek{color:var(--dim)}
+.ev .nest{padding-left:16px}
+.st{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+.st button{color:var(--dim);padding-bottom:2px;border-bottom:1px solid transparent}
+.st button:hover{color:var(--mid)}
+.st button.on{color:var(--fg);border-bottom-color:var(--fg)}
+.nt{display:flex;align-items:baseline;gap:12px;margin-top:14px}
+.note{display:block;flex:1;min-width:0;border-bottom:1px solid var(--line);font-size:13px;line-height:1.6;padding:4px 0;resize:none;overflow:hidden;color:var(--fg)}
+.note:focus{border-bottom-color:var(--dim)}
+.note::placeholder{color:var(--dim)}
+.saved{flex:none;font-size:11px;color:var(--dim)}
+.acts{margin-top:36px;display:flex;gap:14px;align-items:center}
+.acts .lk{font-size:12px;color:var(--dim);margin-left:10px}
+.acts .lk:hover{color:var(--fg)}
+.acts .ok{font-size:12px;color:var(--mid)}
+.nf{font-size:13px;color:var(--mid)}
+.nf a{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
+</style>
+</head>
+<body>
+<div id="warn" class="warn" hidden></div>
+
+<main id="board">
+<div class="top"><b>archived_</b></div>
+
+<form class="ctl" id="ctl" autocomplete="off" aria-label="rank and filter">
+  <fieldset id="g-rank" data-g="rank"><legend id="k-rank">rank by</legend>
+    <p class="help" id="h-rank">none = best overall</p>
+  </fieldset>
+  <fieldset id="g-f"><legend>filter <span class="lh">(all must match)</span></legend>
+    <div class="col" data-g="src" role="group" aria-labelledby="k-src"><div class="h" id="k-src">source</div>
+      <span class="sw" id="w-cat" hidden><select class="tb" id="f-cat" aria-label="category"></select></span>
+    </div>
+    <div class="col" data-g="lvl" role="group" aria-labelledby="k-lvl"><div class="h" id="k-lvl">level</div></div>
+    <div class="col" id="c-rng">
+      <div class="h" id="k-yrs">years</div>
+      <div class="rng" data-g="yrs"><input class="tb yr" id="y-from" data-i="0" placeholder="from" inputmode="numeric" autocomplete="off" aria-label="from year, negative = BCE" aria-describedby="s-yrs"><span class="dash">–</span><input class="tb yr" id="y-to" data-i="1" placeholder="to" inputmode="numeric" autocomplete="off" aria-label="to year, negative = BCE" aria-describedby="s-yrs"></div>
+      <p class="say" id="s-yrs" aria-live="polite">-500 = 500 BC</p>
+      <div class="h" id="k-bud" title="a budget bound hides projects whose cost is unknown">budget</div>
+      <div class="rng" data-g="bud"><span class="u">$</span><input class="tb usd" id="b-min" data-i="0" placeholder="min" inputmode="numeric" autocomplete="off" aria-label="budget min in US dollars, empty = no minimum" aria-describedby="s-bud"><span class="dash">–</span><span class="u">$</span><input class="tb usd" id="b-max" data-i="1" placeholder="max" inputmode="numeric" autocomplete="off" aria-label="budget max in US dollars, empty = no maximum" aria-describedby="s-bud"></div>
+      <p class="help say" id="s-bud" aria-live="polite"></p>
+    </div>
+    <div class="col q"><label class="h" id="k-q" for="q">search <span class="key" title="press / anywhere to jump here">/</span></label>
+      <input class="tb" id="q" type="search" maxlength="200" placeholder="fog mesh" autocomplete="off" spellcheck="false" aria-label="search title, why, summary, excerpt and id; each word must appear" title="matches title, why, summary, excerpt and id; each word must appear">
+      <label class="ck" id="k-star"><input type="checkbox" name="star" value="starred" id="f-star"><span>starred only</span></label>
+    </div>
+  </fieldset>
+  <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span> · <span id="rk">ranked best overall</span></p><div class="stat" id="stat"><span id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div></div>
+</form>
+
+<div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>SOURCE</span><span>LEVEL</span><span>COST</span><span>PAYOFF</span></div>
+<div id="rows"><div class="empty">loading…</div></div>
+
+<div class="foot"><span id="counts"></span><span id="star"></span><button id="more" class="btn" type="button">FIND MORE</button></div>
+<div class="job" id="job"></div>
+</main>
+
+<main id="detail" hidden></main>
+
+<script type="application/json" id="rank-cases">
+{
+"_note":"Fixed ranker cases. tests/test_server.py asserts every expectation with archived/ranking.py; the page re-checks them in JS at load.",
+"years":[["-500..1950", [-500, 1950]],["500BCE-1950", [-500, 1950]],["1800BC-1450BC", [-1800, -1450]],["-1800--1000", [-1800, -1000]],["-1950", [null, 1950]],["1900-", [1900, null]],["1900", [1900, 1900]],["1800 to 1950", [1800, 1950]],["1950-1800", [1800, 1950]],["  1800 – 1950 ", [1800, 1950]],["500 bce..", [-500, null]],["..1950", [null, 1950]],["1900 AD-1950 CE", [1900, 1950]],["-500", [null, 500]],["−500..1950", [-500, 1950]],["1500BCE to 500BCE", [-1500, -500]],["١٩٠٠-1950", [1900, 1950]],["1900—1950", [1900, 1950]],["100 bc - 50 bc", [-100, -50]]],
+"years_bad":["..", "abc", "1800-1900-2000", "-", "1900s", "to", "18th century"],
+"cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
+"budget":[[{},[null,null]],[{"budget_min":null,"budget_max":null},[null,null]],[{"budget_max":500},[null,500]],[{"budget_min":100,"budget_max":1000},[100,1000]],[{"budget_min":1000,"budget_max":100},[100,1000]],[{"budget_min":"","budget_max":" 250 "},[null,250]],[{"budget_max":"$1,000"},[null,1000]],[{"budget_max":"2500.5"},[null,2500.5]],[{"budget_min":0},[0,null]],[{"budget":"any"},[null,null]],[{"budget_max":"1e3"},[null,1000]],[{"budget_min":"$ 75","budget_max":"+80"},[75,80]]],
+"budget_bad":[{"budget_min":-1},{"budget_max":"-5"},{"budget_max":"abc"},{"budget_min":true},{"budget_max":"1k"},{"budget":"<1k"},{"budget":"1k"},{"budget_max":"nan"},{"budget_max":"1e400"},{"budget_max":[500]},{"budget_min":"1,0x"},{"budget_max":"١٠٠"}],
+"starred_only_bad":[{"starred_only":1},{"starred_only":0},{"starred_only":"true"},{"starred_only":"yes"},{"starred_only":""},{"starred_only":[true]}],
+"score":[
+{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":20},
+{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":21},
+{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":10},
+{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":28},
+{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":1},
+{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":15},
+{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":1},
+{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":24},
+{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":27},
+{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":0},
+{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":54},
+{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":36},
+{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":8},
+{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":20},
+{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":1},
+{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":1},
+{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":0},
+{"name":"achievable multiplies the mean (40 -> x0.49)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":40},"options":[],"expect":27},
+{"name":"achievable beats solvable_now","row":{"solvable_now":10,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":100},"options":[],"expect":55},
+{"name":"null achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null},"options":[],"expect":52},
+{"name":"missing achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"achievable 0 keeps the 0.05 floor","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":0},"options":[],"expect":3},
+{"name":"P vs NP shape: pays everything, cannot be won","row":{"solvable_now":8,"achievable":2,"proof":90,"payout":95,"market":0,"ownable":30,"recognition":100,"impact":90,"crowded":100,"cost_usd":0,"obvious_combination":false},"options":[],"expect":4},
+{"name":"achievable above 100 is clamped","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":250},"options":[],"expect":64},
+{"name":"text achievable is read like float()","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"40"},"options":[],"expect":27},
+{"name":"junk achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"0x10"},"options":[],"expect":52},
+{"name":"patent boost needs payoff patent? (counts)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"patent?"},"options":["patent"],"expect":55},
+{"name":"patent boost needs payoff patent? (build: none)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build"},"options":["patent"],"expect":3},
+{"name":"patent boost accepts a payoff list","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":["build","patent?"]},"options":["patent"],"expect":55},
+{"name":"patent halving still applies without the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"build"},"options":["patent"],"expect":3},
+{"name":"patent halving with the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"patent?"},"options":["patent"],"expect":23},
+{"name":"money still boosts every row","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build","market":90,"achievable":70},"options":["money"],"expect":31}
+],
+"rowsets":{
+"ties":[
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":1,"title":"banana","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":2,"title":"Apple","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":3,"title":"apple","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":60,"payout":50,"ownable":50,"recognition":50,"impact":40,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":4,"title":"zz more proof","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":60,"proof":50,"payout":20,"ownable":50,"recognition":50,"impact":20,"crowded":50,"cost_usd":50,"obvious_combination":false,"id":5,"title":"cost 50","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":60,"proof":50,"payout":20,"ownable":50,"recognition":50,"impact":20,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":6,"title":"cost 100","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":7,"title":"unknown cost","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":8,"title":"Ärger","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":9,"title":"straße","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":10,"title":"strasse","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"filters":[
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":260,"obvious_combination":false,"source":"patents","year":1931,"category":"cooling","why_line":"sim it","difficulty":"medium","id":1,"title":"Night sky panel","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":90,"obvious_combination":false,"source":"patents","year":1935,"category":"water","id":2,"title":"Fog mesh","difficulty":"easy","why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","year":1944,"difficulty":"easy","excerpt":"short NIGHT text, sky","id":3,"title":"Field message","category":null,"why_line":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"skyplates","year":null,"id":4,"title":"Undated plate","difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":5000,"obvious_combination":false,"source":"patents","year":1910,"difficulty":"hard","id":5,"title":"Pricey rig","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"patents","year":1920,"status":"skipped","id":6,"title":"Skipped one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
+{"solvable_now":50,"proof":99,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"prizes","year":1900,"status":"dead","id":7,"title":"Dead one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"source":"prizes","year":1890,"difficulty":"extreme","id":8,"title":"Unknown cost rig","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"market":[
+{"solvable_now":50,"proof":50,"payout":20,"market":95,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":200,"obvious_combination":false,"id":1,"title":"Kit to sell","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":95,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"prizes","id":2,"title":"Prize, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":60,"market":null,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":3,"title":"Old card, market unknown","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":4,"title":"Middle market","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":60,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":5,"title":"No market key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":90,"recognition":50,"impact":50,"crowded":50,"cost_usd":150,"obvious_combination":true,"id":6,"title":"Obvious kit","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":70,"proof":50,"payout":50,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","id":7,"title":"Cipher, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"starred":[
+{"solvable_now":70,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":1,"title":"Starred new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":true},
+{"solvable_now":90,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":2,"title":"Plain new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":false},
+{"solvable_now":95,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":3,"title":"Starred skipped","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"skipped","starred":true},
+{"solvable_now":60,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":2000,"obvious_combination":false,"id":4,"title":"Starred working","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"working","starred":true},
+{"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":5,"title":"Old row, no starred key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":80,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":6,"title":"Starred dead","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"dead","starred":true}
+],
+"achievable":[
+{"solvable_now":80,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":50,"id":1,"title":"mid a","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":50,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null,"id":2,"title":"old card, falls back","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":5,"proof":90,"payout":95,"ownable":50,"recognition":100,"impact":90,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":2,"id":3,"title":"famous conjecture","source":"prizes","year":1930,"difficulty":"extreme","category":null,"why_line":"","excerpt":"","status":"new","payoff":"prize"},
+{"solvable_now":30,"proof":60,"payout":10,"ownable":50,"recognition":10,"impact":20,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":90,"id":4,"title":"weekend build","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"}
+],
+"patent_pay":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":1,"title":"patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":2,"title":"name-it row, same numbers","source":"prizes","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"name it"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":3,"title":"list payoff row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":["build","patent?"]},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"achievable":60,"id":4,"title":"obvious patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"}
+],
+"search":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":1,"title":"US 223,275 (untitled in source)","source":"patents","source_id":"US-223275-A","summary":"A glass-blowing aid."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":2,"title":"Undated plate","source":"skyplates","source_id":"DASCH-77","summary":"A plate of the ASAS field with a Harvard stamp."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"short text","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":3,"title":"Other","source":"ciphers","source_id":"enwiki:9","summary":""}
+]
+},
+"rank":[
+{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[5,31],[6,31],[4,26],[2,26],[3,26],[1,26],[10,26],[9,26],[8,26],[7,26]]},
+{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[4,14],[2,14],[3,14],[1,14],[10,14],[9,14],[8,14],[7,14],[5,6],[6,6]]},
+{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,30],[4,30],[2,30],[1,28],[8,26],[5,24]]},
+{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[6,28],[7,21],[3,15],[4,15],[2,15],[1,14],[8,14],[5,13]]},
+{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,30],[1,28],[5,24]]},
+{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,30],[1,28],[5,24]]},
+{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,30],[2,30],[1,28]]},
+{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,36],[4,36],[2,36],[1,26],[8,14],[5,4]]},
+{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,36],[4,36],[2,36],[1,26]]},
+{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[6,56],[7,29],[1,28]]},
+{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[6,56],[7,29],[1,28]]},
+{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,30],[4,30],[2,30],[1,28],[5,24]]},
+{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,30],[4,30]]},
+{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,30],[4,30],[2,30],[1,28]]},
+{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,30],[4,30],[2,30],[1,28]]},
+{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,28]]},
+{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,30],[2,30],[1,28],[5,24]]},
+{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,30],[1,28]]},
+{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[6,1],[7,1],[2,1],[1,1],[5,1]]},
+{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[7,37],[6,33],[2,29],[1,29],[5,29],[3,29],[4,28]]},
+{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,22],[1,18],[5,18],[3,18],[2,14],[4,14],[7,8]]},
+{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[7,2],[6,2],[2,1],[1,1],[4,1],[5,1],[3,1]]},
+{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[7,1],[2,1],[6,1],[1,1],[4,1],[5,1],[3,1]]},
+{"name":"starred_only keeps starred rows, hidden stay hidden","rowset":"starred","options":[],"filters":{"starred_only":true},"expect":[[1,42],[4,31]]},
+{"name":"starred_only + include_hidden","rowset":"starred","options":[],"filters":{"starred_only":true,"include_hidden":true},"expect":[[3,56],[1,42],[4,31],[6,28]]},
+{"name":"starred_only false keeps every visible row","rowset":"starred","options":[],"filters":{"starred_only":false},"expect":[[5,62],[2,55],[1,42],[4,31]]},
+{"name":"starred_only null is off","rowset":"starred","options":["cheapest"],"filters":{"starred_only":null,"include_hidden":true},"expect":[[5,72],[2,65],[1,50],[3,47],[6,15],[4,11]]},
+{"name":"starred_only + budget max 500","rowset":"starred","options":["cheapest"],"filters":{"starred_only":true,"include_hidden":true,"budget_max":500},"expect":[[1,50],[3,47]]},
+{"name":"achievability orders the board: the weekend build beats the famous conjecture","rowset":"achievable","options":[],"filters":{},"expect":[[4,41],[1,32],[2,30],[3,5]]},
+{"name":"null achievable ranks by its solvable_now fallback","rowset":"achievable","options":["money"],"filters":{},"expect":[[1,13],[2,12],[4,5],[3,5]]},
+{"name":"patent option lifts only patent? rows (payoff or list), halves obvious ones","rowset":"patent_pay","options":["patent"],"filters":{},"expect":[[3,42],[1,42],[4,17],[2,2]]},
+{"name":"without the patent option the payoff does not matter","rowset":"patent_pay","options":[],"filters":{},"expect":[[3,43],[2,43],[4,43],[1,43]]},
+{"name":"search reads the summary","rowset":"search","options":[],"filters":{"search":"harvard"},"expect":[[2,33]]},
+{"name":"search reads source_id (digits as people type them)","rowset":"search","options":[],"filters":{"search":"223275"},"expect":[[1,33]]},
+{"name":"search needs every term across title, summary, source_id","rowset":"search","options":[],"filters":{"search":"plate asas"},"expect":[[2,33]]},
+{"name":"search still reads the excerpt","rowset":"search","options":[],"filters":{"search":"short"},"expect":[[3,33]]}
+]
+}
+</script>
+<script id="ranker">
+/* Mirror of archived/ranking.py. The numbers come from /api/weights (archived.models).
+   value   = sum(w[f] * v[f]) / sum(w[f]) over rank_fields, summed in that order (achievable is not in the mean)
+   a       = achievable, or solvable_now when achievable is null/missing (old cards); clamped to 0..100
+   score   = roundHalfUp(value * f(a) * f(option value) per picked option), f(x) = 0.05 + 0.95 * x / 100; the row also gets achievable_used = a
+   weights = base + boosts of every selected option (empty = overall; duplicates once);
+             an option in conditional_boosts ("patent") adds its boost only to rows whose payoff is
+             (or lists) its tag "patent?"
+   SCORE_EXPLAIN (below) is the one-line reason the board shows for the factor
+   unknown market (null on old cards) is left out of the row's mean: its weight leaves both sums
+   uncrowded = 100 - crowded; cheapness = clamp(200 - 50*log10(cost), 0, 100), cost <= 0 -> 100,
+   unknown -> cheapness.unknown; a board row's server-computed `cheapness` wins (exact Python float)
+   patent selected + obvious_combination -> ownable halved (market never is)
+   budget_min / budget_max: USD, inclusive, null = no bound; either bound drops unknown cost;
+   min > max swapped; negative or non-numeric throws (the old `budget` key throws unless "any")
+   starred_only: true keeps rows whose starred === true (hidden ones still need include_hidden);
+   null/undefined = false; any other non-boolean throws
+   ties: score desc, achievable_used desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   search: every term must appear in title, why_line, summary, excerpt or source_id (casefolded)
+   Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
+   Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
+   tests/test_server.py runs this script in node against ranking.py on random rows. */
+(function (root) {
+  "use strict";
+  var OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
+    "all": "overall", "cheap": "cheapest", "patents": "patent"};
+  var EXTRA_SOURCE_ALIASES = {"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
+    "plates": "skyplates", "patent": "patents", "cipher": "ciphers", "prize": "prizes"};
+  var BUDGET_NUMBER = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;  /* ranking._BUDGET_NUMBER */
+  /* Python str.split() whitespace (str.isspace), not JS \s (which adds U+FEFF and misses \x1c-\x1f). */
+  var PY_WS = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
+  var PY_WS_EDGE = /^[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+  /* Python str.casefold() = JS toLowerCase() + these folds (generated from CPython's unicodedata,
+     assigned code points only): [start, end, delta] ranges, then multi-char folds. */
+  var FOLD_RANGES = [181,181,775,383,383,-268,837,837,116,962,962,1,976,976,-30,977,977,-25,981,981,-15,982,982,-22,1008,1008,-54,1009,1009,-48,1013,1013,-64,5112,5117,-8,7296,7296,-6222,7297,7297,-6221,7298,7298,-6212,7299,7300,-6210,7301,7301,-6211,7302,7302,-6204,7303,7303,-6180,7304,7304,35267,7835,7835,-58,8126,8126,-7173,43888,43967,-38864];
+  var FOLD_MULTI = {"\u00df":"ss","\u0149":"\u02bcn","\u01f0":"j\u030c","\u0390":"\u03b9\u0308\u0301","\u03b0":"\u03c5\u0308\u0301","\u0587":"\u0565\u0582","\u1e96":"h\u0331","\u1e97":"t\u0308","\u1e98":"w\u030a","\u1e99":"y\u030a","\u1e9a":"a\u02be","\u1f50":"\u03c5\u0313","\u1f52":"\u03c5\u0313\u0300","\u1f54":"\u03c5\u0313\u0301","\u1f56":"\u03c5\u0313\u0342","\u1f80":"\u1f00\u03b9","\u1f81":"\u1f01\u03b9","\u1f82":"\u1f02\u03b9","\u1f83":"\u1f03\u03b9","\u1f84":"\u1f04\u03b9","\u1f85":"\u1f05\u03b9","\u1f86":"\u1f06\u03b9","\u1f87":"\u1f07\u03b9","\u1f90":"\u1f20\u03b9","\u1f91":"\u1f21\u03b9","\u1f92":"\u1f22\u03b9","\u1f93":"\u1f23\u03b9","\u1f94":"\u1f24\u03b9","\u1f95":"\u1f25\u03b9","\u1f96":"\u1f26\u03b9","\u1f97":"\u1f27\u03b9","\u1fa0":"\u1f60\u03b9","\u1fa1":"\u1f61\u03b9","\u1fa2":"\u1f62\u03b9","\u1fa3":"\u1f63\u03b9","\u1fa4":"\u1f64\u03b9","\u1fa5":"\u1f65\u03b9","\u1fa6":"\u1f66\u03b9","\u1fa7":"\u1f67\u03b9","\u1fb2":"\u1f70\u03b9","\u1fb3":"\u03b1\u03b9","\u1fb4":"\u03ac\u03b9","\u1fb6":"\u03b1\u0342","\u1fb7":"\u03b1\u0342\u03b9","\u1fc2":"\u1f74\u03b9","\u1fc3":"\u03b7\u03b9","\u1fc4":"\u03ae\u03b9","\u1fc6":"\u03b7\u0342","\u1fc7":"\u03b7\u0342\u03b9","\u1fd2":"\u03b9\u0308\u0300","\u1fd3":"\u03b9\u0308\u0301","\u1fd6":"\u03b9\u0342","\u1fd7":"\u03b9\u0308\u0342","\u1fe2":"\u03c5\u0308\u0300","\u1fe3":"\u03c5\u0308\u0301","\u1fe4":"\u03c1\u0313","\u1fe6":"\u03c5\u0342","\u1fe7":"\u03c5\u0308\u0342","\u1ff2":"\u1f7c\u03b9","\u1ff3":"\u03c9\u03b9","\u1ff4":"\u03ce\u03b9","\u1ff6":"\u03c9\u0342","\u1ff7":"\u03c9\u0342\u03b9","\ufb00":"ff","\ufb01":"fi","\ufb02":"fl","\ufb03":"ffi","\ufb04":"ffl","\ufb05":"st","\ufb06":"st","\ufb13":"\u0574\u0576","\ufb14":"\u0574\u0565","\ufb15":"\u0574\u056b","\ufb16":"\u057e\u0576","\ufb17":"\u0574\u056d"};
+  function pyStrip(s) { return String(s).replace(PY_WS_EDGE, ""); }
+  function foldChar(ch) {
+    var m = FOLD_MULTI[ch];
+    if (m !== undefined) return m;
+    var c = ch.codePointAt(0);
+    for (var i = 0; i < FOLD_RANGES.length; i += 3) {
+      if (c >= FOLD_RANGES[i] && c <= FOLD_RANGES[i + 1]) return String.fromCodePoint(c + FOLD_RANGES[i + 2]);
+    }
+    return ch;
+  }
+  function casefold(s) {
+    var low = String(s).toLowerCase();
+    if (/^[\x00-\x7f]*$/.test(low)) return low;
+    var out = "";
+    for (var ch of low) out += foldChar(ch);
+    return out;
+  }
+  function cmpStr(a, b) { /* Python str ordering: by code point */
+    if (a === b) return 0;
+    var i = 0, j = 0;
+    while (i < a.length && j < b.length) {
+      var ca = a.codePointAt(i), cb = b.codePointAt(j);
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      i += ca > 0xffff ? 2 : 1;
+      j += cb > 0xffff ? 2 : 1;
+    }
+    if (i >= a.length && j >= b.length) return 0;
+    return i >= a.length ? -1 : 1;
+  }
+  function roundHalfUp(x) { return Math.floor(x + 0.5); }
+  function isNone(v) { return v === null || v === undefined; }
+  function split(v) { /* ranking._split */
+    if (isNone(v)) return [];
+    var items = [];
+    if (typeof v === "string") items = v.split(",");
+    else if (typeof v[Symbol.iterator] === "function") {
+      Array.from(v).forEach(function (x) { items = items.concat(String(x).split(",")); });
+    } else items = [String(v)];
+    return items.map(function (s) { return pyStrip(s).toLowerCase(); }).filter(function (s) { return s !== ""; });
+  }
+  /* Year text grammar of ranking.parse_years. Python's \s is PY_WS and its \d is any Unicode
+     decimal digit (\p{Nd}); int() reads those digits too. */
+  var WS = "[\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+  var YEAR_TOKEN = "(?:(-?\\p{Nd}+)" + WS + "*(BCE|BC|CE|AD)?)";
+  var PY_B = "(?<![\\p{L}\\p{N}_])to(?![\\p{L}\\p{N}_])";  /* Python's Unicode \bto\b (JS \b is ASCII-only) */
+  var YEAR_RANGE = new RegExp("^" + WS + "*" + YEAR_TOKEN + "?" + WS + "*(?:(\\.\\.|" + PY_B + "|-)" + WS + "*" +
+    YEAR_TOKEN + "?)?" + WS + "*$", "iu");
+  var UP_TO = new RegExp("^-" + WS + "*\\p{Nd}+$", "u");
+  var INT_TEXT = /^[+-]?\p{Nd}+(?:_\p{Nd}+)*$/u;
+  var ND = /\p{Nd}/u;
+  function pyInt(text) { /* int() of [+-]digits, digits from any script (they come in runs 0-9) */
+    var s = String(text), neg = s.charAt(0) === "-", v = 0;
+    if (neg || s.charAt(0) === "+") s = s.slice(1);
+    for (var ch of s) {
+      var c = ch.codePointAt(0), start = c;
+      while (start > 0 && ND.test(String.fromCodePoint(start - 1))) start--;
+      v = v * 10 + ((c - start) % 10);
+    }
+    return neg && v !== 0 ? -v : v;
+  }
+  /* The text Python float() accepts: digits (any script) with single "_" between them, an optional
+     "." part and exponent, or inf / infinity / nan in any case. JS Number() differs (it reads
+     "0x10", refuses "1_0" and "inf"), so text is checked against this grammar first. */
+  var PY_FLOAT_NUM = /^[+-]?(?:[0-9](?:_?[0-9])*(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/;
+  var PY_FLOAT_INF = /^[+-]?(?:inf|infinity)$/i;
+  function asciiDigits(s) { /* each decimal digit of any script -> its ASCII digit, as float() reads it */
+    var out = "";
+    for (var ch of s) {
+      if (!ND.test(ch)) { out += ch; continue; }
+      var c = ch.codePointAt(0), start = c;
+      while (start > 0 && ND.test(String.fromCodePoint(start - 1))) start--;
+      out += String((c - start) % 10);
+    }
+    return out;
+  }
+  function pyFloat(v) { /* float(v); NaN when Python would raise (and for "nan" itself) */
+    if (typeof v === "boolean") return v ? 1 : 0;
+    if (typeof v === "number") return v;
+    if (typeof v !== "string") return NaN;
+    var t = asciiDigits(pyStrip(v));
+    if (PY_FLOAT_INF.test(t)) return t.charAt(0) === "-" ? -Infinity : Infinity;
+    return PY_FLOAT_NUM.test(t) ? Number(t.replace(/_/g, "")) : NaN;
+  }
+
+  function make(W) {
+    var FIELDS = W.rank_fields.slice();
+    var BASE = W.base, BOOSTS = W.boosts, OPTIONS = W.options, SOURCES = W.sources, DIFF = W.difficulty;
+    var HIDDEN = W.hidden_statuses || ["skipped", "dead"];
+    var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
+    var AT1 = W.cheapness && typeof W.cheapness.at_1usd === "number" ? W.cheapness.at_1usd : 200;
+    var PER_DECADE = W.cheapness && typeof W.cheapness.per_decade === "number" ? W.cheapness.per_decade : 50;
+    var COND = W.conditional_boosts || {"patent": {"payoff": "patent?"}};
+    var ACH = W.achievable || {};
+    var A_FLOOR = typeof ACH.floor === "number" ? ACH.floor : 0.05;
+    var A_SLOPE = typeof ACH.slope === "number" ? ACH.slope : 0.95;
+    var EXPLAIN = W.explain || "score = value \u00d7 achievability \u00d7 each rank-by you pick: a project you can't win, or that can't pay off the way you picked, scores low";
+    var SEARCH_FIELDS = ["title", "why_line", "summary", "excerpt", "source_id"];
+    var SOURCE_ALIASES = {};
+    Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
+    Object.keys(EXTRA_SOURCE_ALIASES).forEach(function (k) { SOURCE_ALIASES[k] = EXTRA_SOURCE_ALIASES[k]; });
+
+    function normalizeOptions(options) {
+      var out = [];
+      split(options).forEach(function (item) {
+        var name = OPTION_ALIASES[item] || item;
+        if (OPTIONS.indexOf(name) < 0) throw new Error("unknown rank option " + item);
+        if (out.indexOf(name) < 0) out.push(name);
+      });
+      return out;
+    }
+    function hasPayoff(row, tag) { /* ranking.has_payoff: payoff equals the tag, or a payoff list holds it */
+      var p = row.payoff;
+      return Array.isArray(p) ? p.indexOf(tag) >= 0 : p === tag;
+    }
+    function weights(options, row) { /* row omitted: conditional boosts count */
+      var w = {};
+      Object.keys(BASE).forEach(function (k) { w[k] = BASE[k]; });
+      normalizeOptions(options).forEach(function (opt) {
+        if (row && COND[opt] && !hasPayoff(row, COND[opt].payoff)) return;
+        var b = BOOSTS[opt] || {};
+        Object.keys(b).forEach(function (f) { w[f] = (w[f] === undefined ? 0 : w[f]) + b[f]; });
+      });
+      return w;
+    }
+    function cheapness(cost) {
+      if (isNone(cost)) return UNKNOWN;
+      var c = pyFloat(cost);
+      if (Number.isNaN(c)) return UNKNOWN;
+      if (c <= 0) return 100;
+      return Math.max(0, Math.min(100, AT1 - PER_DECADE * Math.log10(c)));
+    }
+    function num(row, key) { /* ranking.rank_values.num: 0 when missing or not a finite number */
+      var v = row[key];
+      if (isNone(v)) return 0;
+      var n = pyFloat(v);
+      return Number.isFinite(n) ? n : 0;
+    }
+    function known(row, key) { /* ranking.rank_values.known: null when missing or not a finite number */
+      var v = row[key];
+      if (isNone(v)) return null;
+      var n = pyFloat(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    function rankValues(row, options) {
+      var opts = normalizeOptions(options);
+      var values = {
+        solvable_now: num(row, "solvable_now"), proof: num(row, "proof"), payout: num(row, "payout"),
+        market: known(row, "market"),
+        ownable: num(row, "ownable"), recognition: num(row, "recognition"), impact: num(row, "impact"),
+        uncrowded: 100 - num(row, "crowded"),
+        cheapness: typeof row.cheapness === "number" ? row.cheapness : cheapness(row.cost_usd)
+      };
+      if (opts.indexOf("patent") >= 0 && row.obvious_combination) values.ownable = values.ownable / 2;
+      var out = {};
+      FIELDS.forEach(function (f) { out[f] = values[f]; });
+      return out;
+    }
+    function achievableUsed(row) { /* ranking.achievable_used */
+      var a = known(row, "achievable");
+      if (a === null) a = known(row, "solvable_now");
+      if (a === null) a = 0;
+      return Math.max(0, Math.min(100, a));
+    }
+    function valueRow(row, options) { /* a null value (unknown market) leaves both sums */
+      var w = weights(options, row), v = rankValues(row, options), total = 0, sum = 0;
+      var present = FIELDS.filter(function (f) { return v[f] !== null; });
+      present.forEach(function (f) { total += w[f]; });
+      if (total <= 0) return 0;
+      present.forEach(function (f) { sum += w[f] * v[f]; });
+      return sum / total;
+    }
+    function optionValue(row, opt, options) { /* ranking.option_value */
+      if (COND[opt] && !hasPayoff(row, COND[opt].payoff)) return 0;
+      var v = rankValues(row, options), b = BOOSTS[opt] || {}, total = 0, sum = 0;
+      var present = Object.keys(b).filter(function (f) { return v[f] !== null && v[f] !== undefined; });
+      present.forEach(function (f) { total += b[f]; });
+      if (total <= 0) return 0;
+      present.forEach(function (f) { sum += b[f] * v[f]; });
+      return Math.max(0, Math.min(100, sum / total));
+    }
+    function scoreRow(row, options) { /* ranking.score_row: value * f(a) * f(option) for each picked option, rounded half up */
+      var s = valueRow(row, options);
+      s *= A_FLOOR + A_SLOPE * achievableUsed(row) / 100;
+      normalizeOptions(options).forEach(function (opt) { s *= A_FLOOR + A_SLOPE * optionValue(row, opt, options) / 100; });
+      return roundHalfUp(s);
+    }
+    function normalizeSource(name) {
+      var key = pyStrip(name).toLowerCase();
+      key = SOURCE_ALIASES[key] || key;
+      if (SOURCES.indexOf(key) < 0) throw new Error("unknown source " + name);
+      return key;
+    }
+    function normalizeSources(v) {
+      var out = [], items = split(v);
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] === "all") return [];
+        var n = normalizeSource(items[i]);
+        if (out.indexOf(n) < 0) out.push(n);
+      }
+      return out;
+    }
+    function normalizeDifficulty(v) {
+      var out = [], items = split(v);
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] === "any") return [];
+        if (DIFF.indexOf(items[i]) < 0) throw new Error("unknown difficulty " + items[i]);
+        if (out.indexOf(items[i]) < 0) out.push(items[i]);
+      }
+      return out;
+    }
+    function budgetBound(v, name) { /* ranking.parse_budget_bound */
+      if (isNone(v)) return null;
+      var n;
+      if (typeof v === "number") n = v;
+      else if (typeof v === "string") {
+        var t = pyStrip(v);
+        if (t === "") return null;
+        if (t.charAt(0) === "$") t = pyStrip(t.slice(1));
+        t = t.replace(/,/g, "");
+        if (!BUDGET_NUMBER.test(t)) throw new Error(name + " must be a number of US dollars (e.g. 500 or 1,000), got " + v);
+        n = Number(t);
+      } else throw new Error(name + " must be a number of US dollars, got " + v);
+      if (!Number.isFinite(n)) throw new Error(name + " must be a finite number of US dollars, got " + v);
+      if (n < 0) throw new Error(name + " must be 0 or more (US dollars), got " + v);
+      return n;
+    }
+    function normalizeBudget(lo, hi) { /* ranking.normalize_budget: [min, max], swapped when min > max */
+      var a = budgetBound(lo, "budget_min"), b = budgetBound(hi, "budget_max");
+      if (a !== null && b !== null && a > b) { var t = a; a = b; b = t; }
+      return [a, b];
+    }
+    function refuseOldBudget(v) { /* ranking.refuse_old_budget */
+      if (isNone(v) || (typeof v === "string" && ["", "any"].indexOf(pyStrip(v).toLowerCase()) >= 0)) return;
+      throw new Error("the budget filter " + v + " was replaced by budget_min / budget_max");
+    }
+    function withinBudget(cost, lo, hi) { /* ranking.within_budget */
+      if (lo === null && hi === null) return true;
+      if (isNone(cost)) return false;
+      if (lo !== null && cost < lo) return false;
+      if (hi !== null && cost > hi) return false;
+      return true;
+    }
+    function toYear(v) { /* ranking.parse_years.to_int: int(str(v).strip()) */
+      if (isNone(v) || (typeof v === "string" && pyStrip(v) === "")) return null;
+      var t = pyStrip(String(v));
+      if (!INT_TEXT.test(t)) throw new Error("bad year " + v);
+      return pyInt(t.replace(/_/g, ""));
+    }
+    function yearValue(num, era) { /* ranking._year_value */
+      if (isNone(num)) return null;
+      var n = pyInt(num);
+      if (era && (era.toUpperCase() === "BCE" || era.toUpperCase() === "BC")) return n === 0 ? 0 : -Math.abs(n);
+      return n;
+    }
+    function parseYears(v) { /* ranking.parse_years, same grammar: 1800-1950, 1900-, -1950, 1900,
+                                500BCE-1950, -500..1950, 1800BC-1450BC, -1800--1000, 1800 to 1950 */
+      if (isNone(v) || v === "") return [null, null];
+      var lo, hi;
+      if (Array.isArray(v)) {
+        if (v.length !== 2) throw new Error("years must be (from, to)");
+        lo = v[0]; hi = v[1];
+      } else if (typeof v === "object") {
+        lo = v.from; hi = v.to;
+      } else {
+        var text = pyStrip(String(v)).replace(/[\u2013\u2014\u2212]/g, "-");
+        if (UP_TO.test(text)) return [null, pyInt(text.replace(/-/g, "").replace(PY_WS_EDGE, ""))];
+        var m = YEAR_RANGE.exec(text);
+        if (!m || !(m[1] || m[4])) throw new Error("bad years " + v + "; use e.g. 1800-1950, 1900-, -1950 or 500BCE-1950");
+        var a0 = yearValue(m[1], m[2]), b0 = m[3] ? yearValue(m[4], m[5]) : a0;
+        if (a0 !== null && b0 !== null && a0 > b0) { var t0 = a0; a0 = b0; b0 = t0; }
+        return [a0, b0];
+      }
+      var a = toYear(lo), b = toYear(hi);
+      if (a !== null && b !== null && a > b) { var t = a; a = b; b = t; }
+      return [a, b];
+    }
+    function pick(f, keys) {
+      for (var i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(f, keys[i])) return f[keys[i]];
+      return undefined;
+    }
+    function normalizeFilters(filters) {
+      var f = filters || {};
+      refuseOldBudget(f.budget);
+      var cat = f.category, search = pick(f, ["search", "q", "text"]);
+      cat = isNone(cat) || cat === "" ? null : pyStrip(String(cat));
+      search = isNone(search) || search === "" ? null : pyStrip(String(search));
+      var budget = normalizeBudget(f.budget_min, f.budget_max);
+      return {
+        sources: normalizeSources(pick(f, ["sources", "source"])),
+        years: parseYears(f.years),
+        difficulty: normalizeDifficulty(f.difficulty),
+        budget_min: budget[0],
+        budget_max: budget[1],
+        category: cat,
+        search: search,
+        include_hidden: Boolean(f.include_hidden),
+        starred_only: normalizeStarredOnly(f.starred_only)
+      };
+    }
+    function normalizeStarredOnly(v) { /* ranking.normalize_starred_only */
+      if (isNone(v)) return false;
+      if (typeof v !== "boolean") throw new Error("starred_only must be true or false, got " + JSON.stringify(v));
+      return v;
+    }
+    function passesNormalized(row, f) {
+      if (!f.include_hidden && HIDDEN.indexOf(row.status) >= 0) return false;
+      if (f.starred_only && row.starred !== true) return false;
+      if (f.sources.length && f.sources.indexOf(row.source) < 0) return false;
+      var lo = f.years[0], hi = f.years[1];
+      if (lo !== null || hi !== null) {
+        var y = row.year;
+        if (isNone(y)) return false;
+        if (lo !== null && y < lo) return false;
+        if (hi !== null && y > hi) return false;
+      }
+      if (f.difficulty.length && f.difficulty.indexOf(row.difficulty) < 0) return false;
+      if (!withinBudget(row.cost_usd, f.budget_min, f.budget_max)) return false;
+      if (f.category && f.sources.length === 1) {
+        if (String(row.category || "").toLowerCase() !== f.category.toLowerCase()) return false;
+      }
+      if (f.search) {
+        var hay = casefold(SEARCH_FIELDS.map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
+        var terms = casefold(f.search).split(PY_WS).filter(function (t) { return t !== ""; });
+        for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) < 0) return false;
+      }
+      return true;
+    }
+    function compare(a, b) {
+      if (a.score !== b.score) return b.score - a.score;
+      var aa = achievableUsed(a), ab = achievableUsed(b);
+      if (aa !== ab) return ab - aa;
+      var pa = a.proof || 0, pb = b.proof || 0;
+      if (pa !== pb) return pb - pa;
+      var na = isNone(a.cost_usd), nb = isNone(b.cost_usd);
+      if (na !== nb) return na ? 1 : -1;
+      var ca = na ? 0 : a.cost_usd, cb = nb ? 0 : b.cost_usd;
+      if (ca !== cb) return ca - cb;
+      var ta = String(a.title || ""), tb = String(b.title || "");
+      var c = cmpStr(casefold(ta), casefold(tb));
+      if (c) return c;
+      c = cmpStr(ta, tb);
+      if (c) return c;
+      return (a.id || 0) - (b.id || 0);
+    }
+    function rank(rows, options, filters) {
+      var opts = normalizeOptions(options), f = normalizeFilters(filters), out = [];
+      (rows || []).forEach(function (row) {
+        if (!passesNormalized(row, f)) return;
+        var r = Object.assign({}, row);
+        r.score = scoreRow(r, opts);
+        r.achievable_used = achievableUsed(r);
+        out.push(r);
+      });
+      out.sort(compare);
+      out.forEach(function (r, i) { r.rank = i + 1; });
+      return out;
+    }
+    return {weights: weights, cheapness: cheapness, rankValues: rankValues, scoreRow: scoreRow,
+      valueRow: valueRow, achievableUsed: achievableUsed, explain: EXPLAIN,
+      normalizeOptions: normalizeOptions, normalizeFilters: normalizeFilters,
+      passes: function (row, filters) { return passesNormalized(row, normalizeFilters(filters)); },
+      rank: rank, compare: compare};
+  }
+
+  function selfCheck(W, cases) { /* the same fixed cases tests/test_server.py asserts with ranking.py */
+    var R = make(W), fails = [], n = 0;
+    (cases.cheapness || []).forEach(function (c) {
+      n++;
+      var got = R.cheapness(c[0]);
+      if (!(Math.abs(got - c[1]) <= 1e-9)) fails.push("cheapness(" + c[0] + ") = " + got + ", want " + c[1]);
+    });
+    (cases.score || []).forEach(function (c) {
+      n++;
+      var got = R.scoreRow(c.row, c.options);
+      if (got !== c.expect) fails.push(c.name + ": score " + got + ", want " + c.expect);
+    });
+    (cases.years || []).forEach(function (c) {
+      n++;
+      var got;
+      try { got = JSON.stringify(R.normalizeFilters({years: c[0]}).years); } catch (e) { got = "error: " + e.message; }
+      if (got !== JSON.stringify(c[1])) fails.push("years " + JSON.stringify(c[0]) + " = " + got + ", want " + JSON.stringify(c[1]));
+    });
+    (cases.years_bad || []).forEach(function (text) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters({years: text}); } catch (e) { threw = true; }
+      if (!threw) fails.push("years " + JSON.stringify(text) + " should be refused");
+    });
+    (cases.budget || []).forEach(function (c) {
+      n++;
+      var got;
+      try {
+        var nf = R.normalizeFilters(c[0]);
+        got = JSON.stringify([nf.budget_min, nf.budget_max]);
+      } catch (e) { got = "error: " + e.message; }
+      if (got !== JSON.stringify(c[1])) fails.push("budget " + JSON.stringify(c[0]) + " = " + got + ", want " + JSON.stringify(c[1]));
+    });
+    (cases.budget_bad || []).forEach(function (f) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters(f); } catch (e) { threw = true; }
+      if (!threw) fails.push("budget " + JSON.stringify(f) + " should be refused");
+    });
+    (cases.starred_only_bad || []).forEach(function (f) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters(f); } catch (e) { threw = true; }
+      if (!threw) fails.push("starred_only " + JSON.stringify(f) + " should be refused");
+    });
+    (cases.rank || []).forEach(function (c) {
+      n++;
+      var rows = c.rows || (cases.rowsets || {})[c.rowset] || [];
+      var got = JSON.stringify(R.rank(rows, c.options, c.filters).map(function (r) { return [r.id, r.score]; }));
+      if (got !== JSON.stringify(c.expect)) fails.push(c.name + ": " + got + ", want " + JSON.stringify(c.expect));
+    });
+    return {ok: fails.length === 0, checked: n, fails: fails};
+  }
+
+  root.Ranker = {make: make, selfCheck: selfCheck, casefold: casefold, cmpStr: cmpStr, roundHalfUp: roundHalfUp};
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
+<script id="app">
+(function () {
+  "use strict";
+  /* Every string from the API is untrusted: DOM is built with createElement/textContent only,
+     links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
+  var STORE = "archived.filters.v1";
+  var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", skyplates: "sky plates"};
+  var STATUS_TABS = [["new", "new"], ["working", "working"], ["solved", "solved"], ["skip", "skipped"], ["dead", "dead"]];
+  var NOT_NEXT = ["solved", "skipped", "dead"];  /* models.NOT_NEXT_STATUSES: the NEXT tag skips these */
+  var BAR_LABELS = {solvable_now: "solvable now", uncrowded: "not crowded"};
+  var FOCUS_HELP = {"y-from": "earliest · -500 = 500 BC", "y-to": "latest · -500 = 500 BC",
+    "b-min": "least it should cost", "b-max": "most you'd spend to try"};  /* <= 25ch: the column's width */
+  var HELP_BAD = "whole dollars to $99,999";
+  var RANK_TITLES = {money: "prize money, or a market to sell into", recognition: "public credit for a win, with proof",
+    patent: "something new you could own", cheapest: "least money to try it",
+    impact: "tangible benefit: energy, water, food, knowledge"};  /* models.RANK_BOOSTS, in words */
+  var GROUPS = ["rank", "src", "lvl"];
+  var RANK_ORDER = ["money", "recognition", "patent", "cheapest", "impact"];  /* the approved word grid */
+  var FIND_LIMIT = 100, MAX_CALLS = 25;  /* MAX_CALLS = the server's (and CLI's) default per-run cap */
+
+  var W = null, R = null, RANK_OPTS = [];
+  var S = {all: [], inBudget: null, counts: null, loaded: false, loadError: null,
+    opts: [], sources: [], years: ["", ""], difficulty: [], budgetMin: "", budgetMax: "", category: null,
+    search: "", showHidden: false, starredOnly: false,
+    view: null, detailId: null, backOk: false, boardScroll: null, lastOpened: null, lastIndex: -1,
+    drafts: {}, saved: {}, evOpen: null, job: null, jobText: ""};
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function safeUrl(u) {
+    if (typeof u !== "string") return null;
+    try {
+      var p = new URL(u.trim());
+      return (p.protocol === "https:" || p.protocol === "http:") ? p.href : null;
+    } catch (e) { return null; }
+  }
+  function link(href, text, cls) {
+    var url = safeUrl(href);
+    if (!url) return el("span", null, text);
+    var a = el("a", cls || null, text);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+  function clip(s, n) { s = String(s === null || s === undefined ? "" : s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function text(v) { return typeof v === "string" ? v.trim() : ""; }
+  function fmtCost(c) {
+    if (c === null || c === undefined) return "?";
+    if (c < 1000) return "$" + Math.round(c);
+    if (c < 9950) return "$" + (c / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    if (c < 999500) return "$" + Math.round(c / 1000) + "k";
+    return "$" + (c / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  }
+  function costTitle(r) {
+    return r.cost_usd === null || r.cost_usd === undefined ? "cost unknown" : "$" + r.cost_usd.toLocaleString("en-US");
+  }
+  function cleanYear(s) {
+    /* digits with an optional leading minus (BCE), at most 4 digits */
+    s = String(s || "");
+    var neg = /^\s*-/.test(s);
+    var digits = s.replace(/\D/g, "").slice(0, 4);
+    return (neg ? "-" : "") + digits;
+  }
+  function budgetEdit(raw, pasted) {
+    /* A budget field while it is edited: "$" + what was typed, if that is a dollar amount
+       ("1,000", "$2500.5"). Returns [text to show, whole dollars as digits] or null for anything
+       else (letters, "-", "1k", over $99,999), so the caller keeps the last good text: a typed or
+       pasted value is never rewritten into a different number. Cents are dropped at the point. */
+    var rest = String(raw).replace(/^[\s$]+/, "");
+    if (pasted) rest = rest.replace(/\s+$/, "");
+    var m = /^([\d,]*)(?:\.(\d*))?$/.exec(rest);
+    if (!m) return null;
+    var whole = m[1].replace(/,/g, "").replace(/^0+(?=\d)/, "");
+    if (whole === "" && m[2]) whole = "0";
+    if (whole.length > 5) return null;
+    var shown = "$" + rest;
+    if (shown.length > 7) {  /* 7ch = the field's width ($99,999) */
+      if (!pasted) return null;  /* typing: keep the digits already there, so a "." is never lost */
+      shown = "$" + whole;
+    }
+    return [shown, whole];
+  }
+  function fmtYear(y, short, approx) {
+    if (y === null || y === undefined || typeof y !== "number") return "?";
+    var t = y < 0 ? String(-y) + (short ? "BC" : " BCE") : String(y);
+    return approx ? (short ? "~" : "c. ") + t : t;
+  }
+  function yearTitle(r) { /* full form for the tooltip / detail: "c. 1700 (approximate; the source says: 18th century)" */
+    if (typeof r.year !== "number") return null;
+    if (!r.year_approx) return r.year < 0 ? fmtYear(r.year) : null;
+    return fmtYear(r.year, false, true) + " (approximate" + (r.year_text ? "; the source says: " + clip(r.year_text, 120) : "") + ")";
+  }
+  function words(code) { return String(code || "").toLowerCase().replace(/_/g, " "); }
+  function srcLabel(r) { return String(r.source_label || SOURCE_NAMES[r.source] || r.source || "").toLowerCase(); }
+
+  /* ----------------------------------------------------------------- api */
+  function api(path, opts) {
+    return fetch(path, opts || {headers: {"Accept": "application/json"}}).then(function (res) {
+      return res.text().then(function (txt) {
+        var body = null;
+        try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = null; }
+        if (!res.ok) {
+          var d = body && body.detail, msg = "HTTP " + res.status;
+          if (typeof d === "string") msg = d;
+          else if (Array.isArray(d)) msg = d.map(function (x) { return x && x.msg ? x.msg : String(x); }).join("; ");
+          var err = new Error(msg);
+          err.status = res.status;
+          err.body = body;
+          throw err;
+        }
+        return body;
+      });
+    });
+  }
+  function post(path, data) {
+    return api(path, {method: "POST", headers: {"Content-Type": "application/json", "Accept": "application/json"},
+      body: JSON.stringify(data || {})});
+  }
+
+  /* ----------------------------------------------------------------- state */
+  function bound(v) { return v === "" ? null : Number(v); }
+  function filters() {
+    var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
+    return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
+      budget_min: bound(S.budgetMin), budget_max: bound(S.budgetMax),
+      category: S.sources.length === 1 ? S.category : null, search: S.search,
+      include_hidden: S.showHidden, starred_only: S.starredOnly};
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({opts: S.opts, sources: S.sources, years: S.years,
+        difficulty: S.difficulty, budgetMin: S.budgetMin, budgetMax: S.budgetMax, category: S.category,
+        search: S.search, showHidden: S.showHidden, starredOnly: S.starredOnly}));
+    } catch (e) { /* storage off: filters just don't persist */ }
+  }
+  function canon(list, all) { /* W's own order, no duplicates, nothing unknown */
+    return Array.isArray(list) ? all.filter(function (x) { return list.indexOf(x) >= 0; }) : [];
+  }
+  function restore() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { d = null; }
+    if (!d || typeof d !== "object") return;
+    var digits = function (v) { return typeof v === "string" && /^\d{0,5}$/.test(v) ? v : ""; };
+    S.opts = canon(d.opts, RANK_OPTS);
+    S.sources = canon(d.sources, W.sources);
+    if (S.sources.length === W.sources.length) S.sources = [];
+    S.difficulty = canon(d.difficulty, W.difficulty);
+    if (S.difficulty.length === W.difficulty.length) S.difficulty = [];
+    S.budgetMin = digits(d.budgetMin);
+    S.budgetMax = digits(d.budgetMax);
+    if (d.budget === "<1k" && !S.budgetMin && !S.budgetMax) S.budgetMax = "1000";  /* the old "< $1k" button */
+    var yr = Array.isArray(d.years) ? d.years : [];
+    S.years = [0, 1].map(function (i) { var v = typeof yr[i] === "string" ? cleanYear(yr[i]) : ""; return v === "-" ? "" : v; });
+    S.category = typeof d.category === "string" && d.category ? d.category : null;
+    S.search = typeof d.search === "string" ? d.search.slice(0, 200) : "";
+    S.showHidden = d.showHidden === true;
+    S.starredOnly = d.starredOnly === true;
+  }
+  function changed() { save(); render(); }
+
+  /* Rows: S.all is every scored row (hidden ones too). With a budget bound set the board ranks
+     the server's answer for those bounds (/api/board?budget_min=&budget_max=); until it arrives
+     the page's own ranker applies the same bounds to S.all. */
+  var budgetTimer = null, budgetSeq = 0;
+  function hasBudget() { return S.budgetMin !== "" || S.budgetMax !== ""; }
+  function budgetKey() { return S.budgetMin + ".." + S.budgetMax; }
+  function boardPath(withBudget) {
+    var p = "/api/board?include_hidden=1";
+    if (withBudget && S.budgetMin !== "") p += "&budget_min=" + encodeURIComponent(S.budgetMin);
+    if (withBudget && S.budgetMax !== "") p += "&budget_max=" + encodeURIComponent(S.budgetMax);
+    return p;
+  }
+  function budgetChanged() {
+    clearTimeout(budgetTimer);
+    if (!hasBudget()) { budgetSeq++; S.inBudget = null; return; }
+    budgetTimer = setTimeout(loadBudget, 250);
+  }
+  function loadBudget() {
+    clearTimeout(budgetTimer);
+    var key = budgetKey(), seq = ++budgetSeq;
+    if (!hasBudget()) { S.inBudget = null; return Promise.resolve(); }
+    return api(boardPath(true)).then(function (rows) {
+      if (seq !== budgetSeq || key !== budgetKey()) return;
+      S.inBudget = {key: key, rows: Array.isArray(rows) ? rows : []};
+      render();
+    }, function (err) { if (seq === budgetSeq) showError(err); });
+  }
+  function boardRows() {
+    if (!hasBudget()) return S.all;
+    return S.inBudget && S.inBudget.key === budgetKey() ? S.inBudget.rows : S.all;
+  }
+  function current(id) {
+    for (var i = 0; i < S.all.length; i++) if (S.all[i].id === id) return S.all[i];
+    return null;
+  }
+  function eachCopy(id, fn) {
+    S.all.concat(S.inBudget ? S.inBudget.rows : []).forEach(function (r) { if (r.id === id) fn(r); });
+  }
+  function ranked() { return R.rank(boardRows(), S.opts, filters()); }
+
+  /* ----------------------------------------------------------------- controls */
+  function groupAll(g) { return g === "rank" ? RANK_OPTS : g === "src" ? W.sources : W.difficulty; }
+  function groupOn(g) { return g === "rank" ? S.opts : g === "src" ? S.sources : S.difficulty; }
+  function groupLabel(g, v) { return g === "src" ? (SOURCE_NAMES[v] || v) : v; }
+  function grp(g) { return $("ctl").querySelector('[data-g="' + g + '"]'); }
+  function boxes(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".ck input")); }
+  function fields(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".tb")); }
+  function checkbox(g, v) {
+    var l = el("label", "ck"), b = el("input");
+    b.type = "checkbox";
+    b.name = g;
+    b.value = v;
+    l.appendChild(b);
+    l.appendChild(el("span", null, groupLabel(g, v)));
+    if (g === "rank") { if (RANK_TITLES[v]) l.title = RANK_TITLES[v]; }
+    else l.appendChild(el("i"));  /* facet count, filled by renderFacets */
+    return l;
+  }
+  var built = false;
+  function buildControls() {
+    if (built) return;
+    built = true;
+    GROUPS.forEach(function (g) {
+      var host = grp(g), help = host.querySelector(".help, .sw");  /* rank: before its help line; src: before the category select; lvl: at the end */
+      groupAll(g).forEach(function (v) { host.insertBefore(checkbox(g, v), help); });
+    });
+  }
+  function categoriesFor(src) {
+    var out = ((W.categories || {})[src] || []).slice();
+    S.all.forEach(function (r) { if (r.source === src && r.category && out.indexOf(r.category) < 0) out.push(r.category); });
+    return out;
+  }
+  var catKey = null;
+  function renderCats() {
+    var cats = S.sources.length === 1 ? categoriesFor(S.sources[0]) : [];
+    if (cats.length && S.category && cats.indexOf(S.category) < 0) cats.push(S.category);  /* stale saved pick stays clearable */
+    var sel = $("f-cat"), key = JSON.stringify(cats);
+    $("w-cat").hidden = cats.length === 0;  /* on the bottom line, which the source column leaves empty: its height never changes */
+    if (key !== catKey) {
+      catKey = key;
+      var frag = document.createDocumentFragment(), any = el("option", null, "any category");
+      any.value = "";
+      frag.appendChild(any);
+      cats.forEach(function (c) { var o = el("option", null, c); o.value = c; frag.appendChild(o); });
+      sel.replaceChildren(frag);
+    }
+    sel.value = cats.length && S.category ? S.category : "";
+    sel.classList.toggle("on", cats.length > 0 && !!S.category);
+  }
+  function nSet() { /* everything in the form, search included: reset clears all of it */
+    return [S.opts.length, S.sources.length, S.years[0] || S.years[1], S.difficulty.length,
+      S.budgetMin || S.budgetMax, S.sources.length === 1 && S.category, S.search.trim(), S.starredOnly].filter(Boolean).length;
+  }
+  function fieldValue(g, i) { return g === "yrs" ? S.years[i] : (i ? S.budgetMax : S.budgetMin); }
+  function setField(g, i, v) {
+    if (g === "yrs") S.years[i] = v;
+    else if (i) S.budgetMax = v;
+    else S.budgetMin = v;
+  }
+  function shown(g, v) { /* resting form: years in the board's notation, dollars with commas ("$" sits outside the box) */
+    if (v === "" || v === "-") return "";
+    if (g === "yrs") return +v < 0 ? (-v) + "BC" : v;
+    return Number(v).toLocaleString("en-US");
+  }
+  /* the plain sentence under each range (arXiv's help line, made live) */
+  function yr(v) { return +v < 0 ? (-v) + " BC" : String(+v); }
+  function usd(v) { return "$" + Number(v).toLocaleString("en-US"); }
+  function yearSay() {
+    var a = S.years[0], b = S.years[1];
+    if (a === "" && b === "") return "-500 = 500 BC";
+    if (a !== "" && b !== "") {
+      var lo = Math.min(+a, +b), hi = Math.max(+a, +b);  /* the ranker swaps a reversed range */
+      if (lo === hi) return "only " + yr(lo);
+      var t = yr(lo) + " to " + yr(hi);
+      return t.length <= 15 ? t + " inclusive" : t;
+    }
+    return a !== "" ? yr(a) + " or later" : yr(b) + " or earlier";
+  }
+  function budgetSay() {
+    var a = S.budgetMin, b = S.budgetMax;
+    if (a === "" && b === "") return "";  /* nothing to say: the line stays, empty */
+    if (a !== "" && b !== "") {
+      var lo = Math.min(+a, +b), hi = Math.max(+a, +b);
+      return lo === hi ? "costs exactly " + usd(lo) : "costs " + usd(lo) + " to " + usd(hi);
+    }
+    if (b !== "") return +b === 0 ? "free only" : "costs " + usd(b) + " or less";
+    return "costs " + usd(a) + " or more";
+  }
+  var budgetBad = false;  /* the focused budget box just refused a keystroke */
+  function renderSay() {
+    var a = document.activeElement, f = a && a.classList && a.classList.contains("tb") && a.closest(".rng") ? a : null;
+    var g = f ? f.closest(".rng").dataset.g : null;
+    [["yrs", yearSay, !!(S.years[0] || S.years[1])], ["bud", budgetSay, !!(S.budgetMin || S.budgetMax)]].forEach(function (x) {
+      var p = $("s-" + x[0]), mine = g === x[0];
+      var t = mine && x[0] === "bud" && budgetBad ? HELP_BAD : mine && !x[2] ? FOCUS_HELP[f.id] : x[1]();
+      p.textContent = t;
+      p.title = t;
+      p.classList.toggle("on", x[2]);
+      p.classList.toggle("f", mine);
+    });
+  }
+  /* facet counts: each option counted with every OTHER filter applied (Discogs, Steam) */
+  function tally(field, drop) {
+    var f = filters(), out = {};
+    f[drop] = [];
+    if (drop === "sources") f.category = null;
+    R.rank(boardRows(), [], f).forEach(function (r) { out[r[field]] = (out[r[field]] || 0) + 1; });
+    return out;
+  }
+  function renderFacets() {
+    if (!S.loaded) return;
+    [["src", tally("source", "sources")], ["lvl", tally("difficulty", "difficulty")]].forEach(function (x) {
+      boxes(x[0]).forEach(function (b) {
+        var c = x[1][b.value] || 0;
+        b.parentNode.querySelector("i").textContent = c;
+        b.parentNode.classList.toggle("zero", c === 0 && !b.checked);  /* greyed, never hidden (mc) */
+      });
+    });
+    var n = ranked().length, all = R.rank(S.all, [], {include_hidden: S.showHidden}).length, box = $("cnt");
+    box.replaceChildren();
+    if (n === all) box.textContent = "all " + all + " match";
+    else { box.appendChild(el("b", null, n)); box.appendChild(document.createTextNode(" of " + all + " match")); }
+  }
+  function renderControls() {
+    GROUPS.forEach(function (g) {
+      var on = groupOn(g);
+      boxes(g).forEach(function (b) { b.checked = on.indexOf(b.value) >= 0; });
+    });
+    $("g-rank").classList.toggle("set", S.opts.length > 0);
+    var rk = $("rk");  /* the status line names what ranks the board */
+    rk.replaceChildren();
+    if (S.opts.length) {
+      rk.appendChild(document.createTextNode("ranked by "));
+      rk.appendChild(el("b", null, S.opts.map(function (v) { return groupLabel("rank", v); }).join(" + ")));
+    } else rk.textContent = "ranked best overall";
+    rk.title = W.explain || "";
+    document.querySelector(".hdr span:nth-child(2)").title = W.explain || "";
+    $("k-src").classList.toggle("on", S.sources.length > 0);
+    $("k-lvl").classList.toggle("on", S.difficulty.length > 0);
+    ["yrs", "bud"].forEach(function (g) {
+      var any = false;
+      fields(g).forEach(function (f) {
+        var v = fieldValue(g, +f.dataset.i);
+        if (document.activeElement !== f && f.value !== shown(g, v)) f.value = shown(g, v);
+        if (v !== "") any = true;
+      });
+      $("k-" + g).classList.toggle("on", any);
+    });
+    renderSay();
+    renderCats();
+    if ($("q").value !== S.search) $("q").value = S.search;
+    $("k-q").classList.toggle("on", S.search.trim() !== "");
+    $("f-star").checked = S.starredOnly;
+    renderFacets();
+    var n = nSet();
+    $("g-f").classList.toggle("set", n > (S.opts.length ? 1 : 0));
+    $("n").textContent = n ? n + " set" : "nothing set";
+    $("stat").classList.toggle("on", n > 0);
+    $("rs").hidden = n === 0;
+  }
+  function resetFrame() {
+    var had = document.activeElement === $("reset");
+    S.opts = []; S.sources = []; S.years = ["", ""]; S.difficulty = []; S.budgetMin = ""; S.budgetMax = ""; S.category = null;
+    S.search = ""; S.starredOnly = false;
+    budgetChanged();
+    changed();
+    if (had) boxes("rank")[0].focus();  /* reset hides itself: keep focus in the form */
+  }
+  function bindControls() {
+    var ctl = $("ctl"), snap = null, okText = null;
+    ctl.addEventListener("submit", function (e) { e.preventDefault(); });  /* no submit: everything applies as you type */
+    ctl.addEventListener("change", function (e) {
+      var b = e.target;
+      if (b.id === "f-cat") { S.category = b.value || null; changed(); return; }
+      if (b.id === "f-star") { S.starredOnly = b.checked; changed(); return; }
+      if (!b.closest || !b.closest(".ck")) return;
+      var g = b.name, on = groupOn(g);
+      var next = groupAll(g).filter(function (x) { return x === b.value ? b.checked : on.indexOf(x) >= 0; });
+      if (g === "rank") S.opts = next;
+      else if (g === "src") { S.sources = next; S.category = null; }
+      else S.difficulty = next;
+      changed();
+    });
+    var fieldOf = function (t) { return t && t.classList && t.classList.contains("tb") && t.closest(".rng") ? t : null; };
+    var gOf = function (f) { return f.closest(".rng").dataset.g; };
+    var caretAt = function (f, at) { at = Math.max(0, Math.min(f.value.length, at)); f.setSelectionRange(at, at); };
+    ctl.addEventListener("input", function (e) {
+      var f = fieldOf(e.target);
+      if (!f) return;
+      var g = gOf(f), i = +f.dataset.i, v, caret = f.selectionStart === null ? f.value.length : f.selectionStart;
+      if (g === "yrs") {
+        v = cleanYear(f.value);
+        if (v !== f.value) f.value = v;
+        if (v === "-") v = "";
+      } else {
+        var prev = okText === null ? fieldValue(g, i) : okText;
+        var got = budgetEdit(f.value, e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop");
+        if (!got) {  /* not a dollar amount: the box keeps what it had, the sentence says why */
+          var back = caret - (f.value.length - prev.length);
+          f.value = prev;
+          caretAt(f, back);
+          budgetBad = true;
+          renderSay();
+          return;
+        }
+        var t = got[0].slice(1);  /* budgetEdit's text starts with "$"; here the "$" is printed outside the box */
+        if (t !== f.value) {
+          var shift = t.length - f.value.length;
+          f.value = t;
+          caretAt(f, t === got[1] && shift < 0 ? t.length : caret + shift);
+        }
+        okText = t;
+        budgetBad = false;
+        v = got[1];
+      }
+      if (v !== fieldValue(g, i)) {
+        setField(g, i, v);
+        if (g === "bud") budgetChanged();
+        changed();
+      } else renderSay();
+    });
+    ctl.addEventListener("focusin", function (e) {
+      var f = fieldOf(e.target);
+      if (!f) return;
+      snap = fieldValue(gOf(f), +f.dataset.i);
+      f.value = snap;  /* raw while editing: "-500", "2500" */
+      okText = gOf(f) === "bud" ? snap : null;
+      budgetBad = false;
+      renderSay();
+    });
+    ctl.addEventListener("focusout", function (e) {
+      if (!fieldOf(e.target)) return;
+      okText = null;
+      budgetBad = false;
+      renderControls();  /* the box that lost focus goes back to its resting form */
+      setTimeout(renderSay, 0);  /* once focus has landed: which sentence is "being edited" */
+    });
+    ctl.addEventListener("keydown", function (e) {
+      var f = fieldOf(e.target);
+      if (!f) return;
+      var g = gOf(f), i = +f.dataset.i;
+      if (e.key === "Enter") { e.preventDefault(); f.blur(); }
+      else if (e.key === "Escape") {  /* back to the value from before focus */
+        e.preventDefault();
+        setField(g, i, snap);
+        f.value = snap;
+        okText = null;
+        if (g === "bud") budgetChanged();
+        f.blur();
+        changed();
+      } else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && fieldValue(g, i) !== "") {
+        e.preventDefault();  /* step: years by 10, dollars by 50 */
+        var n = +fieldValue(g, i) + (e.key === "ArrowUp" ? 1 : -1) * (g === "yrs" ? 10 : 50);
+        n = g === "yrs" ? Math.max(-9999, Math.min(9999, n)) : Math.max(0, Math.min(99999, n));
+        setField(g, i, String(n));
+        f.value = String(n);
+        okText = g === "bud" ? f.value : null;
+        if (g === "bud") budgetChanged();
+        changed();
+      }
+    });
+    $("reset").addEventListener("click", resetFrame);
+    $("q").addEventListener("input", function () { S.search = $("q").value.slice(0, 200); changed(); });
+    $("q").addEventListener("keydown", function (e) {  /* esc = clear and leave, enter = leave */
+      if (e.key === "Escape") { e.preventDefault(); S.search = ""; $("q").value = ""; changed(); $("q").blur(); }
+      else if (e.key === "Enter") { e.preventDefault(); $("q").blur(); }
+    });
+  }
+
+  /* ----------------------------------------------------------------- board rows */
+  function cell(cls, value, title) {
+    var s = el("span", cls, value);
+    if (title) s.title = title;
+    return s;
+  }
+  function starEl(r) {
+    /* a GitHub-style star: a text glyph, never a box. On the board it sits inside the row's link,
+       so its click must not reach the link. */
+    var on = r.starred === true, b = el("button", "star", on ? "\u2605" : "\u2606");
+    b.type = "button";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", "star");
+    b.title = on ? "starred (click to unstar)" : "star this project";
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var again = document.activeElement === b;
+      setStar(r.id, !on).then(function () {
+        render();
+        var q = S.view === "detail" ? "#detail .star" : '#rows .r[data-id="' + CSS.escape(String(r.id)) + '"] .star';
+        var next = again ? document.querySelector(q) : null;
+        if (next) next.focus({preventScroll: true});
+      }, showError);
+    });
+    return b;
+  }
+  function nextId(list) { /* NEXT = the first open row (archived top), never solved, skipped or dead */
+    for (var i = 0; i < list.length; i++) if (NOT_NEXT.indexOf(list[i].status) < 0) return list[i].id;
+    return null;
+  }
+  function rowEl(r, next) {
+    /* the whole row is one link (click, Enter, middle-click / new tab all open the project) */
+    var first = r.id === next, a = el("a", "r" + (first ? " one" : ""));
+    a.href = "#/p/" + encodeURIComponent(String(r.id));
+    a.dataset.id = String(r.id);
+    a.appendChild(cell("n", r.rank));
+    a.appendChild(cell("s", r.score));
+    var p = el("span", "p"), t = el("span", "t", r.title);
+    t.title = r.title || "";
+    p.appendChild(t);
+    if (first) p.appendChild(el("span", "tag", "NEXT"));
+    a.appendChild(p);
+    var src = srcLabel(r) + (typeof r.year === "number" ? " · " + fmtYear(r.year, true, r.year_approx === true) : "");
+    a.appendChild(cell("src", src, yearTitle(r)));
+    a.appendChild(cell("lv", r.difficulty));
+    a.appendChild(cell("c", fmtCost(r.cost_usd), costTitle(r)));
+    a.appendChild(cell("pay", r.payoff));
+    a.appendChild(starEl(r));
+    return a;
+  }
+  function emptyEl(kind) {
+    var box = el("div", "empty");
+    if (kind === "error") {
+      box.appendChild(el("b", null, "cannot reach the archived server"));
+      box.appendChild(el("div", null, S.loadError));
+      var c = el("div", null, "start it with ");
+      c.appendChild(el("code", null, "archived serve"));
+      box.appendChild(c);
+      return box;
+    }
+    if (kind === "nothing") {
+      box.appendChild(el("b", null, "nothing ranked yet"));
+      box.appendChild(el("div", null, "FIND MORE fetches the next " + FIND_LIMIT + " records and scores what it can (" +
+        MAX_CALLS + " model calls a run; the rest wait, oldest first)."));
+      var t = el("div", null, "or from a terminal: ");
+      t.appendChild(el("code", null, "archived find-more"));
+      t.appendChild(el("span", null, "  ·  "));
+      t.appendChild(el("code", null, "archived import --source S FILE"));
+      box.appendChild(t);
+      if (S.counts && S.counts.scanned) {
+        box.appendChild(el("div", "dim", S.counts.scanned + " scanned · " + S.counts.dropped + " dropped as junk · " +
+          (typeof S.counts.unscored === "number" ? S.counts.unscored : S.counts.scanned - S.counts.dropped) +
+          " waiting for a score (score them from the footer, or archived score)"));
+      }
+      return box;
+    }
+    box.appendChild(el("b", null, "no project matches these filters"));
+    var line = el("div");
+    if (nSet() > (S.search.trim() ? 1 : 0)) {  /* search alone: the "clear search" below covers it */
+      var reset = el("button", null, "reset filters");
+      reset.type = "button";
+      reset.addEventListener("click", function () { resetFrame(); boxes("rank")[0].focus(); });  /* the button goes away */
+      line.appendChild(reset);
+    }
+    if (S.search.trim()) {
+      if (line.childNodes.length) line.appendChild(el("span", "dim", "  ·  "));
+      var cs = el("button", null, "clear search");
+      cs.type = "button";
+      cs.addEventListener("click", function () {
+        S.search = "";
+        changed();
+        var first = $("rows").querySelector(".r");
+        (first || $("q")).focus();
+      });
+      line.appendChild(cs);
+    }
+    box.appendChild(line);
+    return box;
+  }
+  function renderRows() {
+    var host = $("rows"), frag = document.createDocumentFragment(), act = document.activeElement;
+    var focusId = act && act.classList && act.classList.contains("r") && host.contains(act) ? act.dataset.id : null;
+    if (S.loadError) frag.appendChild(emptyEl("error"));
+    else if (!W) frag.appendChild(el("div", "empty", "loading…"));
+    else {
+      var list = ranked();
+      if (!S.all.length) frag.appendChild(emptyEl("nothing"));
+      else if (!list.length) frag.appendChild(emptyEl("filtered"));
+      var next = nextId(list);
+      list.forEach(function (r) { frag.appendChild(rowEl(r, next)); });
+    }
+    host.replaceChildren(frag);
+    if (focusId) {
+      var again = host.querySelector('.r[data-id="' + CSS.escape(focusId) + '"]');
+      if (again) again.focus({preventScroll: true});
+    }
+  }
+
+  /* ----------------------------------------------------------------- project page */
+  function normUrl(u) {
+    /* the key a URL is matched on: exact scheme, host (URL() lowercases it), path and query;
+       only the fragment and trailing slashes are ignored. Paths are case-sensitive on most hosts. */
+    try {
+      var p = new URL(String(u).trim());
+      if (p.protocol !== "https:" && p.protocol !== "http:") return "";
+      p.hash = "";
+      return p.href.replace(/\/+$/, "");
+    } catch (e) { return ""; }
+  }
+  /* Links the page may make from evidence: the verifier's sources (checked against what its web
+     searches returned) and URL-valued code signals (from the source record). A URL a model wrote
+     anywhere else (reasons, prior art, summary) stays plain text. */
+  function allowedLinks(r) {
+    var ok = {}, ev = r.evidence && typeof r.evidence === "object" ? r.evidence : {};
+    var v = ev.verify && typeof ev.verify === "object" ? ev.verify : {};
+    (Array.isArray(v.sources) ? v.sources : []).forEach(function (x) {
+      var u = x && typeof x === "object" ? x.url : x;
+      if (safeUrl(u) && normUrl(u)) ok[normUrl(u)] = true;
+    });
+    var sig = ev.code_signals && typeof ev.code_signals === "object" ? ev.code_signals : {};
+    Object.keys(sig).forEach(function (k) {
+      var u = sig[k];
+      if (typeof u === "string" && /^https?:\/\/\S+$/i.test(u.trim()) && safeUrl(u) && normUrl(u)) ok[normUrl(u)] = true;
+    });
+    if (safeUrl(r.link) && normUrl(r.link)) ok[normUrl(r.link)] = true;
+    return ok;
+  }
+  function linkify(value, allowed) {
+    var span = el("span"), s = String(value), re = /https?:\/\/[^\s<>"'`)\]]+/g, last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      var url = m[0].replace(/[.,;:!?]+$/, "");
+      var key = normUrl(url);
+      if (!allowed || !key || allowed[key] !== true) continue;  /* unverified: left as plain text */
+      span.appendChild(document.createTextNode(s.slice(last, m.index)));
+      span.appendChild(link(url, url));
+      last = m.index + url.length;
+      re.lastIndex = last;
+    }
+    span.appendChild(document.createTextNode(s.slice(last)));
+    return span;
+  }
+  function blank(v, depth) {  /* "", null, [] and {} (also nested) say nothing: left out */
+    if (v === null || v === undefined) return true;
+    if (typeof v === "string") return v.trim() === "";
+    if (typeof v !== "object" || (depth || 0) > 8) return false;
+    var keys = Object.keys(v);
+    return keys.every(function (k) { return blank(v[k], (depth || 0) + 1); });
+  }
+  function evidenceKeys(value, depth) {
+    var keys = Array.isArray(value) ? value.map(function (_, i) { return i; }) : Object.keys(value);
+    return keys.filter(function (k) { return !blank(value[k]) && !(depth === 0 && k === "call"); });  /* call = run telemetry */
+  }
+  function evidenceEl(value, depth, allowed) {
+    var box = el("div", depth ? "nest" : "ev");
+    if (value === null || value === undefined || typeof value !== "object") {
+      box.appendChild(linkify(clip(value, 600), allowed));
+      return box;
+    }
+    var keys = evidenceKeys(value, depth);
+    keys.slice(0, 40).forEach(function (k) {
+      var v = value[k], row = el("div");
+      if (!Array.isArray(value)) row.appendChild(el("span", "ek", words(k) + "  "));
+      else row.appendChild(el("span", "ek", "· "));
+      if (v !== null && typeof v === "object" && depth < 3) {
+        row.appendChild(evidenceEl(v, depth + 1, allowed));
+      } else {
+        row.appendChild(linkify(clip(v !== null && typeof v === "object" ? JSON.stringify(v) : v, 600), allowed));
+      }
+      box.appendChild(row);
+    });
+    if (keys.length > 40) box.appendChild(el("div", "ek", "… " + (keys.length - 40) + " more"));
+    return box;
+  }
+  function priorArt(title) {
+    var q = encodeURIComponent(clip(String(title || "").replace(/\s+/g, " ").trim(), 120)).replace(/%20/g, "+");
+    var box = el("span", "links");
+    [["Google Patents", "https://patents.google.com/?q=" + q], ["GitHub", "https://github.com/search?q=" + q + "&type=repositories"],
+      ["Google Scholar", "https://scholar.google.com/scholar?q=" + q]].forEach(function (pair) { box.appendChild(link(pair[1], pair[0], "u")); });
+    return box;
+  }
+  var statusQueue = Promise.resolve();
+  /* Status/note writes go one at a time, in click order (a note saved on blur must not race
+     the status button that caused the blur). status null = keep the row's current status. */
+  function setStatus(id, status, note) {
+    var run = function () {
+      var row = current(id), body = {id: id, status: status || (row && row.status) || "new"};
+      if (note !== undefined) body.note = note;
+      return post("/api/status", body).then(function (res) {
+        eachCopy(id, function (x) { x.status = res.status; x.note = res.note; x.starred = res.starred === true; });
+        return refreshCounts();
+      });
+    };
+    var p = statusQueue.then(run, run);
+    statusQueue = p.catch(function () { /* reported by the caller */ });
+    return p;
+  }
+  function setStar(id, starred) { /* the star is a flag beside the status (POST /api/star), same queue */
+    var run = function () {
+      return post("/api/star", {id: id, starred: starred}).then(function (res) {
+        eachCopy(id, function (x) { x.starred = res.starred === true; });
+        return refreshCounts();
+      });
+    };
+    var p = statusQueue.then(run, run);
+    statusQueue = p.catch(function () { /* reported by the caller */ });
+    return p;
+  }
+  function section(label) {
+    var s = el("section", "sec");
+    s.appendChild(el("h2", "sk", label));
+    return s;
+  }
+  function para(cls, key, value) {
+    var p = el("p", cls);
+    if (key) p.appendChild(el("span", "kl", key));
+    p.appendChild(value instanceof Node ? value : document.createTextNode(String(value)));
+    return p;
+  }
+  function metaEl(r) {
+    var m = el("div", "meta");
+    var add = function (value, title) {
+      if (m.childNodes.length) m.appendChild(document.createTextNode(" · "));
+      var s = el("span", null, value);
+      if (title) s.title = title;
+      m.appendChild(s);
+    };
+    add(srcLabel(r));
+    if (typeof r.year === "number") add(fmtYear(r.year, true, r.year_approx === true), yearTitle(r));
+    if (r.difficulty) add(r.difficulty);
+    add(r.cost_usd === null || r.cost_usd === undefined ? "cost unknown" : fmtCost(r.cost_usd) + " to try", costTitle(r));
+    if (r.payoff) add("payoff: " + r.payoff);
+    return m;
+  }
+  function scoredBy(r) {
+    var model = text(r.model);
+    if (r.stage === "code") return "scored by code rules (no model)";
+    if (r.stage === "verified") return "web-checked by " + (model || "a model");
+    if (r.stage === "ollama") return "scored locally by " + (model || "ollama");
+    return "scored by " + (model || "a model");
+  }
+  function barsEl(r) {
+    var box = el("div", "bars"), v = R.rankValues(r, []);  /* raw sub-scores: no option halves anything */
+    var ach = r.achievable, achKnown = typeof ach === "number" && Number.isFinite(ach);
+    box.appendChild(el("span", "l", "achievable"));  /* first: the score is multiplied by it */
+    var abar = el("span", "bar"), afill = el("span", "fill");
+    afill.style.width = (achKnown ? Math.max(0, Math.min(100, ach)) : 0) + "%";
+    abar.appendChild(afill);
+    box.appendChild(abar);
+    box.appendChild(el("span", "v" + (achKnown ? "" : " na"), achKnown ? Math.round(ach) : "\u2014"));
+    box.appendChild(el("span", "est", achKnown ? "" : "est. from solvable now"));
+    W.rank_fields.forEach(function (f) {
+      var val = v[f], known = typeof val === "number" && Number.isFinite(val);
+      box.appendChild(el("span", "l", BAR_LABELS[f] || words(f)));
+      var bar = el("span", "bar"), fill = el("span", "fill");
+      fill.style.width = (known ? Math.max(0, Math.min(100, val)) : 0) + "%";
+      bar.appendChild(fill);
+      box.appendChild(bar);
+      var num = el("span", "v" + (known ? "" : " na"), known ? Math.round(val) : "—");
+      if (!known) num.title = "not scored (this card is older than the " + words(f) + " score)";
+      box.appendChild(num);
+      box.appendChild(el("span", "est"));
+    });
+    return box;
+  }
+  function detailMsg(msg) { var m = $("d-msg"); if (m) m.textContent = msg; }
+  function copyText(id, mark) {
+    /* the SOLVE brief's markdown, as text, to the clipboard */
+    var say = function (msg) {
+      mark.textContent = msg;
+      setTimeout(function () { if (mark.textContent === msg) mark.textContent = ""; }, 2200);
+    };
+    mark.textContent = "";
+    var md = api("/api/brief/" + encodeURIComponent(String(id)) + "?format=json").then(function (b) {
+      if (!b || typeof b.markdown !== "string") throw new Error("the server sent no brief text");
+      return b.markdown;
+    });
+    var cb = navigator.clipboard, write;
+    if (cb && cb.write && typeof ClipboardItem === "function") {
+      /* a promised item keeps the click's user activation while the brief loads */
+      write = cb.write([new ClipboardItem({"text/plain": md.then(function (t) { return new Blob([t], {type: "text/plain"}); })})])
+        .catch(function () { return md.then(function (t) { return cb.writeText(t); }); });
+    } else if (cb && cb.writeText) {
+      write = md.then(function (t) { return cb.writeText(t); });
+    } else {
+      write = Promise.reject(new Error("no clipboard"));
+    }
+    write.catch(function () { return md.then(legacyCopy); }).then(function () { say("copied"); }, function (err) {
+      say("copy failed: " + (err && err.message ? err.message : String(err)));
+    });
+  }
+  function legacyCopy(value) {
+    var back = document.activeElement, ta = el("textarea");
+    ta.value = value;
+    ta.readOnly = true;
+    ta.style.position = "fixed";
+    ta.style.top = "-1000px";
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    ta.remove();
+    if (back && back.focus) back.focus({preventScroll: true});
+    if (!ok) throw new Error("the browser refused the clipboard");
+  }
+  function growNote(ta) { ta.style.height = "auto"; ta.style.height = ta.scrollHeight + "px"; }
+  function backLink(label) {
+    var a = el("a", null, label);
+    a.href = "#/";
+    a.addEventListener("click", function (e) {
+      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;  /* new tab etc.: the browser's */
+      goBoard(e);
+    });
+    return a;
+  }
+  function goBoard(e) {
+    if (e) e.preventDefault();
+    if (S.backOk) history.back();  /* the entry before this one is the board: filters, search and scroll come back */
+    else location.hash = "#/";
+  }
+  function detailEl(r) {
+    var frag = document.createDocumentFragment();
+    var list = ranked(), pos = -1;
+    for (var i = 0; i < list.length; i++) if (list[i].id === r.id) { pos = i; break; }
+    var opts = S.opts.length ? S.opts.join(" + ") : "best overall";
+    var hidden = (W.hidden_statuses || []).indexOf(r.status) >= 0 && !S.showHidden;
+    var where = pos >= 0 ? "#" + (pos + 1) + " of " + list.length :
+      hidden ? words(r.status) + ", hidden from the board" : "not on the board with these filters";
+    var back = el("div", "back");
+    back.appendChild(backLink("← board"));
+    back.appendChild(el("span", "ctx", where + " · " + opts));
+    frag.appendChild(back);
+
+    var dh = el("div", "dh"), left = el("div"), h1 = el("h1", null, r.title);
+    h1.id = "d-title";
+    h1.tabIndex = -1;
+    var dt = el("div", "dt");
+    dt.appendChild(h1);
+    dt.appendChild(starEl(r));
+    left.appendChild(dt);
+    left.appendChild(metaEl(r));
+    dh.appendChild(left);
+    var big = el("div", "big", R.scoreRow(r, S.opts));
+    big.appendChild(el("small", null, "SCORE"));
+    dh.appendChild(big);
+    frag.appendChild(dh);
+
+    var what = section("what it is"), summary = text(r.summary), excerpt = text(r.excerpt);
+    if (summary) what.appendChild(el("p", null, summary));
+    else if (excerpt) {  /* no plain summary on this card: the record's own words, labelled as such */
+      what.appendChild(el("div", "from", "from the source"));
+      what.appendChild(el("p", "m x", clip(excerpt, 4000)));
+    } else what.appendChild(el("p", "m dim", "no description in the record"));
+    frag.appendChild(what);
+
+    var why = section("why nobody did it");
+    why.appendChild(para("m", "why it died: ", words(r.why_it_died) || "unknown"));
+    if (text(r.what_changed)) why.appendChild(para("m", "what changed: ", r.what_changed));
+    frag.appendChild(why);
+
+    if (text(r.first_test) || text(r.physics_risk)) {
+      var ft = section("first test");
+      if (text(r.first_test)) ft.appendChild(para("m", null, r.first_test));
+      if (text(r.physics_risk)) ft.appendChild(para("m", "physics risk: ", r.physics_risk));
+      frag.appendChild(ft);
+    }
+
+    var sc = section("scores");
+    sc.appendChild(barsEl(r));
+    if (r.obvious_combination) sc.appendChild(para("m why", null, "obvious combination: rank by patent halves ownable"));
+    if (text(r.why_line)) sc.appendChild(para("m why", null, r.why_line));
+    frag.appendChild(sc);
+
+    var src = section("source"), allowed = allowedLinks(r);
+    var p1 = el("p", "src1");
+    p1.appendChild(link(r.link, "original record ↗", "u"));
+    p1.appendChild(el("span", "by", scoredBy(r)));
+    src.appendChild(p1);
+    src.appendChild(para("m", "record: ", srcLabel(r) + " · " + (r.source_id || "?")));
+    if (r.year_approx === true && typeof r.year === "number") src.appendChild(para("m", "year: ", yearTitle(r)));
+    var pa = el("p", "m");
+    pa.appendChild(el("span", "kl", "prior art: "));
+    pa.appendChild(priorArt(r.title));
+    src.appendChild(pa);
+    if (summary && excerpt) {
+      src.appendChild(el("div", "from", "from the source"));
+      src.appendChild(el("p", "m x", clip(excerpt, 4000)));
+    }
+    frag.appendChild(src);
+
+    var st = section("status"), tabs = el("div", "st");
+    tabs.setAttribute("role", "group");
+    tabs.setAttribute("aria-label", "status");
+    STATUS_TABS.forEach(function (pair) {
+      var on = (r.status || "new") === pair[1], b = el("button", on ? "on" : "", pair[0]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", function () {
+        var live = current(r.id);
+        if (live && live.status === pair[1]) return;
+        var had = document.activeElement === b;
+        setStatus(r.id, pair[1]).then(function () {
+          render();
+          var again = had && Array.prototype.filter.call(document.querySelectorAll("#detail .st button"),
+            function (x) { return x.textContent === pair[0]; })[0];
+          if (again) again.focus();
+        }, showError);
+      });
+      tabs.appendChild(b);
+    });
+    st.appendChild(tabs);
+    var nt = el("div", "nt"), ta = el("textarea", "note"), mark = el("span", "saved", S.saved[r.id] || "");
+    mark.id = "d-msg";
+    mark.setAttribute("aria-live", "polite");
+    ta.rows = 1;
+    ta.maxLength = 10000;
+    ta.placeholder = "note…";
+    ta.setAttribute("aria-label", "private note (stays in findings/)");
+    ta.dataset.id = String(r.id);
+    ta.value = S.drafts[r.id] !== undefined ? S.drafts[r.id] : (r.note || "");
+    ta.addEventListener("input", function () { S.drafts[r.id] = ta.value; mark.textContent = ""; S.saved[r.id] = ""; growNote(ta); });
+    var saveNote = function () {
+      var live = current(r.id);
+      if (S.drafts[r.id] === undefined || S.drafts[r.id] === ((live && live.note) || "")) return;
+      var value = S.drafts[r.id];
+      setStatus(r.id, null, value).then(function () {
+        if (S.drafts[r.id] === value) delete S.drafts[r.id];
+        S.saved[r.id] = "saved";
+        var m = $("d-msg");
+        if (m) m.textContent = "saved";
+      }, showError);
+    };
+    ta.addEventListener("blur", saveNote);
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } });
+    nt.appendChild(ta);
+    nt.appendChild(mark);
+    st.appendChild(nt);
+    frag.appendChild(st);
+
+    var acts = el("div", "acts"), brief = el("a", "btn", "SOLVE BRIEF");
+    brief.href = "/api/brief/" + encodeURIComponent(String(r.id));
+    brief.target = "_blank";
+    brief.rel = "noopener noreferrer";
+    brief.title = "writes findings/briefs/" + r.id + "-….md and opens it";
+    acts.appendChild(brief);
+    var copy = el("button", "lk", "copy text"), ok = el("span", "ok");
+    copy.type = "button";
+    copy.id = "copy";
+    copy.title = "copy the SOLVE brief's text (markdown) to the clipboard";
+    ok.setAttribute("aria-live", "polite");
+    copy.addEventListener("click", function () { copyText(r.id, ok); });
+    acts.appendChild(copy);
+    acts.appendChild(ok);
+    frag.appendChild(acts);
+
+    if (r.evidence && typeof r.evidence === "object" && evidenceKeys(r.evidence, 0).length) {
+      /* the scorer's raw evidence (verified sources, code signals, reasons): folded away by default */
+      var open = S.evOpen === r.id, line = el("div", "evt"), tg = el("button", "lk"), ev = el("div", "evs");
+      var show = function (on) {
+        ev.hidden = !on;
+        tg.textContent = on ? "hide evidence" : "show evidence";
+        tg.setAttribute("aria-expanded", on ? "true" : "false");
+      };
+      tg.type = "button";
+      tg.id = "ev-toggle";
+      tg.setAttribute("aria-controls", "d-ev");
+      ev.id = "d-ev";
+      ev.appendChild(evidenceEl(r.evidence, 0, allowed));
+      tg.addEventListener("click", function () { var on = ev.hidden; S.evOpen = on ? r.id : null; show(on); });
+      show(open);
+      line.appendChild(tg);
+      frag.appendChild(line);
+      frag.appendChild(ev);
+    }
+    return frag;
+  }
+  function renderDetail() {
+    var host = $("detail"), frag = document.createDocumentFragment(), act = document.activeElement;
+    var focusNote = act && act.classList && act.classList.contains("note") && host.contains(act) ? act.dataset.id : null;
+    var sel = focusNote ? [act.selectionStart, act.selectionEnd] : null;
+    var r = S.loaded && S.detailId !== null ? current(S.detailId) : null;
+    if (S.loadError) {
+      frag.appendChild(el("div", "back")).appendChild(backLink("← board"));
+      frag.appendChild(emptyEl("error"));
+    } else if (!S.loaded) {
+      frag.appendChild(el("p", "nf", "loading…"));
+    } else if (!r) {
+      var nf = el("p", "nf", "not found · ");
+      nf.appendChild(backLink("← board"));
+      frag.appendChild(nf);
+    } else {
+      frag.appendChild(detailEl(r));
+    }
+    host.replaceChildren(frag);
+    document.title = r ? clip(r.title, 80) + " · archived_" : "archived_";
+    var ta = host.querySelector("textarea.note");
+    if (ta) growNote(ta);
+    if (focusNote && ta && ta.dataset.id === focusNote) { ta.focus({preventScroll: true}); ta.setSelectionRange(sel[0], sel[1]); }
+  }
+
+  /* ----------------------------------------------------------------- footer + jobs */
+  function jobRunning() { return starting || !!(S.job && (S.job.status === "queued" || S.job.status === "running")); }
+  function renderFoot() {
+    var c = S.counts, box = $("counts"), running = jobRunning();
+    box.replaceChildren();
+    if (c) {
+      var line = c.scanned + " scanned · " + c.ranked + " ranked";
+      if (W && S.loaded) {
+        var n = ranked().length;
+        if (n !== c.ranked) line += " · " + n + " shown";
+      }
+      box.appendChild(document.createTextNode(line + " · findings/ is private"));
+      var waiting = typeof c.unscored === "number" ? c.unscored : 0;
+      if (waiting) {
+        box.appendChild(document.createTextNode(" · "));
+        var sc = el("button", "lk", waiting + " unscored · score");
+        sc.type = "button";
+        sc.title = "score the records still waiting for a card (up to " + MAX_CALLS + " model calls)";
+        sc.disabled = running;
+        sc.addEventListener("click", scoreBacklog);
+        box.appendChild(sc);
+      }
+      var hidden = Math.max(0, (c.scored || 0) - (c.ranked || 0));
+      if (hidden) {
+        box.appendChild(document.createTextNode(" · "));
+        var h = el("button", "lk", S.showHidden ? "hide " + hidden + " skipped/dead" : hidden + " hidden");
+        h.type = "button";
+        h.addEventListener("click", function () { S.showHidden = !S.showHidden; changed(); });
+        box.appendChild(h);
+      }
+    }
+    /* the job / progress line sits on its own line under the footer, so it never pushes the
+       export link out of view */
+    var job = $("job");
+    job.replaceChildren();
+    job.title = S.jobText || "";
+    if (S.jobText) job.appendChild(el("span", null, S.jobText));
+    var star = $("star"), starred = S.all.filter(function (r) { return r.starred === true; }).length;
+    star.replaceChildren();
+    if (starred) {
+      var ex = el("button", "lk", starred + " starred · export");
+      ex.type = "button";
+      ex.title = "write findings/starred.md";
+      ex.addEventListener("click", function () {
+        post("/api/export-starred", {}).then(function (res) {
+          S.jobText = "wrote " + res.path + " (" + res.count + " starred)";
+          renderFoot();
+        }, showError);
+      });
+      star.appendChild(ex);
+    }
+    var more = $("more");
+    more.disabled = running || !W;
+    more.title = S.sources.length === 1 ? "fetch the next " + FIND_LIMIT + " from " + (SOURCE_NAMES[S.sources[0]] || S.sources[0]) :
+      "fetch the next " + FIND_LIMIT + " across all sources";
+  }
+  function jobLine(job) {
+    var p = job.status === "done" && job.result && typeof job.result === "object" ? job.result : (job.progress || {});
+    var bits = [job.kind === "score" ? "score" : "find more", job.status === "error" ? "failed" : job.status];
+    ["fetched", "new", "seen_before", "dropped", "scored", "refused", "errors", "unscored_left"].forEach(function (k) {
+      if (typeof p[k] === "number" && (p[k] || k !== "unscored_left")) bits.push(k.replace("_", " ").replace("unscored left", "still unscored") + " " + p[k]);
+    });
+    if (typeof p.calls_used === "number") bits.push("calls " + p.calls_used + (typeof p.max_calls === "number" ? "/" + p.max_calls : ""));
+    if (p.unavailable && typeof p.unavailable === "object") {
+      bits.push("unavailable: " + Object.keys(p.unavailable).map(function (k) { return k + " (" + clip(p.unavailable[k], 160) + ")"; }).join(", "));
+    }
+    if (typeof p.error === "string" && p.error) bits.push(p.error);
+    if (job.status === "error" && job.error) bits.push(job.error);
+    return bits.join(" · ");
+  }
+  /* one job, one poll chain: a second click (or score, then FIND MORE) while a POST is in flight
+     does nothing, and every poll goes through the one timer */
+  var starting = false, pollTimer = null;
+  function schedulePoll(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(pollJob, ms); }
+  function pollJob() {
+    pollTimer = null;
+    if (!S.job) return;
+    api("/api/jobs/" + encodeURIComponent(S.job.id)).then(function (job) {
+      S.job = job;
+      S.jobText = jobLine(job);
+      if (job.status === "queued" || job.status === "running") {
+        renderFoot();
+        schedulePoll(1200);
+      } else {
+        reload();
+      }
+    }, function (err) { S.jobText = (S.job && S.job.kind === "score" ? "score: " : "find more: ") + err.message; S.job = null; renderFoot(); });
+  }
+  function startJob(path, body, label) {
+    if (jobRunning()) return;
+    starting = true;
+    S.jobText = label + " · starting";
+    renderFoot();
+    post(path, body).then(function (job) {
+      starting = false;
+      S.job = job;
+      S.jobText = jobLine(job);
+      renderFoot();
+      schedulePoll(600);
+    }, function (err) {
+      starting = false;
+      if (err.status === 409 && err.body && err.body.job) {
+        S.job = err.body.job;
+        S.jobText = jobLine(S.job);
+        renderFoot();
+        schedulePoll(600);
+        return;
+      }
+      S.job = null;
+      S.jobText = label + ": " + err.message;
+      renderFoot();
+    });
+  }
+  function scoreBacklog() {
+    var body = {};  /* the server's default --max-calls applies */
+    if (S.sources.length === 1) body.source = S.sources[0];
+    startJob("/api/score", body, "score");
+  }
+  function findMore() {
+    var body = {limit: FIND_LIMIT};
+    if (S.sources.length === 1) body.source = S.sources[0];
+    startJob("/api/find-more", body, "find more");
+  }
+  function showError(err) {
+    var msg = "error: " + (err && err.message ? err.message : String(err));
+    S.jobText = msg;
+    renderFoot();
+    if (S.view === "detail") detailMsg(msg);
+  }
+  function refreshCounts() {
+    return api("/api/counts").then(function (c) { S.counts = c; renderFoot(); });
+  }
+
+  /* ----------------------------------------------------------------- routing: #/ board, #/p/ID project */
+  function parseRoute() {
+    var h = location.hash || "", m = /^#\/p\/(\d{1,15})$/.exec(h);
+    if (m) return {view: "detail", id: Number(m[1])};
+    if (/^#\/p\//.test(h)) return {view: "detail", id: null};  /* not an id: "not found" */
+    return {view: "board", id: null};
+  }
+  var BOARD_SPOT = "archived.board";  /* sessionStorage: the board's scroll and opened row survive a reload */
+  function rowsNow() { return Array.prototype.slice.call($("rows").querySelectorAll(".r")); }
+  function route() {
+    var to = parseRoute(), was = S.view;
+    if (was === "board" && to.view === "detail") {
+      S.boardScroll = window.scrollY;
+      var all = rowsNow();
+      S.lastIndex = all.indexOf($("rows").querySelector('.r[data-id="' + CSS.escape(String(to.id)) + '"]'));
+      try { sessionStorage.setItem(BOARD_SPOT, JSON.stringify({y: S.boardScroll, id: to.id, i: S.lastIndex})); } catch (e) { /* storage off */ }
+    }
+    S.backOk = was === "board" && to.view === "detail" ? true : (to.view === "detail" ? false : S.backOk);
+    S.view = to.view;
+    S.detailId = to.id;
+    $("board").hidden = S.view !== "board";
+    $("detail").hidden = S.view !== "detail";
+    if (S.view === "detail") {
+      S.lastOpened = to.id;
+      renderDetail();
+      window.scrollTo(0, 0);
+      var h1 = $("d-title");
+      if (h1) h1.focus({preventScroll: true});
+      return;
+    }
+    document.title = "archived_";
+    render();
+    if (was === "detail") {
+      var known = S.boardScroll !== null;
+      if (known) window.scrollTo(0, S.boardScroll);
+      var row = S.lastOpened === null ? null : $("rows").querySelector('.r[data-id="' + CSS.escape(String(S.lastOpened)) + '"]');
+      if (!row) {  /* the row left the board (skip / dead): the row now in its place, else search */
+        var rows = rowsNow();
+        row = rows.length ? rows[Math.min(Math.max(S.lastIndex || 0, 0), rows.length - 1)] : null;
+      }
+      (row || $("q")).focus({preventScroll: known});
+    }
+  }
+
+  /* ----------------------------------------------------------------- top level */
+  function render() {
+    if (S.view === "detail") { renderDetail(); renderFoot(); return; }
+    if (W) { buildControls(); renderControls(); }
+    renderRows();
+    renderFoot();
+  }
+  function loaded(res) {
+    W = res[0];
+    R = Ranker.make(W);
+    RANK_OPTS = RANK_ORDER.filter(function (o) { return W.options.indexOf(o) >= 0; }).concat(
+      W.options.filter(function (o) { return o !== "overall" && RANK_ORDER.indexOf(o) < 0; }));
+    S.all = Array.isArray(res[1]) ? res[1] : [];
+    S.counts = res[2];
+    S.inBudget = null;
+    S.loadError = null;
+    S.loaded = true;
+  }
+  function failed(err) {
+    S.loadError = err.message || String(err);
+    render();
+  }
+  function reload() {
+    return Promise.all([api("/api/weights"), api(boardPath(false)), api("/api/counts")]).then(function (res) {
+      loaded(res);
+      render();
+      if (hasBudget()) loadBudget();
+    }, failed);
+  }
+  function selfCheck() {
+    var cases = JSON.parse($("rank-cases").textContent), result = Ranker.selfCheck(W, cases);
+    window.__archivedSelfCheck = result;
+    document.documentElement.dataset.selfcheck = result.ok ? "ok" : "fail";
+    if (!result.ok) {
+      $("warn").hidden = false;
+      $("warn").textContent = "ranker self-check failed: this page does not rank like ranking.py (" +
+        result.fails.length + " of " + result.checked + " cases). " + result.fails.slice(0, 3).join(" | ");
+      if (window.console) console.error("archived ranker self-check", result.fails);
+    }
+  }
+
+  function init() {
+    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+    bindControls();
+    document.addEventListener("keydown", function (e) {
+      var t = e.target, typing = t && ((t.tagName === "INPUT" && t.type !== "checkbox") || t.tagName === "TEXTAREA" ||
+        t.tagName === "SELECT" || t.isContentEditable);  /* a ticked checkbox still lets "/" through */
+      if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (S.view === "board" && e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
+      else if (S.view === "detail" && e.key === "Escape") goBoard(e);
+    });
+    window.addEventListener("hashchange", route);
+    $("more").addEventListener("click", findMore);
+    if (parseRoute().view === "detail") {  /* reloaded on a project page: going back finds the old board spot */
+      try {
+        var spot = JSON.parse(sessionStorage.getItem(BOARD_SPOT) || "null");
+        if (spot && typeof spot.y === "number" && isFinite(spot.y)) {
+          S.boardScroll = Math.max(0, spot.y);
+          S.lastIndex = typeof spot.i === "number" ? spot.i : -1;
+        }
+      } catch (e) { /* storage off or junk: start at the top */ }
+    }
+    route();
+
+    Promise.all([api("/api/weights"), api(boardPath(false)), api("/api/counts"), api("/api/jobs")]).then(function (res) {
+      loaded(res);
+      selfCheck();
+      restore();
+      render();
+      if (hasBudget()) loadBudget();
+      if (S.view === "detail") { var h1 = $("d-title"); if (h1) h1.focus({preventScroll: true}); }
+      var active = (res[3] || []).filter(function (j) { return j.status === "queued" || j.status === "running"; })[0];
+      if (active) { S.job = active; S.jobText = jobLine(active); renderFoot(); schedulePoll(600); }
+    }, failed);
+  }
+  init();
+})();
+</script>
+</body>
+</html>

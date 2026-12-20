@@ -1,42 +1,342 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+<!DOCTYPE html>
+<!-- The approved board + filter mockup (fake rows). The project page is docs/mockup-detail.html.
+     States: #default #active #editing, extras #long #edit-yrs #only-filters #search.
+     The live page is archived/web/index.html; where they differ, docs/SPEC.md (UI) wins. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>archived_ — final filter mockup</title>
+<style>
+:root{--bg:#111;--fg:#e6e6e6;--mid:#8a8a8a;--dim:#5c5c5c;--faint:#3a3a3a;--line:#1f1f1f;--hover:#151515}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#111;color:#e6e6e6;font:15px/1.5 "DejaVu Sans Mono",ui-monospace,monospace;width:1200px;padding:34px 60px 36px}
-.dim{color:#666}
-.top{display:flex;justify-content:space-between;font-size:14px;margin-bottom:46px}
-.top b{letter-spacing:2px}
-.f{font-size:13px;margin:6px 0;color:#666}
-.f span{margin-right:16px}
-.f .on{color:#111;background:#e6e6e6;padding:2px 8px;font-weight:bold}
-.f .k{display:inline-block;width:90px;color:#666}
-.hdr,.r{display:grid;grid-template-columns:40px 60px 1fr 64px 100px 84px 250px 60px 84px;align-items:center}
-.hdr{margin-top:34px;font-size:11px;letter-spacing:2px;color:#666;padding-bottom:8px;border-bottom:1px solid #e6e6e6}
-.r{padding:11px 0;border-bottom:1px solid #222}
-.r .s{font-weight:bold}
-.r .w{color:#888;font-size:13px}
-.r.one{border:1px solid #e6e6e6;padding:16px 0;margin-top:10px}
-.r.one>*:first-child{padding-left:12px}
-.r.one .p{font-weight:bold;font-size:17px}
-.r.one .s{font-size:22px}
-.tag{font-size:10px;letter-spacing:2px;color:#111;background:#e6e6e6;padding:1px 6px;margin-left:10px;vertical-align:middle;font-weight:bold}
-.foot{margin-top:30px;display:flex;justify-content:space-between;font-size:12px;color:#555}
-.btn{border:1px solid #e6e6e6;color:#e6e6e6;padding:6px 14px;font-size:13px}
-</style></head><body>
-<div class="top"><b>archived_</b><span class="dim">☾</span></div>
+html,body{background:var(--bg)}
+body{color:var(--fg);font:14px/1.5 "DejaVu Sans Mono",ui-monospace,monospace;max-width:1040px;margin:0 auto;padding:40px 56px 40px}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit;background:none;border:0;outline:0;border-radius:0}
+button{cursor:pointer;text-align:left}
+[hidden]{display:none!important}
 
-<div class="f"><span class="k">rank by</span><span>best overall</span><span class="on">money</span><span>patent</span><span class="on">recognition</span><span>cheapest</span><span>impact</span><span class="dim" style="font-size:11px">pick any</span></div>
-<div class="f"><span class="k">source</span><span class="on">all</span><span>patents</span><span>ciphers</span><span>prizes</span><span>sky plates</span></div>
-<div class="f"><span class="k">years</span><span style="border:1px solid #666;padding:1px 8px;color:#e6e6e6">1800</span> – <span style="border:1px solid #666;padding:1px 8px;color:#e6e6e6;margin-left:6px">1950</span></div>
-<div class="f"><span class="k">difficulty</span><span class="on">easy</span><span class="on">medium</span><span>hard</span><span>extreme</span><span class="dim" style="font-size:11px">pick any</span></div>
-<div class="f"><span class="k">budget</span><span class="on">&lt; $1k</span><span>any</span></div>
+/* top: unchanged from clean.html, search is now a real field */
+.top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:30px}
+.top b{letter-spacing:2px;font-size:15px}
+.search{width:220px;display:flex;gap:1ch;align-items:baseline;font-size:12px;padding:2px 0;border-bottom:1px dotted var(--dim)}
+.search span{color:var(--dim)}
+.search input{flex:1;min-width:0;color:var(--fg)}
+.search input::placeholder{color:var(--dim)}
+.search.has{border-bottom:1px solid var(--mid)}
+.search:focus-within{border-bottom:1px solid var(--fg)}
+.search:focus-within span{color:var(--fg)}
 
-<div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>YEAR</span><span>SOURCE</span><span>LEVEL</span><span>WHY</span><span>COST</span><span>PAYOFF</span></div>
-<div class="r one"><span class="s">1</span><span class="s">88</span><span class="p">1800s diplomatic letter<span class="tag">NEXT</span></span><span>1830s</span><span class="w">CIPHER</span><span>medium</span><span class="w">famous, 100% provable</span><span>$0</span><span>name it</span></div>
-<div class="r"><span>2</span><span class="s">85</span><span>Open water-purity prize</span><span class="dim">1940s</span><span class="w">PRIZE</span><span class="w">medium</span><span class="w">old problem, prize still open</span><span class="dim">$300</span><span class="dim">prize</span></div>
-<div class="r"><span>3</span><span class="s">79</span><span>WWII field message</span><span class="dim">1940s</span><span class="w">CIPHER</span><span class="w">easy</span><span class="w">short text, solver handles it</span><span class="dim">$0</span><span class="dim">name it</span></div>
-<div class="r"><span>4</span><span class="s">74</span><span>Vanishing star candidate</span><span class="dim">1920s</span><span class="w">SKY PLATE</span><span class="w">medium</span><span class="w">new object = your name</span><span class="dim">$0</span><span class="dim">name it</span></div>
-<div class="r"><span>5</span><span class="s">66</span><span>Fog-catching mesh frame</span><span class="dim">1930s</span><span class="w">PATENT</span><span class="w">easy</span><span class="w">sim the mesh, print it</span><span class="dim">$90</span><span class="dim">build</span></div>
-<div class="r"><span>6</span><span class="s">58</span><span>Night-sky radiative panel</span><span class="dim">1930s</span><span class="w">PATENT</span><span class="w">medium</span><span class="w">sellable kit, modest credit</span><span class="dim">$260</span><span class="dim">build</span></div>
-<div class="r"><span>7</span><span class="s">44</span><span>Evaporative cooler</span><span class="dim">1910s</span><span class="w">PATENT</span><span class="w">easy</span><span class="w">useful, low fame</span><span class="dim">$140</span><span class="dim">patent?</span></div>
+/* ================= CONTROLS =================
+   One 1px frame on the table's outer edges. Inside, the same column grid as the
+   table (first and last column 1px narrower for the frame line), so:
+   option words start on PROJECT, YEARS/BUDGET sit on LEVEL, the fields on COST. */
+.ctl{position:relative;border:1px solid var(--faint);padding:14px 0 16px;font-size:12px;line-height:18px;
+  display:grid;grid-template-columns:33px 54px 1fr 150px 82px 64px 73px;row-gap:12px;align-items:baseline}
+.k{grid-column:1/3;padding-left:13px;font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--dim);white-space:nowrap}
+.k.kr{grid-column:5/6;padding-left:0}
+.k.set{color:var(--mid)}
+.k.focus{color:var(--fg)}
 
-<div class="foot"><span>4 sources · 47 ranked · findings/ is private</span><span>mockup · sample rows</span><span class="btn">FIND MORE (next 100)</span></div>
-</body></html>
+/* option words: one shared column grid for all three groups (widths set from the
+   longest word per column, in js, rounded up to whole px), so every column starts
+   on the same whole-pixel x. 14px = 2ch, the `ls -C` gap. */
+.opts{grid-column:3/5;display:grid;column-gap:14px;justify-items:start}
+.opts[data-g="rank"]{grid-column:3/8}
+.o{color:var(--dim);white-space:nowrap;text-decoration:underline 1px transparent;text-underline-offset:5px}
+.o:hover{color:var(--mid)}
+.o.on{color:var(--fg);text-decoration-color:var(--mid)}
+.o.on:hover{text-decoration-color:var(--fg)}
+.o:focus-visible{outline:1px dotted var(--mid);outline-offset:3px}
+.hint{color:var(--faint);white-space:nowrap;margin-left:8px}
+
+/* number fields: dotted = empty (any), solid = set, bright = being edited.
+   two board columns: field 1 on COST (to 13px before PAYOFF), field 2 on PAYOFF.
+   no dash between them: in a 13px gutter it hugs the second value and reads as
+   a minus sign ("-1950", "-$500"); the gap in the underline is the separator */
+.rng{grid-column:6/8;padding-right:14px;display:grid;grid-template-columns:51px 1fr;column-gap:13px;align-items:baseline;color:var(--dim)}
+.fw{min-width:0;position:relative;border-bottom:1px dotted var(--dim)}
+.fw.has{border-bottom:1px solid var(--mid)}
+.fw:focus-within{border-bottom:1px solid var(--fg)}
+.f{display:block;width:100%;height:18px;line-height:18px;padding:0;color:var(--fg);caret-color:transparent}
+.f::placeholder{color:var(--dim)}
+.f:focus::placeholder{color:transparent}
+.cur{display:none;position:absolute;top:1px;height:16px;width:1ch;background:var(--fg);mix-blend-mode:difference;pointer-events:none;animation:blink 1.06s steps(1) infinite}
+.fw:focus-within .cur{display:block}
+@keyframes blink{50%{opacity:0}}
+
+/* status + field help, cut into the frame's bottom line */
+.stat,.help{position:absolute;bottom:-10px;background:var(--bg);padding:0 1ch;line-height:18px;white-space:nowrap;color:var(--dim)}
+.stat{left:calc(13px - 1ch)}
+.help{right:calc(14px - 1ch)}
+.stat .n.set{color:var(--mid)}
+.stat button{color:var(--mid);text-decoration:underline 1px;text-underline-offset:3px}
+.stat button:hover,.stat button:focus-visible{color:var(--fg)}
+
+/* board (unchanged, except: no box on #1, the whole row is one link) */
+.hdr,.r{display:grid;grid-template-columns:34px 54px 1fr 150px 82px 64px 74px;align-items:center}
+.hdr{margin-top:34px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
+.r{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.r:hover{background:var(--hover)}
+.r:focus-visible{outline:0}
+.r:hover .t,.r:focus-visible .t{text-decoration:underline;text-underline-offset:4px}
+.r .n{color:var(--dim)} .r .s{font-weight:bold}
+.r .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-right:16px}
+.r .src,.r .lv,.r .c,.r .pay{color:var(--mid);font-size:13px}
+.r.top1{padding:18px 0}
+.r.top1 .n{color:var(--fg)}
+.r.top1 .s{font-size:20px}
+.r.top1 .t{font-weight:bold;font-size:16px}
+.r.top1 .src,.r.top1 .lv,.r.top1 .c,.r.top1 .pay{color:var(--fg)}
+.next{display:inline-block;font-size:10px;letter-spacing:2px;color:var(--dim);margin-left:12px;font-weight:normal}
+.foot{margin-top:28px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--dim)}
+.btn{border:1px solid var(--fg);color:var(--fg);padding:6px 14px;font-size:12px;letter-spacing:1px}
+.mock{position:fixed;right:14px;bottom:10px;font-size:10px;color:#3a3a3a;letter-spacing:1px}
+</style>
+</head>
+<body>
+
+<div id="board">
+<div class="top"><b>archived_</b><label class="search" id="srch"><span>/</span><input id="q" placeholder="search" autocomplete="off" spellcheck="false" aria-label="search title, why and excerpt"></label></div>
+
+<div class="ctl" id="ctl" role="group" aria-label="rank and filter">
+  <span class="k" id="k-rank" style="grid-row:1">rank by</span>
+  <div class="opts" data-g="rank" role="group" aria-labelledby="k-rank" style="grid-row:1"><span class="hint" id="h-rank">none = best overall</span></div>
+
+  <span class="k" id="k-src" style="grid-row:2">source</span>
+  <div class="opts" data-g="src" role="group" aria-labelledby="k-src" style="grid-row:2"></div>
+
+  <span class="k kr" id="k-yrs" style="grid-row:2">years</span>
+  <div class="rng" data-g="yrs" style="grid-row:2">
+    <span class="fw"><input class="f" data-i="0" placeholder="from" inputmode="numeric" aria-label="from year, negative = BCE"><i class="cur"></i></span><span class="fw"><input class="f" data-i="1" placeholder="to" inputmode="numeric" aria-label="to year, negative = BCE"><i class="cur"></i></span>
+  </div>
+
+  <span class="k" id="k-lvl" style="grid-row:3">level</span>
+  <div class="opts" data-g="lvl" role="group" aria-labelledby="k-lvl" style="grid-row:3"></div>
+
+  <span class="k kr" id="k-bud" style="grid-row:3">budget</span>
+  <div class="rng" data-g="bud" style="grid-row:3">
+    <span class="fw"><input class="f" data-i="0" placeholder="$min" inputmode="numeric" aria-label="budget min in dollars, empty = no minimum"><i class="cur"></i></span><span class="fw"><input class="f" data-i="1" placeholder="$max" inputmode="numeric" aria-label="budget max in dollars, empty = no maximum"><i class="cur"></i></span>
+  </div>
+
+  <div class="stat" id="stat"><span class="n" id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div>
+  <div class="help" id="help" hidden></div>
+</div>
+
+<div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>SOURCE</span><span>LEVEL</span><span>COST</span><span>PAYOFF</span></div>
+<a class="r top1" href="#/p/1"><span class="n">1</span><span class="s">77</span><span class="t">Open water-purity prize<span class="next">NEXT</span></span><span class="src">prize · 1946</span><span class="lv">medium</span><span class="c">$300</span><span class="pay">prize</span></a>
+<a class="r" href="#/p/2"><span class="n">2</span><span class="s">75</span><span class="t">1800s diplomatic letter</span><span class="src">cipher · 1834</span><span class="lv">medium</span><span class="c">$0</span><span class="pay">name it</span></a>
+<a class="r" href="#/p/3"><span class="n">3</span><span class="s">60</span><span class="t">Vanishing star candidate</span><span class="src">sky plate · 1925</span><span class="lv">medium</span><span class="c">$0</span><span class="pay">name it</span></a>
+<a class="r" href="#/p/4"><span class="n">4</span><span class="s">58</span><span class="t">WWII field message</span><span class="src">cipher · 1943</span><span class="lv">easy</span><span class="c">$0</span><span class="pay">name it</span></a>
+<a class="r" href="#/p/5"><span class="n">5</span><span class="s">58</span><span class="t">Fog-catching mesh frame</span><span class="src">patent · 1934</span><span class="lv">easy</span><span class="c">$90</span><span class="pay">sell</span></a>
+<a class="r" href="#/p/6"><span class="n">6</span><span class="s">53</span><span class="t">Night-sky radiative panel</span><span class="src">patent · 1936</span><span class="lv">medium</span><span class="c">$260</span><span class="pay">sell</span></a>
+<a class="r" href="#/p/7"><span class="n">7</span><span class="s">43</span><span class="t">Evaporative cooler</span><span class="src">patent · 1914</span><span class="lv">easy</span><span class="c">$140</span><span class="pay">patent?</span></a>
+
+<div class="foot"><span>412 found · 7 shown · findings/ is private</span><span style="text-decoration:underline;text-underline-offset:3px">1 starred · export</span><span class="btn">FIND MORE</span></div>
+</div>
+
+<div class="mock">MOCKUP · FAKE ROWS</div>
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var ctl = $("ctl");
+  /* the page's own lists (real page: W.options minus "overall", W.sources, W.difficulty) */
+  var OPT = {rank: ["money", "recognition", "patent", "cheapest", "impact"],
+             src: ["patents", "ciphers", "prizes", "sky plates"],
+             lvl: ["easy", "medium", "hard", "extreme"]};
+  var GROUPS = ["rank", "src", "lvl"];
+  var HELP = {yrs: "-500 = 500BC · empty = any · esc = undo", bud: "empty = no limit · esc = undo"};
+  var blank = function () { return {rank: [], src: [], lvl: [], yrs: ["", ""], bud: ["", ""], q: ""}; };
+  var S = blank();
+  var snap = null;            /* field value when editing started, for esc */
+
+  function grp(g) { return ctl.querySelector('[data-g="' + g + '"]'); }
+  function fields(g) { return grp(g).querySelectorAll(".f"); }
+
+  /* ---- build option buttons; one column width per position, shared by all groups.
+     widths are whole px (ch measured once), so every column starts on a whole pixel */
+  var cols = [];
+  GROUPS.forEach(function (g) { OPT[g].forEach(function (w, i) { cols[i] = Math.max(cols[i] || 0, w.length); }); });
+  var probe = document.createElement("span");
+  probe.style.cssText = "position:absolute;visibility:hidden;white-space:pre";
+  probe.textContent = new Array(101).join("x");
+  ctl.appendChild(probe);
+  var ch = probe.getBoundingClientRect().width / 100;
+  probe.remove();
+  var track = cols.map(function (c) { return Math.ceil(c * ch) + "px"; }).join(" ");
+  GROUPS.forEach(function (g) {
+    var box = grp(g);
+    /* rank has a 6th, auto column: the hint, which reads on from the last option */
+    box.style.gridTemplateColumns = track + (g === "rank" ? " auto" : "");
+    OPT[g].forEach(function (w, i) {
+      var b = document.createElement("button");
+      b.type = "button"; b.className = "o"; b.textContent = w; b.dataset.v = w;
+      b.tabIndex = i === 0 ? 0 : -1;
+      box.appendChild(b);
+    });
+  });
+  grp("rank").appendChild($("h-rank"));
+  function opts(g) { return [].slice.call(grp(g).querySelectorAll(".o")); }
+
+  /* ---- display formats (fields show raw text while focused) */
+  function fmt(g, v) {
+    if (v === "" || v === "-") return v;
+    if (g === "yrs") return +v < 0 ? (-v) + "BC" : v;    /* the board's short form */
+    return "$" + Number(v).toLocaleString("en-US");
+  }
+  /* counts only what is inside the frame; search shows its own state */
+  function nSet() {
+    return [S.rank.length, S.src.length, S.yrs[0] || S.yrs[1], S.lvl.length, S.bud[0] || S.bud[1]]
+      .filter(Boolean).length;
+  }
+
+  function render() {
+    GROUPS.forEach(function (g) {
+      grp(g).querySelectorAll(".o").forEach(function (b) {
+        var on = S[g].indexOf(b.dataset.v) >= 0;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+      $("k-" + g).classList.toggle("set", S[g].length > 0);
+    });
+    $("h-rank").style.visibility = S.rank.length ? "hidden" : "visible";
+    ["yrs", "bud"].forEach(function (g) {
+      var any = false;
+      fields(g).forEach(function (f) {
+        var v = S[g][+f.dataset.i];
+        if (document.activeElement !== f) f.value = fmt(g, v);
+        f.parentNode.classList.toggle("has", v !== "");
+        if (v !== "") any = true;
+      });
+      grp(g).classList.toggle("has", any);
+      $("k-" + g).classList.toggle("set", any);
+    });
+    if ($("q").value !== S.q) $("q").value = S.q;
+    $("srch").classList.toggle("has", S.q.trim() !== "");
+    var n = nSet();
+    $("n").textContent = n ? n + " set" : "nothing set";
+    $("n").classList.toggle("set", n > 0);
+    $("rs").hidden = n === 0;
+  }
+
+  /* ---- options: click toggles; all of a filter group picked = none picked */
+  ctl.addEventListener("click", function (e) {
+    var b = e.target.closest(".o"); if (!b) return;
+    var g = b.parentNode.dataset.g, list = S[g], v = b.dataset.v, i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1); else list.push(v);
+    S[g] = OPT[g].filter(function (w) { return list.indexOf(w) >= 0; });
+    if (g !== "rank" && S[g].length === OPT[g].length) S[g] = [];
+    rove(b);
+    render();
+  });
+  /* ---- keyboard: one tab stop per group, arrows move (up/down keep the column) */
+  function rove(b) {
+    opts(b.parentNode.dataset.g).forEach(function (o) { o.tabIndex = o === b ? 0 : -1; });
+  }
+  function go(b) { rove(b); b.focus(); }
+  ctl.addEventListener("keydown", function (e) {
+    var b = e.target.closest && e.target.closest(".o"); if (!b) return;
+    var box = b.parentNode, list = opts(box.dataset.g), i = list.indexOf(b);
+    var gi = GROUPS.indexOf(box.dataset.g), to = null;
+    if (e.key === "ArrowRight") to = list[(i + 1) % list.length];
+    else if (e.key === "ArrowLeft") to = list[(i - 1 + list.length) % list.length];
+    else if (e.key === "Home") to = list[0];
+    else if (e.key === "End") to = list[list.length - 1];
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      var ng = GROUPS[gi + (e.key === "ArrowDown" ? 1 : -1)];
+      if (ng) { var other = opts(ng); to = other[Math.min(i, other.length - 1)]; }
+    }
+    if (to) { e.preventDefault(); go(to); }
+  });
+
+  /* ---- number fields: live while typing, enter = done, esc = back to before */
+  function place(f) {
+    var c = f.parentNode.querySelector(".cur");
+    var n = f.selectionStart == null ? f.value.length : f.selectionStart;
+    c.style.left = Math.min(n, f.value.length) + "ch";
+  }
+  function fieldOf(t) { return t && t.classList && t.classList.contains("f") ? t : null; }
+  /* editing form: raw digits; budget keeps its "$" so nothing jumps on focus */
+  function raw(g, v) { return g === "bud" ? "$" + v : v; }
+  function keepDollar(f) {
+    if (f.closest(".rng").dataset.g === "bud" && f.selectionStart === 0 && f.selectionEnd === 0) f.setSelectionRange(1, 1);
+  }
+  ctl.addEventListener("input", function (e) {
+    var f = fieldOf(e.target); if (!f) return;
+    var g = f.closest(".rng").dataset.g;
+    var v = g === "yrs" ? f.value.replace(/[^\d-]/g, "").replace(/(?!^)-/g, "").slice(0, 5)
+                        : f.value.replace(/\D/g, "").slice(0, 5);   /* $99,999 = 7ch */
+    if (raw(g, v) !== f.value) f.value = raw(g, v);
+    S[g][+f.dataset.i] = v === "-" ? "" : v;
+    render(); place(f);
+  });
+  ctl.addEventListener("focusin", function (e) {
+    var f = fieldOf(e.target); if (!f) return;
+    var g = f.closest(".rng").dataset.g;
+    snap = S[g][+f.dataset.i];
+    f.value = raw(g, snap);
+    $("k-" + g).classList.add("focus");
+    $("help").textContent = HELP[g]; $("help").hidden = false;
+    place(f);
+  });
+  ctl.addEventListener("focusout", function (e) {
+    var f = fieldOf(e.target); if (!f) return;
+    var g = f.closest(".rng").dataset.g;
+    $("k-" + g).classList.remove("focus");
+    $("help").hidden = true;
+    render();
+  });
+  ctl.addEventListener("keydown", function (e) {
+    var f = fieldOf(e.target); if (!f) return;
+    if (e.key === "Enter") { e.preventDefault(); f.blur(); }
+    else if (e.key === "Escape") {
+      e.preventDefault();
+      S[f.closest(".rng").dataset.g][+f.dataset.i] = snap;
+      f.value = snap; f.blur();
+    }
+  });
+  ["keyup", "click", "select"].forEach(function (ev) {
+    ctl.addEventListener(ev, function (e) { var f = fieldOf(e.target); if (f) { keepDollar(f); place(f); } });
+  });
+
+  /* ---- search + reset */
+  $("q").addEventListener("input", function () { S.q = $("q").value.slice(0, 200); render(); });
+  /* esc = clear and leave, enter = leave */
+  $("q").addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { S.q = ""; render(); $("q").blur(); }
+    else if (e.key === "Enter") $("q").blur();
+  });
+  /* reset clears the frame only; search is outside it and keeps its text */
+  $("reset").addEventListener("click", function () {
+    S = Object.assign(blank(), {q: S.q});
+    ctl.querySelectorAll(".f").forEach(function (f) { f.value = ""; });
+    GROUPS.forEach(function (g) { rove(opts(g)[0]); });
+    render();
+  });
+  document.addEventListener("keydown", function (e) {
+    var t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
+    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $("q").focus(); $("q").select(); }
+  });
+
+  /* ---- mockup states by hash */
+  var h = location.hash;
+  if (h === "#active" || h === "#editing" || h === "#hover") {
+    S.rank = ["money", "recognition"]; S.src = ["patents", "ciphers"]; S.lvl = ["easy", "medium"];
+    S.yrs = ["1900", "1950"]; S.bud = ["", "500"];
+  }
+  if (h === "#long") {
+    S.rank = OPT.rank.slice(); S.src = ["patents", "ciphers", "sky plates"]; S.lvl = ["easy", "medium", "extreme"];
+    S.yrs = ["-2000", "1950"]; S.bud = ["10000", "50000"]; S.q = "water filter membrane";
+  }
+  if (h === "#only-filters") { S.src = ["prizes"]; S.bud = ["", "1000"]; }
+  if (h === "#search") { S.q = "cipher"; }
+  if (h === "#edit-yrs") { S.yrs = ["-500", ""]; }
+  render();
+  if (h === "#editing") { var m = fields("bud")[1]; m.focus(); m.setSelectionRange(m.value.length, m.value.length); place(m); }
+  if (h === "#edit-yrs") { var y = fields("yrs")[0]; y.focus(); y.setSelectionRange(y.value.length, y.value.length); place(y); }
+  window.__S = function () { return JSON.parse(JSON.stringify(S)); };
+})();
+</script>
+</body>
+</html>

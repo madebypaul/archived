@@ -1,0 +1,59 @@
+[
+ {
+  "source": "ciphers",
+  "source_id": "enwiki:449485",
+  "title": "Dorabella Cipher",
+  "year": 1897,
+  "link": "https://en.wikipedia.org/wiki/Dorabella_Cipher",
+  "excerpt": "The Dorabella Cipher is an enciphered text written by composer Edward Elgar to Dora Penny, which accompanied a plaintext letter dated July 14, 1897. Penny never deciphered it and its meaning remains unknown. The cipher, consisting of 87 characters spread over 3 lines, appears to be made up from 24 symbols, each symbol consisting of 1, 2, or 3 approximate semicircles oriented in one of 8 directions (the orientation of several characters is ambiguous). A small dot appears after the fifth character on the third line.",
+  "category": "cipher",
+  "extra": {
+   "origin_source": "wikipedia",
+   "found_via": "List of ciphertexts",
+   "pageid": 449485,
+   "page_title": "Dorabella Cipher",
+   "wikipedia_url": "https://en.wikipedia.org/wiki/Dorabella_Cipher",
+   "has_wikipedia": true,
+   "wikidata_id": "Q1243683",
+   "status": "unsolved",
+   "status_text": "Unsolved",
+   "year_text": "1897",
+   "year_approx": false,
+   "text_length": 87,
+   "text_length_unit": "characters"
+  },
+  "verified_url": "https://en.wikipedia.org/wiki/Dorabella_Cipher",
+  "verified_on": "2026-12-20",
+  "verified_note": "Fetched https://en.wikipedia.org/wiki/Dorabella_Cipher on 2026-12-20; page id 449485 matches. Page states: \"Penny never deciphered it and its meaning remains unknown.\" Listed on Wikipedia 'List of ciphertexts' (fetched via the MediaWiki API on 2026-12-20) with status: Unsolved"
+ },
+ {
+  "source": "ciphers",
+  "source_id": "decode:239",
+  "title": "BAV_Barb.lat_6956-25",
+  "year": 1628,
+  "link": "https://de-crypt.org/decrypt-web/RecordsView/239",
+  "excerpt": "DECODE database record 239: historical cipher, status Non-decrypted. Held: Vatican City, Bibliotheca Apostolica Vaticana, Barb.lat 6956. Dates: 1628 - 1628. Author: Germania: Giovanni Battista Pallotto. Origin: Germany. Cleartext language: Italian. Pages: 4.",
+  "category": "archival",
+  "extra": {
+   "origin_source": "decode",
+   "has_wikipedia": false,
+   "status": "unsolved",
+   "status_text": "Non-decrypted",
+   "year_text": "1628 - 1628",
+   "year_approx": true,
+   "text_length": 4,
+   "text_length_unit": "pages",
+   "decode_id": 239,
+   "record_type": "Cipher",
+   "location": "Vatican City, Bibliotheca Apostolica Vaticana, Barb.lat 6956",
+   "origin": "Germany",
+   "author": "Germania: Giovanni Battista Pallotto",
+   "cleartext_language": "Italian",
+   "pages": 4,
+   "additional_information": "https://digi.vatlib.it/view/MSS_Barb.lat.6956 pp. 100-102 Comments from the archive: Germania: Giovanni Battista Pallotto, Nunzio all&lsquot;Omperatore. Cifre del 14 maggio al 29 agosto 1628"
+  },
+  "verified_url": "https://de-crypt.org/decrypt-web/RecordsView/239",
+  "verified_on": "2026-12-20",
+  "verified_note": "Fetched https://de-crypt.org/decrypt-web/RecordsView/239 on 2026-12-20; record view shows Type: Cipher, Status: Non-decrypted."
+ }
+]
