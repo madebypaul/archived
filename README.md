@@ -6,6 +6,8 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
 - It **does not solve** anything. Solving happens in a normal Claude Code session,
   started from a SOLVE brief (`archived brief ID`).
+- Vision and what comes next: [docs/ROADMAP.md](docs/ROADMAP.md). Rules for Claude sessions:
+  [CLAUDE.md](CLAUDE.md).
 - Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference: the approved
   mockups [docs/mockup.html](docs/mockup.html) (board and filter) and
   [docs/mockup-detail.html](docs/mockup-detail.html) (project page); their rows are fake
@@ -276,7 +278,7 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 |---|---|---|---|
 | patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates), or one query on the optional compact cache (`archived patents build-cache`, `ARCHIVED_BQ_CACHE_TABLE`). **Not yet run against real BigQuery** (neither the fetch nor the cache build): the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
 | ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Rows the list marks Solved are skipped before they count toward `--limit`; a page naming no cipher, code or script is dropped. Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
-| prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 9-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards); `import` YAML/JSON/JSONL/CSV/Parquet |
+| prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 19-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards, XPRIZE Healthspan and Quantum Applications, Discovered Materials, Hutter Prize, ARC-AGI-3, Vesuvius Challenge); `import` YAML/JSON/JSONL/CSV/Parquet |
 | skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
 
 ## Known limits
