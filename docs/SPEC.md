@@ -158,6 +158,8 @@ archived export-starred                                            # findings/st
 archived serve [--port 8787]                                       # 127.0.0.1 only
 archived status ID STATUS [--note TEXT]                            # extra: star/skip/working/solved/dead
 archived counts                                                    # extra: scanned/dropped/scored/ranked
+archived patents build-cache [--project P] [--dataset archived_cache] [--table patents_compact]
+                             [--location US] [--max-gb GB] [--dry-run] [--yes]   # one-time patents cache
 ```
 `top` and `verify` also take `--category C`, `--search TEXT` and `--all` (include
 skipped/dead). Exit codes: 0 ok, 1 error (incl. source unavailable), 2 bad usage,
@@ -212,6 +214,24 @@ with the exact setup step.
   business methods, pure software). Pre-1970 patents have no abstract: excerpt from
   OCR description/claims. `import_file` accepts CSV/JSON/JSONL/Parquet with
   documented columns. Link from the stored publication number only.
+  - **Compact cache** (optional, `archived/sources/patents_cache.py`):
+    `archived patents build-cache` runs ONE `CREATE OR REPLACE TABLE ... CLUSTER BY
+    grant_date AS SELECT` from the public table with the source's exact scope
+    (`patents.scope_where`: US, kind A, grant date 1880-01-01..1995-12-31). Columns:
+    `publication_number, grant_date, filing_date, priority_date, title` (English),
+    `cpc_codes` (ARRAY<STRING>), `cpc_first`, `text` (`LEFT(..., 2000)` of the English
+    description, else of the English abstract), `text_source` (`description` | `abstract` |
+    NULL), `has_abstract`. Cost guard: the SELECT is always dry-run first and printed at
+    $6.25/TiB (first 1 TiB/month free); refuse above `--max-gb` (default
+    `ARCHIVED_BQ_MAX_GB`); y/N confirmation unless `--yes` (refuse when stdin is not a TTY);
+    the job's `maximum_bytes_billed` = dry run + 10%, never above `--max-gb`; `--dry-run`
+    prints the estimate and the SQL and creates nothing. Exit 1 when it refuses.
+  - `ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`: when set, `fetch` runs one query on that
+    table with the same stage-1 filters and cursor (dry-run first, capped by
+    `ARCHIVED_BQ_MAX_GB`), maps `text` to the description or abstract per `text_source`, keeps
+    `has_abstract` from the table, and returns records of the same shape and links. No claims
+    stage. Unset: the public two-stage fetch, unchanged. `source_state.last_fetch.table` is
+    `cache` or `public`.
 - **ciphers**: historical unsolved ciphers / encrypted documents. Real sources only
   (e.g. Wikipedia category/list pages via the MediaWiki API, public cipher archives).
   Code signals: has_wikipedia, prize_usd if a documented prize exists, length.

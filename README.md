@@ -35,7 +35,8 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - Main keys: `ARCHIVED_SCORER`, `ARCHIVED_SCORE_MODEL` (default `claude-haiku-5-5`),
   `ARCHIVED_VERIFY_MODEL` (default `claude-sonnet-5-5`), `ANTHROPIC_API_KEY`,
   `OLLAMA_URL` / `OLLAMA_MODEL`, `GOOGLE_CLOUD_PROJECT`, `ARCHIVED_BQ_MAX_GB`,
-  `ARCHIVED_FINDINGS_DIR` (default `./findings`).
+  `ARCHIVED_BQ_CACHE_TABLE` (see "One-time BigQuery cache"), `ARCHIVED_FINDINGS_DIR`
+  (default `./findings`).
 - Tuning keys (commented in `.env.example`): `ARCHIVED_SCORE_EFFORT` (low),
   `ARCHIVED_VERIFY_EFFORT` (medium), `ARCHIVED_CLAUDE_BIN`, `ARCHIVED_BATCH`
   (auto|off), `ARCHIVED_BATCH_MAX_WAIT` (3600 s), `ARCHIVED_PATENT_CATEGORIES`,
@@ -75,7 +76,49 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - Cost warning: stage 2 reads `description_localized`, and BigQuery bills whole
   columns, so one fetch can scan hundreds of GB. Fetch big batches, and start with a
   small `ARCHIVED_BQ_MAX_GB` to see the dry-run numbers.
+- To make every later fetch cheap, build the one-time cache below.
 - No BigQuery? Import bulk files instead (see the source table below).
+
+## One-time BigQuery cache (patents)
+
+Every FIND MORE on the public table reads `description_localized`, which BigQuery bills
+as a whole column. The cache pays that once: one `CREATE OR REPLACE TABLE ... AS SELECT`
+copies the patents source's scope (US, kind A, granted 1880-1995) into a small table in
+your own project, and later fetches read only that table.
+
+- Cost: the build is billed once at BigQuery on-demand prices, $6.25 per TiB scanned (the
+  first 1 TiB per month is free). The command always dry-runs first (free) and prints the
+  exact bytes and dollars before anything is billed. The table is then billed as normal
+  BigQuery storage (small at this size). It has **not** been run against real BigQuery yet,
+  so treat the dry-run number as the real one.
+- Steps (after the BigQuery setup above):
+
+  ```
+  archived patents build-cache --dry-run       # free: bytes, $ estimate and the SQL; creates nothing
+  archived patents build-cache --max-gb N      # N = what the dry run suggests; asks y/N, then builds
+  ```
+
+  Then add the line it prints to `.env`:
+  `ARCHIVED_BQ_CACHE_TABLE=<project>.archived_cache.patents_compact`.
+- Options: `--project` (default `GOOGLE_CLOUD_PROJECT`), `--dataset` (default
+  `archived_cache`, created if needed), `--table` (default `patents_compact`), `--location`
+  (default `US`, where the public data lives), `--max-gb` (default `ARCHIVED_BQ_MAX_GB`),
+  `--dry-run`, `--yes`.
+- Guard: it refuses if the estimate is over `--max-gb`, asks y/N before billing (`--yes`
+  skips it; with no terminal and no `--yes` it refuses), and the job carries
+  `maximum_bytes_billed` = dry run + 10%, never above `--max-gb`. Exit 1 = refused or
+  cancelled, nothing created. Re-running replaces the table and is billed again.
+- The table: `publication_number`, `grant_date`, `filing_date`, `priority_date`, `title`
+  (English), `cpc_codes`, `cpc_first`, `text` (first 2000 characters of the English
+  description, else of the abstract), `text_source`, `has_abstract`; clustered by
+  `grant_date`.
+- With `ARCHIVED_BQ_CACHE_TABLE` set, a patents fetch is ONE query on the cache: the same
+  category, deny-class and title filters, the same cursor, the same records and Google
+  Patents links, dry-run first and capped by `ARCHIVED_BQ_MAX_GB`. Differences: excerpts
+  come from at most 2000 characters (the description first, so 1976-1995 patents show
+  their description, not their abstract), and there is no claims fallback for patents
+  with no text. Unset it to go back to the public table.
+- If your project uses BigQuery capacity (slot) pricing, the dollar estimate does not apply.
 
 ## CLI
 
@@ -91,6 +134,8 @@ archived export-starred               findings/starred.md
 archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
 archived status ID STATUS [--note T]  new | starred | skipped | working | solved | dead
 archived counts                       scanned | dropped | scored | ranked (+ how many wait for a score)
+archived patents build-cache [--project P] [--dataset D] [--table T] [--location US]
+                             [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
 ```
 
 - `--source` takes `patents`, `ciphers`, `prizes`, `skyplates` (or `sky plates`).
@@ -168,7 +213,7 @@ archived counts                       scanned | dropped | scored | ranked (+ how
 
 | source | live `fetch` | needs credentials | offline |
 |---|---|---|---|
-| patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates). **Not yet run against real BigQuery**: the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
+| patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates), or one query on the optional compact cache (`archived patents build-cache`, `ARCHIVED_BQ_CACHE_TABLE`). **Not yet run against real BigQuery** (neither the fetch nor the cache build): the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
 | ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
 | prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 9-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards); `import` YAML/JSON/JSONL/CSV/Parquet |
 | skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |

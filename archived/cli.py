@@ -11,6 +11,9 @@
     archived serve [--port 8787]
     archived status ID STATUS [--note TEXT]      (extra: set star/skip/working/solved/dead)
     archived counts                              (extra: scanned / dropped / scored / ranked)
+    archived patents build-cache [--project P] [--dataset D] [--table T] [--location US]
+                                 [--max-gb GB] [--dry-run] [--yes]
+                                 (one-time compact BigQuery table for patents FIND MORE)
 
 The pipeline (archived.pipeline) and the server (archived.server) are imported
 lazily, so `top`, `brief` and friends work even before those parts exist.
@@ -153,6 +156,16 @@ def _non_negative_int(text: str) -> int:
         raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from exc
     if v < 0:
         raise argparse.ArgumentTypeError(f"must be 0 or more, got {v}")
+    return v
+
+
+def _positive_float(text: str) -> float:
+    try:
+        v = float(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected a number, got {text!r}") from exc
+    if not v > 0:
+        raise argparse.ArgumentTypeError(f"must be more than 0, got {text}")
     return v
 
 
@@ -407,6 +420,24 @@ def cmd_serve(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def cmd_patents_build_cache(args: argparse.Namespace) -> int:
+    from archived.sources import patents_cache
+
+    opts = patents_cache.BuildOptions(
+        project=args.project, dataset=args.dataset, table=args.table, location=args.location,
+        max_gb=args.max_gb, dry_run=args.dry_run, yes=args.yes,
+    )
+    return patents_cache.build_cache(opts, runner_factory=patents_cache.default_cache_runner, out=_out, err=_err)
+
+
+def _group_help(parser: argparse.ArgumentParser) -> Any:
+    def show(args: argparse.Namespace) -> int:
+        parser.print_help()
+        return EXIT_USAGE
+
+    return show
+
+
 # ----------------------------------------------------------------------------- parser
 
 
@@ -468,6 +499,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("counts", help="scanned / dropped / scored / ranked")
     p.set_defaults(func=cmd_counts)
+
+    p = sub.add_parser("patents", help="patents source tools (build-cache)")
+    p.set_defaults(func=_group_help(p))
+    psub = p.add_subparsers(dest="patents_command", metavar="SUBCOMMAND")
+    b = psub.add_parser(
+        "build-cache",
+        help="one-time compact BigQuery table for patents FIND MORE (dry-run first, asks before billing)",
+        description="Build a small table in your own GCP project from patents-public-data.patents.publications "
+                    "(same scope as the patents source: US, kind A, granted 1880-1995; first 2000 characters "
+                    "of text). Always dry-runs first and prints the estimate at $6.25 per TiB (first 1 TiB "
+                    "per month free). Then set ARCHIVED_BQ_CACHE_TABLE in .env.",
+    )
+    b.add_argument("--project", default=None, help="GCP project that owns and pays for the table "
+                                                   "(default: GOOGLE_CLOUD_PROJECT)")
+    b.add_argument("--dataset", default="archived_cache", help="dataset, created if needed (default archived_cache)")
+    b.add_argument("--table", default="patents_compact", help="table name (default patents_compact)")
+    b.add_argument("--location", default="US", help="dataset location (default US, where the public data is)")
+    b.add_argument("--max-gb", type=_positive_float, default=None, metavar="GB",
+                   help="refuse if the dry run says more than this many GB (10^9 bytes); "
+                        "default ARCHIVED_BQ_MAX_GB (900)")
+    b.add_argument("--dry-run", action="store_true", help="print the estimate and the SQL, create nothing")
+    b.add_argument("--yes", action="store_true", help="skip the y/N confirmation (needed without a terminal)")
+    b.set_defaults(func=cmd_patents_build_cache)
     return parser
 
 
