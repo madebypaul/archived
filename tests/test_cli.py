@@ -255,7 +255,7 @@ def test_pipeline_calls_use_the_contract(findings, monkeypatch, capsys):
 
     (n0, a0), (n1, a1), (n2, a2), (n3, a3), (n4, a4) = calls
     assert n0 == "find" and a0[1:] == (None, 100, 25)
-    assert n1 == "find" and a1[1:] == ("skyplates", 5, 3)
+    assert n1 == "find" and a1[1:] == ("astronomy", 5, 3)
     assert n2 == "import" and a2[1] == "patents" and Path(a2[2]) == data and a2[3] == 0
     assert n3 == "score" and a3[1:] == (25,)
     assert n4 == "verify" and a4[1] == 3 and a4[2] == ["money", "recognition"] and a4[4] == 25

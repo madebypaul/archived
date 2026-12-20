@@ -150,6 +150,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     migrate(conn)
     migrate_star(conn)
+    migrate_topics(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
@@ -206,6 +207,45 @@ def migrate_star(conn: sqlite3.Connection) -> int:
         conn.rollback()
         raise
     return cur.rowcount
+
+
+# Records whose topic was split or renamed: (new source, new category or None to keep it, old source, WHERE on the old rows).
+_TOPIC_MOVES = (
+    ("astronomy", None, "skyplates", "1"),
+    ("astronomy", "forgotten report", "physics", "category = 'astronomy' AND source_id LIKE 'osti:%'"),
+    ("astronomy", "open question", "physics", "category = 'astronomy'"),
+    ("physics", "forgotten report", "physics", "category = 'physics' AND source_id LIKE 'osti:%'"),
+    ("languages", None, "ciphers", "category = 'script'"),
+)
+
+
+def migrate_topics(conn: sqlite3.Connection) -> int:
+    """Move records made before astronomy and languages were topics of their own.
+
+    Ids, scores, notes and stars stay with the record. Idempotent and safe on every connect: once
+    moved no row matches, so it only reads. A record the new topic already has stays where it is.
+    Returns the rows moved.
+    """
+    def waiting() -> bool:
+        return any(conn.execute(f"SELECT 1 FROM projects WHERE source = ? AND {where} LIMIT 1", (old,)).fetchone()
+                   for _, _, old, where in _TOPIC_MOVES)
+
+    if not waiting():
+        return 0
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        moved = 0
+        for new, category, old, where in _TOPIC_MOVES:
+            moved += conn.execute(
+                f"UPDATE OR IGNORE projects SET source = ?, category = COALESCE(?, category) WHERE source = ? AND {where}",
+                (new, category, old)).rowcount
+        conn.execute("UPDATE OR IGNORE source_state SET source = 'astronomy' WHERE source = 'skyplates'")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return moved
 
 
 # ----------------------------------------------------------------------------- helpers

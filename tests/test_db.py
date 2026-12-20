@@ -126,8 +126,8 @@ def test_projects_to_score(conn):
 
     got = [p["id"] for p in db.projects_to_score(conn, "v2", limit=100)]
     assert ids[0] not in got and ids[2] not in got and ids[3] not in got
-    # no source given: sources interleaved round-robin, each oldest first (patents, then ciphers, ...)
-    assert got == [ids[1], 8, ids[4], ids[5]]  # cipher id 8 comes second
+    # no source given: sources interleaved round-robin, each oldest first (SOURCES order: ciphers before patents)
+    assert got == [8, ids[1], ids[4], ids[5]]
     assert [p["id"] for p in db.projects_to_score(conn, "v2", 100, source="patents")] == [ids[1], ids[4], ids[5]]
     assert len(got) == 4  # + the cipher; dropped one excluded
     assert [p["source"] for p in db.projects_to_score(conn, "v2", 100, source="ciphers")] == ["ciphers"]
@@ -172,9 +172,37 @@ def test_save_score_coerces_floats_and_needs_project(conn):
         db.save_score(conn, card(404))
 
 
+def test_old_topics_move_once_and_keep_their_scores(conn):
+    def old(n, source, category, source_id):
+        pid, _ = db.upsert_project(conn, rec(n, source="physics", category=category))
+        conn.execute("UPDATE projects SET source = ?, source_id = ? WHERE id = ?", (source, source_id, pid))
+        return pid
+
+    plate = old(1, "skyplates", "variable", "KIC 1")
+    sky = old(2, "physics", "astronomy", "enwiki:1")
+    sky_report = old(3, "physics", "astronomy", "osti:1")
+    report = old(4, "physics", "physics", "osti:2")
+    script = old(5, "ciphers", "script", "enwiki:2")
+    stay = [old(6, "physics", "physics", "enwiki:3"), old(7, "ciphers", "cipher", "enwiki:4")]
+    conn.execute("INSERT INTO source_state (source, state_json, updated_at) VALUES ('skyplates', '{\"n\": 1}', 'x')")
+    conn.commit()
+    db.save_score(conn, card(plate, proof=42))
+    db.set_status(conn, plate, "working", "my note")
+
+    assert db.migrate_topics(conn) == 5
+    now = {r["id"]: (r["source"], r["category"]) for r in conn.execute("SELECT id, source, category FROM projects")}
+    assert now == {plate: ("astronomy", "variable"), sky: ("astronomy", "open question"),
+                   sky_report: ("astronomy", "forgotten report"), report: ("physics", "forgotten report"),
+                   script: ("languages", "script"), stay[0]: ("physics", "physics"), stay[1]: ("ciphers", "cipher")}
+    row = next(r for r in db.board(conn, include_hidden=True) if r["id"] == plate)
+    assert row["proof"] == 42 and row["status"] == "working" and row["note"] == "my note"
+    assert [r["source"] for r in conn.execute("SELECT source FROM source_state")] == ["astronomy"]
+    assert db.migrate_topics(conn) == 0  # nothing left to move
+
+
 def test_board_shape_and_rules(conn):
     a, _ = db.upsert_project(conn, rec(1))
-    b, _ = db.upsert_project(conn, rec(2, source="skyplates", category=None))
+    b, _ = db.upsert_project(conn, rec(2, source="astronomy", category=None))
     c, _ = db.upsert_project(conn, rec(3), drop_reason="junk")
     d, _ = db.upsert_project(conn, rec(4))  # never scored
     db.save_score(conn, card(c))  # dropped stays off the board even with a card
@@ -186,7 +214,7 @@ def test_board_shape_and_rules(conn):
     row = rows[0]
     assert set(row) == SPEC_BOARD_KEYS
     assert row["proof"] == 99 and row["why_line"] == "newest"
-    assert row["source_label"] == "PATENT" and rows[1]["source_label"] == "SKY PLATE"
+    assert row["source_label"] == "PATENT" and rows[1]["source_label"] == "ASTRONOMY"
     assert row["status"] == "new" and row["note"] is None
     assert row["obvious_combination"] is False and row["evidence"] == {"proof": "bench measurable"}
     assert row["link"] == "https://example.org/test/1"

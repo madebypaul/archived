@@ -88,13 +88,13 @@ import httpx
 from archived.models import RawRecord
 from archived.sources.base import Source, SourceUnavailable
 
-NAME = "skyplates"
+NAME = "astronomy"  # the topic these records belong to; this module is its Harvard plates half
 USER_AGENT = "archived/0.1 (personal research index)"
 PUBLIC_API = "https://api.starglass.cfa.harvard.edu/public"
 FULL_API = "https://api.starglass.cfa.harvard.edu/full"
 API_KEY_ENV = "DASCHLAB_API_KEY"
 SEED_PATH = Path(__file__).resolve().parent / "data" / "skyplates_seed.json"
-SEED_IMPORT_HINT = "archived import --source skyplates archived/sources/data/skyplates_seed.json"
+SEED_IMPORT_HINT = "archived import --source astronomy archived/sources/data/skyplates_seed.json"
 
 CATEGORIES = ("dimming", "variable", "outburst", "vanishing", "other")
 TITLE_PREFIX = {

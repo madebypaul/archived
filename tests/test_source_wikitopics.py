@@ -34,6 +34,8 @@ class FakeWiki:
         if self.down:
             raise httpx.ConnectError("offline", request=request)
         q = request.url.params
+        if "osti.gov" in request.url.host:
+            return httpx.Response(200, json=[])  # the old reports have their own tests
         if q.get("list") == "categorymembers":
             first = len([c for c in self.calls if c.url.params.get("list")]) == 1
             titles = [*PAGES, "List of glows"] if first else ["Odd glow"]
@@ -158,7 +160,7 @@ def test_year_in_the_title_wins():
 def test_all_leaves_out_the_by_name_only_sources():
     names = [s.name for s in stages._sources_for_run(None)]
     assert names and not set(names) & set(BY_NAME_ONLY)
-    assert [s.name for s in stages._sources_for_run("skyplates")] == ["skyplates"]
+    assert [s.name for s in stages._sources_for_run("patents")] == ["patents"]
 
 
 def test_import_refuses_bad_rows(tmp_path):
@@ -168,13 +170,7 @@ def test_import_refuses_bad_rows(tmp_path):
         PhysicsSource().import_file(p)
 
 
-def test_sky_plates_stay_off_the_board_until_asked_for():
-    from archived import cli, ranking
+def test_the_page_is_told_which_topics_wait_to_be_asked_for():
+    from archived import ranking
 
-    def sources(*argv):
-        return cli._rank_inputs(cli.build_parser().parse_args(["top", *argv]))[1]["sources"]
-
-    assert "skyplates" not in sources() and "physics" in sources()
-    assert sources("--source", "skyplates") == ["skyplates"]
-    assert not sources("--starred") and not sources("--search", "x")
     assert ranking.weights_payload()["by_name_only"] == list(BY_NAME_ONLY)

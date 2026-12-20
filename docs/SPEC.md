@@ -39,8 +39,11 @@ archived/
   pipeline/            scoring: stages, scorers (backends), provider (names the service), prompts, verify
   server.py            ui: FastAPI app
   web/index.html       ui: the single-file leaderboard
-  sources/*.py         one file per source: patents, ciphers, prizes, physics, medicine, skyplates
-  sources/wikitopics.py  shared by physics and medicine: Wikipedia category sources (not a Source itself)
+  hunt.py              core: which scored records are worth chasing (the board's default filter)
+  sources/*.py         one file per source: math, physics, astronomy, medicine, ciphers, languages, prizes, patents
+  sources/wikitopics.py  shared: Wikipedia category sources (not a Source itself)
+  sources/oldreports.py  shared by physics and astronomy: old OSTI.gov reports that say they were stumped
+  sources/skyplates.py  the plate part of astronomy: Harvard DASCH
   sources/patents_cache.py  one-time compact BigQuery table for patents (not a Source)
   sources/data/*.json  verified seed files
 tests/                 pytest, no network by default
@@ -249,8 +252,8 @@ old `--budget` is refused with a usage error (exit 2) that names the new flags. 
 - `GET /api/weights` -> `{base, boosts, rank_fields, options, difficulty, sources, source_labels, categories}`
   (+ `cheapness`, `achievable`, `conditional_boosts`, `explain`, `hidden_statuses`, `rounding`; `budget_limit_usd` is gone)
 - `GET /api/counts`
-- `GET /api/history?source=&from=&to=&undated=0&q=&offset=0&limit=200` -> every kept record, oldest
-  first, with counts per source, century and decade; `GET /api/project/{id}` -> one kept record, scored or not
+- `GET /api/history?source=math,physics&from=&to=&undated=0&q=&hunt=0&offset=0&limit=200` -> every kept record,
+  oldest first, with counts per source and era (`hunt=1`: only what passes `hunt.py`); `GET /api/project/{id}` -> one kept record, scored or not
 - `POST /api/status {id, status, note?}` -> `{id, status, note, starred}`. Status `starred` is
   an alias: it sets the star and leaves the status unchanged.
 - `POST /api/star {id, starred}` (starred a JSON boolean) -> `{id, status, note, starred}`;
@@ -276,8 +279,12 @@ approved mockups, with fake rows; where they differ, this section wins.
   category (only when one source is picked). An empty budget field means no limit;
   a bound hides unknown cost and is sent as `budget_min` / `budget_max`. Budget fields
   take whole dollars up to $99,999 (`$` and `,` are fine, cents are dropped); anything
-  else is refused, never rewritten into another number. A `starred only` checkbox
-  (under search) keeps starred projects only. Esc in a
+  else is refused, never rewritten into another number. Source and level boxes start ticked;
+  unticked = off the list, and `all`/`none` flips a column. `only the hunt` (on by default) keeps
+  what passes `hunt.py`, mirrored in the page: worth winning 50+, crowded 75 or
+  less (under 30 on solvable now the row stays, tagged `LATER`); a starred or marked row stays, and search and `starred only` reach past it. The line above
+  the list says `N hidden by the hunt · show them`. Rows with one title and one source fold into
+  the best one. A `starred only` checkbox (under search) keeps starred projects only. Esc in a
   field undoes the edit. The frame's bottom line says `nothing set` or `N set · reset`. Filters persist
   in localStorage. `/` focuses search.
 - Columns: # | SCORE | PROJECT | SOURCE (`source · year`) | LEVEL | COST | PAYOFF.
@@ -355,10 +362,19 @@ with the exact setup step.
 - **prizes**: open cash prizes for old, still-unsolved problems (e.g.
   erdosproblems.com lists problems with prize amounts and years). Respect each
   site's terms. Code signals: prize_usd, year_posed, has_wikipedia.
+- **math**: open Erdős problems without a prize, from the dataset prizes uses. Finite-computation
+  ones first, then the least discussed; famous conjectures are left out.
+- **old reports** (`sources/oldreports.py`, inside physics and astronomy): OSTI.gov abstracts from 1940 to
+  1975. One sentence must say something went unexplained, about nature, and not be a puzzle the same
+  report solves. Requests go one at a time.
 - **physics**, **medical** (stored as `medicine`): articles in fixed Wikipedia categories (`sources/wikitopics.py`), with the
   sentence that says why the question is open. Years are read from the article or its categories, else
   unknown. Medical also has `picks`, major diseases named one by one; each is queued once. It is desk research on published data only: nothing that needs testing on people.
-- **skyplates** (fetched only when named, on the board only when ticked): Harvard DASCH (century of scanned plates). v1 is catalog-level only:
+- **languages**: undeciphered scripts, their inscriptions and extinct languages nobody can place, from
+  Wikipedia. `year` is the age of the writing, or when the language was last spoken or first recorded.
+- **astronomy**: old reports about the sky, Wikipedia's open problems, then the plates. The old source
+  name `skyplates` is an alias, and a database that still has it is moved over when opened.
+  **Plates** (`sources/skyplates.py`): Harvard DASCH (century of scanned plates). v1 is catalog-level only:
   whatever machine-readable candidate lists DASCH or its papers publish (no image
   processing). If nothing is reachable without keys, ship `import_file` + a verified
   seed and say so in the README.

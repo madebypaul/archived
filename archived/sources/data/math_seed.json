@@ -1,0 +1,715 @@
+{
+ "note": "Offline fallback for the math source: open Erdős problems without a prize. Number and status are the erdosproblems dataset's, the statement is the formal-conjectures file's, on the day in verified_on.",
+ "license": "erdosproblems dataset and formal-conjectures, both Apache-2.0",
+ "records": [
+  {
+   "source_id": "erdos-23",
+   "title": "Erdős #23: Can every triangle-free graph on 5n vertices be made bipartite by deleting at most n^2 edges?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/23",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #23, listed as falsifiable in the erdosproblems database. Statement: Can every triangle-free graph on 5n vertices be made bipartite by deleting at most n^2 edges? Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/23.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "23",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "A389646",
+     "A387954"
+    ],
+    "forum_posts": 3,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/23.lean",
+    "references": [
+     "[OEIS A389646] (https://oeis.org/A389646)",
+     "[Balogh-Clemen-Lidicky, Max Cuts in Triangle-free Graphs] (https://arxiv.org/abs/2103.14179)",
+     "[McKay, Extremal graphs for bipartization of triangle-free graphs] (https://users.cecs.anu.edu.au/~bdm/data/graphs.html)"
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-137",
+   "title": "Erdős #137: Can the product of any k consecutive positive integers ever be powerful?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/137",
+   "category": "number theory",
+   "excerpt": "Erdős problem #137, listed as verifiable in the erdosproblems database. Statement: We say that N is powerful if whenever p|N we also have p^2|N. Let k ≥ 3. Can the product of any k consecutive positive integers ever be powerful? Tags: number theory, powerful.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/137.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "137",
+    "status": "verifiable",
+    "informal_status": "verifiable",
+    "informal_status_updated": "2026-10-26",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "powerful"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 5,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/137.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-149",
+   "title": "Erdős #149: Is it true that sq(G) ≤ 5/4Δ^2?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/149",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #149, listed as falsifiable in the erdosproblems database. Statement: Let G be a finite graph with maximum degree Δ. Is it true that sq(G) ≤ 5/4Δ^2? Here sq(G) is the strong chromatic index: the least k such that the edges of G can be partitioned into k sets of strongly independent edges. A question of Erdős and Nešetřil. Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/149.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "149",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2026-10-26",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 4,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/149.lean",
+    "references": [
+     "[FGST89] Faudree, R. J., Gyárfás, A., Schelp, R. H. and Tuza, Zs., Induced matchings in bipartite graphs. Discrete Math. (1989), 83-87.",
+     "[An92] Andersen, L. D., The strong chromatic index of a cubic graph is at most 10. Discrete Math. (1992), 231-252.",
+     "[HHT93] Horák, P., He, Q. and Trotter, W. T., Induced matchings in cubic graphs. J. Graph Theory (1993), 151-160.",
+     "[HJK22] Hurley, E., de Joannis de Verclos, R. and Kang, R. J., An improved procedure for colouring graphs of bounded local density. Adv. Comb. (2022)."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-151",
+   "title": "Erdős #151: If G is a graph on n vertices, is τ(G) ≤ n-H(n)?",
+   "year": 1988,
+   "link": "https://www.erdosproblems.com/151",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #151, listed as falsifiable in the erdosproblems database. Statement: For a graph G, let τ(G) denote the minimal number of vertices that include at least one from each maximal clique of G on at least two vertices. Let H(n) be maximal such that every triangle-free graph on n vertices contains an independent set on H(n) vertices. If G is a graph on n vertices, is τ(G) ≤ n-H(n)? Erdős remarked that this is perhaps completely wrongheaded [Er88]. Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/151.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "151",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2026-10-26",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "A403257"
+    ],
+    "forum_posts": 3,
+    "forum_proof_claims": 1,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/151.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [Er88] Erdős, P., *Problems and results in combinatorial analysis and graph theory*. Discrete Math. (1988), 81-92.",
+    "references": [
+     "[Er88] Erdős, P., *Problems and results in combinatorial analysis and graph theory*. Discrete Math. (1988), 81-92.",
+     "[EGT92] Erdős, P. and Gallai, T. and Tuza, Zs., *Covering the cliques of a graph with vertices*. Discrete Math. (1992), 279-289."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-167",
+   "title": "Erdős #167: If G is a graph with at most k edge disjoint triangles then can G be made triangle-free after removing at most 2k edges?",
+   "year": 1988,
+   "link": "https://www.erdosproblems.com/167",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #167, listed as falsifiable in the erdosproblems database. Statement: If G is a graph with at most k edge disjoint triangles then can G be made triangle-free after removing at most 2k edges? A problem of Tuza. Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/167.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "167",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-09-28",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 1,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/167.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [Er88] Erdős, P., *Problems and results in combinatorial analysis and graph theory*. Discrete Math. (1988), 81-92.",
+    "references": [
+     "[Er88] Erdős, P., *Problems and results in combinatorial analysis and graph theory*. Discrete Math. (1988), 81-92.",
+     "[Ha99] Haxell, P. E., *Packing and covering triangles in graphs*. Discrete Math. (1999), 251-254.",
+     "[KaPa22] Kahn, J. and Park, J., *Tuza's conjecture for random graphs*. Random Structures Algorithms (2022)."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-366",
+   "title": "Erdős #366: Are there any 2-full n such that n+1 is 3-full?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/366",
+   "category": "number theory",
+   "excerpt": "Erdős problem #366, listed as verifiable in the erdosproblems database. Statement: Are there any 2-full n such that n+1 is 3-full? Tags: number theory, powerful.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/366.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "366",
+    "status": "verifiable",
+    "informal_status": "verifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "powerful"
+    ],
+    "oeis": [
+     "A060355"
+    ],
+    "comments": "ambiguous statement",
+    "forum_posts": 3,
+    "forum_proof_claims": 2,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/366.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-458",
+   "title": "Erdős #458: Is it true that for all k ≥ 1, lcm(1, …, p_(k+1)-1) < p_k ·lcm(1, …, p_k)?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/458",
+   "category": "number theory",
+   "excerpt": "Erdős problem #458, listed as falsifiable in the erdosproblems database. Statement: Let lcm(1, …, n) denote the least common multiple of {1, …, n}. Let p_k be the k-th prime. Is it true that for all k ≥ 1, lcm(1, …, p_(k+1)-1) < p_k ·lcm(1, …, p_k)? Tags: number theory, primes.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/458.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "458",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "primes"
+    ],
+    "oeis": [
+     "A056604",
+     "A400055"
+    ],
+    "forum_posts": 3,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/458.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-475",
+   "title": "Erdős #475: Given any finite set A ⊆ F_p∖{0}, is there always a rearrangement A={a_1,…,a_t} such that all partial sums ∑_(1 ≤ k ≤ m)a_k are distinct, for all 1 ≤…",
+   "year": null,
+   "link": "https://www.erdosproblems.com/475",
+   "category": "number theory",
+   "excerpt": "Erdős problem #475, listed as decidable in the erdosproblems database. Statement: Let p be a prime. Given any finite set A ⊆ F_p∖{0}, is there always a rearrangement A={a_1,…,a_t} such that all partial sums ∑_(1 ≤ k ≤ m)a_k are distinct, for all 1 ≤ m ≤ t? This is a problem of Graham, who proved it when t=p-1. Such an ordering is often called a valid ordering. It is known for t ≤ 12 and for p-3 ≤ t ≤ p-1, and it is known for all sufficiently large primes. Tags: number theory, additive combinatorics.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/475.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "475",
+    "status": "decidable",
+    "informal_status": "decidable",
+    "informal_status_updated": "2026-02-23",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "additive combinatorics"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 3,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/475.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-551",
+   "title": "Erdős #551: Prove that R(C_k,K_n)=(k-1)(n-1)+1 for k ≥ n ≥ 3 (except when n=k=3). Asked by Erdős, Faudree, Rousseau, and Schelp. This problem is #18 in Ramsey…",
+   "year": null,
+   "link": "https://www.erdosproblems.com/551",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #551, listed as decidable in the erdosproblems database. Statement: Prove that R(C_k,K_n)=(k-1)(n-1)+1 for k ≥ n ≥ 3 (except when n=k=3). Asked by Erdős, Faudree, Rousseau, and Schelp. This problem is #18 in Ramsey Theory in the graphs problem collection. Tags: graph theory, ramsey theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/551.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "551",
+    "status": "decidable",
+    "informal_status": "decidable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory",
+     "ramsey theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 1,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/551.lean",
+    "references": [
+     "[BoEr73] Bondy, J. A. and Erdős, P., Ramsey numbers for cycles in graphs. J. Combin. Theory Ser. B (1973), 46-54.",
+     "[Ni05] Nikiforov, V., The cycle-complete graph Ramsey numbers. Combin. Probab. Comput. (2005), 349-370.",
+     "[KLS21] Keevash, P., Long, E. and Skokan, J., Cycle-complete Ramsey numbers. Int. Math. Res. Not. IMRN (2021), 277-302."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-556",
+   "title": "Erdős #556: Erdős Problem 556 (Bondy–Erdős): for all n ≥ 4, R(C_n; 3) ≤ 4n - 3. The case n = 3 is excluded since R(K_3; 3) = 17.",
+   "year": 1981,
+   "link": "https://www.erdosproblems.com/556",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #556, listed as decidable in the erdosproblems database. Statement: Erdős Problem 556 (Bondy–Erdős): for all n ≥ 4, R(C_n; 3) ≤ 4n - 3. The case n = 3 is excluded since R(K_3; 3) = 17. A problem of Bondy and Erdős: for the cycle C_n with n ≥ 4, the 3-colour Ramsey number satisfies R(C_n; 3) ≤ 4n - 3. The triangle is excluded: C_3 = K_3 and R(K_3; 3) = 17 > 9 [Rad]. The bound is best possible for odd n, where equality is conjectured (and known for large odd n). Łuczak proved the asymptotic bound R(C_n; 3) ≤ (4 + o(1))n, and (3 + o(1))n for even n; Kohayakawa, Simonovits and Skokan settled large odd n, and Benevides and Skokan large even n, but the inequality for all n remains open. Tags: graph theory, ramsey theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/556.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "556",
+    "status": "decidable",
+    "informal_status": "decidable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory",
+     "ramsey theory"
+    ],
+    "oeis": [
+     "A389335",
+     "A389334"
+    ],
+    "forum_posts": 2,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/556.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [Er81] P. Erdős, *On the combinatorial problems which I would most like to see solved*, Combinatorica 1 (1981), 25-42.",
+    "references": [
+     "[Er81] P. Erdős, *On the combinatorial problems which I would most like to see solved*, Combinatorica 1 (1981), 25-42.",
+     "[Lu99] T. Łuczak, *$R(C_n, C_n, C_n) \\le (4 + o(1))n$*, J. Combin. Theory Ser. B 75 (1999), 174-187.",
+     "[KSS05] Y. Kohayakawa, M. Simonovits, J. Skokan, *The 3-colored Ramsey number of odd cycles*, Proceedings of GRACO2005 (2005), 397-402.",
+     "[BeSk09] F. S. Benevides, J. Skokan, *The 3-colored Ramsey number of even cycles*, J. Combin. Theory Ser. B 99 (2009), 690-708.",
+     "[Rad] S. P. Radziszowski, *Small Ramsey Numbers*, Electron. J. Combin. Dynamic Survey DS1, revision 18, [p. 61](https://www.combinatorics.org/ojs/index.php/eljc/article/download/DS1/pdf/#page=61)."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-580",
+   "title": "Erdős #580: Must G contain every tree on at most n/2 vertices?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/580",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #580, listed as decidable in the erdosproblems database. Statement: Let G be a graph on n vertices such that at least n/2 vertices have degree at least n/2. Must G contain every tree on at most n/2 vertices? Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/580.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "580",
+    "status": "decidable",
+    "informal_status": "decidable",
+    "informal_status_updated": "2025-10-23",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 2,
+    "forum_proof_claims": 2,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/580.lean",
+    "references": [
+     "[AKS95] Ajtai, Miklós, Komlós, János, and Szemerédi, Endre, *On a conjecture of Loebl*. Graph theory, combinatorics, and algorithms, Vol. 1, 2 (1995), 1135-1146.",
+     "[Zh11] Zhao, Yi, *Proof of the $(n/2-n/2-n/2)$ conjecture for large $n$*. Electron. J. Combin. (2011), Paper 27, 61."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-583",
+   "title": "Erdős #583: Every connected graph on n vertices can be partitioned into at most ⌈n/2⌉ edge-disjoint paths. A problem of Erdős and Gallai.",
+   "year": 1971,
+   "link": "https://www.erdosproblems.com/583",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #583, listed as falsifiable in the erdosproblems database. Statement: Every connected graph on n vertices can be partitioned into at most ⌈n/2⌉ edge-disjoint paths. A problem of Erdős and Gallai. Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/583.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "583",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 5,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/583.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [Er71] Erdős, P., *Some unsolved problems in graph theory and combinatorial analysis*. Combinatorial Mathematics and its Applications (Proc. Conf., Oxford, 1969) (1971), 97-109.",
+    "references": [
+     "[AnBa23] Anto, Nevil and Basavaraju, Manu, *Gallai's path decomposition for 2-degenerate graphs*. Discrete Math. Theor. Comput. Sci. (2023), Paper No. 16, 11.",
+     "[BBB21] A. Blanché, M. Bonamy, and N. Bonichon, *Gallai's path decomposition in planar graphs*. arXiv:2110.08870 (2021).",
+     "[BoPe19] Bonamy, Marthe and Perrett, Thomas J., *Gallai's path decomposition conjecture for graphs of small maximum degree*. Discrete Math. (2019), 1293--1299.",
+     "[CFZ26] Chu, Yanan and Fan, Genghua and Zhou, Chuixiang, *Gallai's conjecture and the path number of odd semi-cliques*. Discrete Math. (2026), Paper No. 114725, 6.",
+     "[Ch78] Chung, F. R. K., *On partitions of graphs into trees*. Discrete Math. (1978), 23-30.",
+     "[DeKo00] Dean, Nathaniel and Kouider, Mekkia, *Gallai's conjecture for disconnected graphs*. Discrete Math. (2000), 43--54.",
+     "[Er71] Erdős, P., *Some unsolved problems in graph theory and combinatorial analysis*. Combinatorial Mathematics and its Applications (Proc. Conf., Oxford, 1969) (1971), 97-109.",
+     "[Fa02] Fan, Genghua, *Subgraph coverings and edge switchings*. J. Combin. Theory Ser. B (2002), 54-83.",
+     "[Lo68] Lovász, L., *On covering of graphs*. Theory of Graphs (Proc. Colloq., Tihany, 1966) (1968), 231-236.",
+     "[Py96] Pyber, L., *Covering the edges of a connected graph by paths*. J. Combin. Theory Ser. B (1996), 152-159."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-617",
+   "title": "Erdős #617: Let r ≥ 3. If the edges of K_(r^2+1) are r-coloured then there exist r+1 vertices with at least one colour missing on the edges of the induced…",
+   "year": 1999,
+   "link": "https://www.erdosproblems.com/617",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #617, listed as falsifiable in the erdosproblems database. Statement: Let r ≥ 3. If the edges of K_(r^2+1) are r-coloured then there exist r+1 vertices with at least one colour missing on the edges of the induced K_(r+1). In other words, there is no balanced colouring. A conjecture of Erdős and Gyárfás [ErGy99]. Tags: graph theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/617.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "617",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 2,
+    "forum_proof_claims": 12,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/617.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [ErGy99] Erdős, Paul and Gyárfás, András, Split and balanced colorings of complete graphs. Discrete Math. (1999), 79-86.",
+    "references": [
+     "[ErGy99] Erdős, Paul and Gyárfás, András, Split and balanced colorings of complete graphs. Discrete Math. (1999), 79-86."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-628",
+   "title": "Erdős #628: Erdős-Lovász Tihany Conjecture",
+   "year": 1968,
+   "link": "https://www.erdosproblems.com/628",
+   "category": "graph theory",
+   "excerpt": "Erdős problem #628, listed as falsifiable in the erdosproblems database. Statement: Let G be a graph with chromatic number k containing no K_k. If a,b ≥ 2 and a+b=k+1 then must there exist two disjoint subgraphs of G with chromatic numbers ≥ a and ≥ b respectively? Tags: graph theory, chromatic number.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/628.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "628",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "graph theory",
+     "chromatic number"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "comments": "Erdős-Lovász Tihany Conjecture",
+    "forum_posts": 3,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/628.lean",
+    "year_basis": "earliest Erdős reference cited in formal-conjectures: [Er68b] Erdős, P., *Problem 2*. Theory of Graphs (1968), 361.",
+    "references": [
+     "[BKPS09] Balogh, József and Kostochka, Alexandr V. and Prince, Noah and Stiebitz, Michael,",
+     "[BrJu69] Brown, W. G. and Jung, H. A., *On odd circuits in chromatic graphs*. Acta Math. Acad. Sci. Hungar. (1969), 129-134.",
+     "[Er68b] Erdős, P., *Problem 2*. Theory of Graphs (1968), 361.",
+     "[So22] Song, Zi-Xia, *A survey on the Erdős-Lovász Tihany conjecture*. Adv. Math. (China) (2022), 259--274."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-672",
+   "title": "Erdős #672: Can the product of an arithmetic progression of positive integers n, n + d,..., n + (k - 1)d of length k ≥ 4, with (n, d) = 1, be a perfect power?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/672",
+   "category": "number theory",
+   "excerpt": "Erdős problem #672, listed as verifiable in the erdosproblems database. Statement: Can the product of an arithmetic progression of positive integers n, n + d,..., n + (k - 1)d of length k ≥ 4, with (n, d) = 1, be a perfect power? Erdős believed not, i.e. that Erdos672With k l holds for all k ≥ 4 and l > 1. Tags: number theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/672.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "672",
+    "status": "verifiable",
+    "informal_status": "verifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "forum_posts": 4,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/672.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-723",
+   "title": "Erdős #723: If there is a finite projective plane of order n then must n be a prime power?",
+   "year": null,
+   "link": "https://www.erdosproblems.com/723",
+   "category": "combinatorics",
+   "excerpt": "Erdős problem #723, listed as falsifiable in the erdosproblems database. Statement: If there is a finite projective plane of order n then must n be a prime power? Tags: combinatorics.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/723.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "723",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "combinatorics"
+    ],
+    "oeis": [
+     "N/A"
+    ],
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/723.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-779",
+   "title": "Erdős #779: Let n>1 and let P be the product of the first n primes p_1<…<p_n. Deaconescu asked whether there is always a prime p_n<p<P such that P+p is prime.…",
+   "year": null,
+   "link": "https://www.erdosproblems.com/779",
+   "category": "number theory",
+   "excerpt": "Erdős problem #779, listed as falsifiable in the erdosproblems database. Statement: Let n>1 and let P be the product of the first n primes p_1<…<p_n. Deaconescu asked whether there is always a prime p_n<p<P such that P+p is prime. See [Deaconescu, p. 120](https://doi.org/10.2307/2975810). Tags: number theory, primes.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/779.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "779",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "primes"
+    ],
+    "oeis": [
+     "A005235"
+    ],
+    "forum_posts": 5,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/779.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-850",
+   "title": "Erdős #850: Erdős-Woods conjecture",
+   "year": null,
+   "link": "https://www.erdosproblems.com/850",
+   "category": "number theory",
+   "excerpt": "Erdős problem #850, listed as verifiable in the erdosproblems database. Statement: Can there exist two distinct integers x and y such that x,y have the same prime factors, x+1,y+1 have the same prime factors, and x+2,y+2 also have the same prime factors? Tags: number theory, primes.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/850.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "850",
+    "status": "verifiable",
+    "informal_status": "verifiable",
+    "informal_status_updated": "2026-10-26",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "number theory",
+     "primes"
+    ],
+    "oeis": [
+     "A343101"
+    ],
+    "comments": "Erdős-Woods conjecture",
+    "forum_posts": 4,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/850.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-982",
+   "title": "Erdős #982: If n distinct points in ℝ^2 form a convex polygon then some vertex has at least lfloorn /2⌋ different distances to other vertices.",
+   "year": null,
+   "link": "https://www.erdosproblems.com/982",
+   "category": "geometry",
+   "excerpt": "Erdős problem #982, listed as falsifiable in the erdosproblems database. Statement: If n distinct points in ℝ^2 form a convex polygon then some vertex has at least lfloorn /2⌋ different distances to other vertices. Tags: geometry, convex, distances.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/982.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "982",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2025-08-31",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "geometry",
+     "convex",
+     "distances"
+    ],
+    "oeis": [
+     "A004526"
+    ],
+    "forum_posts": 1,
+    "forum_proof_claims": 1,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/982.lean",
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  },
+  {
+   "source_id": "erdos-1160",
+   "title": "Erdős #1160: Let g(n) denote the number of groups of order n. If n ≤ 2^m then g(n) ≤ g(2^m). This is [Va99, 5.71] and an open problem (Question 22.16) in [BNV07]…",
+   "year": null,
+   "link": "https://www.erdosproblems.com/1160",
+   "category": "other math",
+   "excerpt": "Erdős problem #1160, listed as falsifiable in the erdosproblems database. Statement: Let g(n) denote the number of groups of order n. If n ≤ 2^m then g(n) ≤ g(2^m). This is [Va99, 5.71] and an open problem (Question 22.16) in [BNV07], where its origin could not be traced. It has been attributed to Erdős, Higman and others. Pantelidakis [Pa03] proved it for odd n and m ≥ 3619. It is a conjecture, not a question. We take n ≥ 1; for n=0 it holds trivially, since g(0)=0. Tags: group theory.",
+   "verified_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1160.lean",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin": "erdosproblems",
+    "number": "1160",
+    "status": "falsifiable",
+    "informal_status": "falsifiable",
+    "informal_status_updated": "2026-10-26",
+    "formal_status": "unformalized",
+    "statement_formalized": "yes",
+    "tags": [
+     "group theory"
+    ],
+    "oeis": [
+     "A000001"
+    ],
+    "forum_posts": 4,
+    "dataset_url": "https://raw.githubusercontent.com/teorth/erdosproblems/main/data/problems.yaml",
+    "dataset_home": "https://github.com/teorth/erdosproblems",
+    "lean_statement_url": "https://github.com/google-deepmind/formal-conjectures/blob/main/FormalConjectures/ErdosProblems/1160.lean",
+    "references": [
+     "[Va99] Various, *Some of Paul's favorite problems*. Booklet produced for the conference \"Paul Erdős and his mathematics\", Budapest, July 1999 (1999).",
+     "[BNV07] Blackburn, S. R., Neumann, P. M. and Venkataraman, G., *Enumeration of finite groups*. Cambridge Tracts in Mathematics 173, Cambridge University Press (2007), xii+281.",
+     "[Pa03] Pantelidakis, I., *On the Number of Non-isomorphic Groups of the Same Order*. DPhil thesis, University of Oxford (2003)."
+    ],
+    "lean_category": "research open",
+    "lean_checked": true
+   }
+  }
+ ]
+}
