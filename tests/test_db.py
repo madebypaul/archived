@@ -11,13 +11,13 @@ from dataclasses import replace
 import pytest
 
 from archived import db
-from archived.models import RawRecord, ScoreCard
+from archived.models import STAR_STATUS_ALIAS, STATUSES, RawRecord, ScoreCard
 
 SPEC_BOARD_KEYS = {
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary", "category",
     "solvable_now", "proof", "payout", "market", "ownable", "recognition", "impact", "crowded", "cost_usd",
     "difficulty", "payoff", "why_it_died", "what_changed", "why_line", "first_test",
-    "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note",
+    "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note", "starred",
 }
 
 
@@ -199,16 +199,76 @@ def test_board_shape_and_rules(conn):
 
 def test_set_status_notes(conn):
     pid, _ = db.upsert_project(conn, rec(1))
-    db.set_status(conn, pid, "starred", "try the mesh")
+    db.set_status(conn, pid, "skipped", "try the mesh")
     db.set_status(conn, pid, "working")  # note kept
-    assert db.get_status(conn, pid) == {"status": "working", "note": "try the mesh"}
+    assert db.get_status(conn, pid) == {"status": "working", "note": "try the mesh", "starred": False}
     db.set_status(conn, pid, "working", "")  # cleared
-    assert db.get_status(conn, pid) == {"status": "working", "note": None}
+    assert db.get_status(conn, pid) == {"status": "working", "note": None, "starred": False}
     with pytest.raises(ValueError):
         db.set_status(conn, pid, "favourite")
     with pytest.raises(KeyError):
+        db.set_status(conn, 999, "working")
+    with pytest.raises(KeyError):
         db.set_status(conn, 999, "starred")
-    assert db.get_status(conn, 998) == {"status": "new", "note": None}
+    assert db.get_status(conn, 998) == {"status": "new", "note": None, "starred": False}
+
+
+def test_starred_is_not_a_status_any_more():
+    assert "starred" not in STATUSES and STAR_STATUS_ALIAS == "starred"
+    assert "new" in STATUSES and "working" in STATUSES
+
+
+def test_set_star_is_independent_of_status_and_note(conn):
+    pid, _ = db.upsert_project(conn, rec(1))
+    db.save_score(conn, card(pid))
+    db.set_star(conn, pid, True)  # no status row yet: one is made with status "new"
+    assert db.get_status(conn, pid) == {"status": "new", "note": None, "starred": True}
+    db.set_status(conn, pid, "working", "bench first")
+    assert db.get_status(conn, pid) == {"status": "working", "note": "bench first", "starred": True}
+    row = db.board(conn)[0]
+    assert row["status"] == "working" and row["starred"] is True and row["note"] == "bench first"
+    db.set_star(conn, pid, False)
+    assert db.get_status(conn, pid) == {"status": "working", "note": "bench first", "starred": False}
+    assert db.board(conn)[0]["starred"] is False
+    db.set_star(conn, pid, True)
+    db.set_status(conn, pid, "dead")  # a status change keeps the star
+    assert db.get_status(conn, pid)["starred"] is True
+    with pytest.raises(KeyError):
+        db.set_star(conn, 999, True)
+    for bad in (1, 0, "true", None):
+        with pytest.raises(ValueError):
+            db.set_star(conn, pid, bad)
+
+
+def test_status_starred_is_an_alias_for_the_star(conn):
+    pid, _ = db.upsert_project(conn, rec(1))
+    db.set_status(conn, pid, "working", "keep me")
+    db.set_status(conn, pid, "starred")  # stars it; the status and the note stay
+    assert db.get_status(conn, pid) == {"status": "working", "note": "keep me", "starred": True}
+    db.set_status(conn, pid, "starred", "new note")  # a given note still applies
+    assert db.get_status(conn, pid) == {"status": "working", "note": "new note", "starred": True}
+    db.set_status(conn, pid, "starred", "")
+    assert db.get_status(conn, pid) == {"status": "working", "note": None, "starred": True}
+    other, _ = db.upsert_project(conn, rec(2))
+    db.set_status(conn, other, "starred", "fresh")  # no status row yet: "new" and starred
+    assert db.get_status(conn, other) == {"status": "new", "note": "fresh", "starred": True}
+    assert conn.execute("SELECT COUNT(*) FROM my_status WHERE status = 'starred'").fetchone()[0] == 0
+
+
+def test_board_starred_only(conn):
+    ids = []
+    for n in range(1, 5):
+        pid, _ = db.upsert_project(conn, rec(n))
+        db.save_score(conn, card(pid))
+        ids.append(pid)
+    a, b, c, d = ids
+    db.set_star(conn, a, True)
+    db.set_star(conn, c, True)
+    db.set_status(conn, c, "skipped")
+    db.set_status(conn, d, "working")
+    assert [r["id"] for r in db.board(conn, starred_only=True)] == [a]  # skipped c stays hidden
+    assert [r["id"] for r in db.board(conn, include_hidden=True, starred_only=True)] == [a, c]
+    assert [r["starred"] for r in db.board(conn, include_hidden=True)] == [True, False, True, False]
 
 
 def test_source_state_roundtrip(conn):
@@ -397,13 +457,18 @@ def test_old_schema_db_is_migrated_in_place_and_keeps_every_row(tmp_path):
             now = [tuple(r) for r in c.execute(f"SELECT * FROM {table} ORDER BY 1")]
             if table == "scores":
                 assert now == [(*r, None, "") for r in rows]
+            elif table == "my_status":  # status 'starred' -> 'new' + starred 1, the rest unchanged
+                assert now == [(r[0], "new" if r[1] == "starred" else r[1], *r[2:], int(r[1] == "starred"))
+                               for r in rows]
             else:
                 assert now == rows, table
         rows = db.board(c, include_hidden=True)
         assert [r["id"] for r in rows] == [1]  # the dropped record stays off the board
         r = rows[0]
         assert r["why_line"] == "newest old card" and r["market"] is None and r["summary"] == ""
-        assert r["status"] == "starred" and r["note"] == "my old note" and r["obvious_combination"] is True
+        # the old "starred" status became the star flag; the note (and updated_at) stay
+        assert r["status"] == "new" and r["starred"] is True and r["note"] == "my old note"
+        assert r["obvious_combination"] is True
         assert db.counts(c) == {"scanned": 2, "dropped": 1, "scored": 1, "ranked": 1}
         assert db.get_source_state(c, "patents") == {"cursor": 7}
         # new cards go in next to the old ones
@@ -426,7 +491,7 @@ def test_migrate_reports_what_it_added(tmp_path):
     _old_db(path)
     raw = sqlite3.connect(str(path))
     try:
-        assert db.migrate(raw) == ["scores.market", "scores.summary"]
+        assert db.migrate(raw) == ["scores.market", "scores.summary", "my_status.starred"]
         assert db.migrate(raw) == []
         assert raw.execute("SELECT COUNT(*) FROM scores WHERE market IS NULL AND summary = ''").fetchone()[0] == 3
     finally:
@@ -438,8 +503,47 @@ def test_two_connections_migrate_the_same_old_db(tmp_path):
     _old_db(path)
     first, second = sqlite3.connect(str(path), timeout=5), sqlite3.connect(str(path), timeout=5)
     try:
-        assert db.migrate(first) == ["scores.market", "scores.summary"]
+        assert db.migrate(first) == ["scores.market", "scores.summary", "my_status.starred"]
         assert db.migrate(second) == []  # the re-check under the write lock sees the new columns
+        assert db.migrate_star(first) == 1
+        assert db.migrate_star(second) == 0
     finally:
         first.close()
         second.close()
+
+
+def test_migrate_star_turns_the_old_status_into_the_flag_once(tmp_path):
+    path = tmp_path / "old.db"
+    _old_db(path)
+    raw = sqlite3.connect(str(path))
+    raw.row_factory = sqlite3.Row
+    try:
+        db.migrate(raw)
+        assert db.migrate_star(raw) == 1
+        row = raw.execute("SELECT * FROM my_status WHERE project_id = 1").fetchone()
+        assert (row["status"], row["starred"], row["note"]) == ("new", 1, "my old note")
+        assert row["updated_at"] == "2026-12-04T00:00:00+00:00"  # a data step, not a change of mine
+        assert db.migrate_star(raw) == 0  # idempotent: nothing left to convert
+        assert raw.execute("SELECT COUNT(*) FROM my_status WHERE status = 'starred'").fetchone()[0] == 0
+    finally:
+        raw.close()
+
+
+def test_connect_converts_a_starred_status_written_later(tmp_path):
+    # e.g. older code opened the upgraded file and wrote status 'starred' again: the next connect fixes it
+    path = tmp_path / "t.db"
+    c = db.connect(path)
+    a, _ = db.upsert_project(c, rec(1))
+    b, _ = db.upsert_project(c, rec(2))
+    db.set_status(c, b, "working")
+    db.set_star(c, b, True)
+    c.execute("INSERT INTO my_status (project_id, status, note, updated_at) VALUES (?, 'starred', 'n', 'x')", (a,))
+    c.commit()
+    c.close()
+    c = db.connect(path)
+    try:
+        assert db.get_status(c, a) == {"status": "new", "note": "n", "starred": True}
+        assert db.get_status(c, b) == {"status": "working", "note": None, "starred": True}  # untouched
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 3
+    finally:
+        c.close()

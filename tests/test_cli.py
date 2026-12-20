@@ -156,13 +156,56 @@ def test_brief_command(findings, capsys):
 def test_status_and_export_starred(findings, capsys):
     pid = seed(1, title="Star me")
     seed(2, title="Leave me")
-    assert cli.main(["status", str(pid), "starred", "--note", "promising"]) == 0
+    assert cli.main(["status", str(pid), "working", "--note", "promising"]) == 0
+    assert f"{pid}: working" in capsys.readouterr().out
+    assert cli.main(["star", str(pid)]) == 0
+    assert f"{pid}: starred (status working)" in capsys.readouterr().out
     assert cli.main(["export-starred"]) == 0
     assert "(1 starred)" in capsys.readouterr().out
     md = (findings / "starred.md").read_text()
-    assert "Star me" in md and "promising" in md and "Leave me" not in md
+    assert "Star me" in md and "promising" in md and "Leave me" not in md and "my status working" in md
+    assert cli.main(["star", str(pid), "--off"]) == 0
+    assert f"{pid}: not starred (status working)" in capsys.readouterr().out
+    assert cli.main(["export-starred"]) == 0
+    assert "(0 starred)" in capsys.readouterr().out
+    assert cli.main(["star", "999"]) == cli.EXIT_ERROR
+    assert "no project with id 999" in capsys.readouterr().err
+    assert cli.main(["star", "x"]) == cli.EXIT_USAGE
     assert cli.main(["status", "999", "starred"]) == cli.EXIT_ERROR
     assert cli.main(["status", str(pid), "loved"]) == cli.EXIT_USAGE
+
+
+def test_status_starred_is_an_alias_for_star(findings, capsys):
+    pid = seed(1, title="Star me", status="working")
+    assert cli.main(["status", str(pid), "starred", "--note", "promising"]) == 0
+    assert f"{pid}: starred (status working;" in capsys.readouterr().out
+    conn = db.connect()
+    try:
+        assert db.get_status(conn, pid) == {"status": "working", "note": "promising", "starred": True}
+    finally:
+        conn.close()
+    assert cli.main(["status", str(pid), "solved"]) == 0  # the star stays through a status change
+    assert f"{pid}: solved (starred)" in capsys.readouterr().out
+
+
+def test_top_starred(findings, capsys):
+    a = seed(1, title="Starred working", status="working")
+    seed(2, title="Plain one", impact=100)
+    c = seed(3, title="Starred skipped", status="skipped")
+    for pid in (a, c):
+        assert cli.main(["star", str(pid)]) == 0
+    capsys.readouterr()
+    assert cli.main(["top", "--starred"]) == 0
+    out = capsys.readouterr().out
+    assert "Starred working" in out and "Plain one" not in out and "Starred skipped" not in out
+    assert "starred only" in out and "1 shown of 1 matching" in out
+    assert cli.main(["top", "--starred", "--all"]) == 0
+    out = capsys.readouterr().out
+    assert "Starred working" in out and "Starred skipped" in out and "Plain one" not in out
+    assert cli.main(["star", str(a), "--off"]) == 0
+    capsys.readouterr()
+    assert cli.main(["top", "--starred"]) == 0
+    assert "nothing starred matches" in capsys.readouterr().out
 
 
 def test_counts_command(findings, capsys):
@@ -208,7 +251,7 @@ def test_pipeline_calls_use_the_contract(findings, monkeypatch, capsys):
     assert cli.main(["score"]) == 0
     assert cli.main(["verify", "--top", "3", "--rank-by", "money,recognition", "--source", "prizes",
                      "--difficulty", "easy,medium", "--budget-max", "1000", "--budget-min", "$50",
-                     "--years", "1800-1950"]) == 0
+                     "--years", "1800-1950", "--starred"]) == 0
 
     (n0, a0), (n1, a1), (n2, a2), (n3, a3), (n4, a4) = calls
     assert n0 == "find" and a0[1:] == (None, 100, 25)
@@ -219,6 +262,7 @@ def test_pipeline_calls_use_the_contract(findings, monkeypatch, capsys):
     filters = a4[3]
     assert filters["sources"] == ["prizes"] and filters["difficulty"] == ["easy", "medium"]
     assert filters["budget_min"] == 50 and filters["budget_max"] == 1000 and filters["years"] == (1800, 1950)
+    assert filters["starred_only"] is True
     assert "budget" not in filters
     assert all(hasattr(args[0], "execute") for _, args in calls)  # a sqlite connection
     out = capsys.readouterr().out

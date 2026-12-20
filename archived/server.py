@@ -2,10 +2,12 @@
 to requests addressed to 127.0.0.1 / localhost (a DNS-rebinding guard).
 
     GET  /                        web/index.html (strict CSP, hashes of its inline blocks)
-    GET  /api/board?include_hidden=0&budget_min=&budget_max=   (budget bounds optional, USD, inclusive)
+    GET  /api/board?include_hidden=0&starred_only=0&budget_min=&budget_max=   (budget bounds optional, USD, inclusive)
     GET  /api/weights             the ranking constants from archived.models (JS mirrors ranking.py)
     GET  /api/counts
-    POST /api/status              {id, status, note?}
+    POST /api/status              {id, status, note?} -> {id, status, note, starred}
+                                  (status "starred" is an alias: it stars the row, status unchanged)
+    POST /api/star                {id, starred} -> {id, status, note, starred}
     POST /api/find-more           {source?, limit?, max_calls?} -> 202 {job}; one job at a time
     POST /api/score               {source?, max_calls?} -> 202 {job} (extra: score the backlog)
     GET  /api/jobs                recent jobs, newest first (extra: lets a reloaded page resume)
@@ -32,7 +34,8 @@ for approximate dates ("18th century" stored as 1700), `year_approx` and `year_t
 /api/board takes optional budget_min / budget_max (USD, inclusive, non-negative; min > max is
 swapped): with either one set, rows outside the range and rows with unknown cost are left
 out. Rows stay in id order (the browser ranks). A bad bound, or the old `budget` param, is a
-422 with a clear message.
+422 with a clear message. starred_only=1 keeps only starred rows (skipped/dead ones still need
+include_hidden=1). Every row carries `starred` (bool), a flag independent of `status`.
 """
 
 from __future__ import annotations
@@ -52,10 +55,10 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from archived import brief, config, db, ranking
-from archived.models import STATUSES
+from archived.models import STAR_STATUS_ALIAS, STATUSES
 
 log = logging.getLogger("archived.server")
 
@@ -238,6 +241,11 @@ class StatusIn(BaseModel):
     note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
 
+class StarIn(BaseModel):
+    id: int = Field(ge=1)
+    starred: StrictBool
+
+
 class FindMoreIn(BaseModel):
     source: str | None = None
     limit: int = Field(default=100, ge=1, le=MAX_FIND_LIMIT)
@@ -346,8 +354,9 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
         return HTMLResponse(html, headers={"Content-Security-Policy": _csp_for(html)})
 
     @app.get("/api/board")
-    def api_board(include_hidden: bool = Query(False), budget_min: str | None = Query(None),
-                  budget_max: str | None = Query(None), budget: str | None = Query(None)) -> list[dict]:
+    def api_board(include_hidden: bool = Query(False), starred_only: bool = Query(False),
+                  budget_min: str | None = Query(None), budget_max: str | None = Query(None),
+                  budget: str | None = Query(None)) -> list[dict]:
         try:
             ranking.refuse_old_budget(budget)  # the old param: a clear 422, not silently ignored
             lo, hi = ranking.normalize_budget(budget_min, budget_max)
@@ -355,7 +364,7 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
             raise HTTPException(422, str(exc)) from None
         conn = connect()
         try:
-            rows = db.board(conn, include_hidden=include_hidden)
+            rows = db.board(conn, include_hidden=include_hidden, starred_only=starred_only)
             approx = db.year_notes(conn)
         finally:
             conn.close()
@@ -388,12 +397,26 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
 
     @app.post("/api/status")
     def api_status(body: StatusIn) -> dict:
-        if body.status not in STATUSES:
-            raise HTTPException(422, f"status must be one of {', '.join(STATUSES)}")
+        if body.status not in STATUSES and body.status != STAR_STATUS_ALIAS:
+            raise HTTPException(422, f"status must be one of {', '.join(STATUSES)} "
+                                     f"(or {STAR_STATUS_ALIAS}, which stars the project; see /api/star)")
         conn = connect()
         try:
             try:
                 db.set_status(conn, body.id, body.status, body.note)
+            except KeyError:
+                raise HTTPException(404, f"no project with id {body.id}") from None
+            return {"id": body.id, **db.get_status(conn, body.id)}
+        finally:
+            conn.close()
+
+    @app.post("/api/star")
+    def api_star(body: StarIn) -> dict:
+        """Star or unstar a project; its status and note stay."""
+        conn = connect()
+        try:
+            try:
+                db.set_star(conn, body.id, body.starred)
             except KeyError:
                 raise HTTPException(404, f"no project with id {body.id}") from None
             return {"id": body.id, **db.get_status(conn, body.id)}

@@ -180,15 +180,44 @@ def test_export_starred(conn, tmp_path):
     a = add(conn, 1, title="Starred low", impact=0)
     b = add(conn, 2, title="Starred high", impact=100)
     add(conn, 3, title="Not starred")
-    db.set_status(conn, a, "starred", "check humidity")
-    db.set_status(conn, b, "starred")
+    d = add(conn, 4, title="Starred but skipped")
+    db.set_status(conn, a, "working", "check humidity")
+    db.set_star(conn, a, True)
+    db.set_star(conn, b, True)
+    db.set_star(conn, d, True)
+    db.set_status(conn, d, "skipped")
     path = brief.export_starred(conn)
     assert path == tmp_path / "findings" / "starred.md"
     md = path.read_text()
     assert config.REMINDER in md
     assert md.index("Starred high") < md.index("Starred low")
     assert "Not starred" not in md
-    assert "check humidity" in md and "2 starred" in md
+    assert "check humidity" in md and "3 starred" in md
+    # the star is a flag beside the status: every starred row is exported, with its status
+    low = md.split("Starred low", 1)[1].split("## ", 1)[0]
+    assert "my status working" in low
+    assert "my status skipped" in md.split("Starred but skipped", 1)[1].split("## ", 1)[0]
+
+
+def test_starred_rows_use_the_flag_and_the_old_status_alias(conn):
+    a = add(conn, 1, title="Via alias")
+    b = add(conn, 2, title="Via star")
+    c = add(conn, 3, title="Working only")
+    db.set_status(conn, a, "starred")  # the old status spelling still stars
+    db.set_star(conn, b, True)
+    db.set_status(conn, c, "working")
+    assert sorted(r["id"] for r in brief.starred_rows(conn)) == [a, b]
+    assert all(r["starred"] is True and r["status"] == "new" for r in brief.starred_rows(conn))
+    db.set_star(conn, b, False)
+    assert [r["id"] for r in brief.starred_rows(conn)] == [a]
+
+
+def test_brief_record_line_shows_the_star(conn):
+    pid = add(conn)
+    assert "· my status: new\n" in brief.build_brief(conn, pid)[1]
+    db.set_status(conn, pid, "working")
+    db.set_star(conn, pid, True)
+    assert "· my status: working · starred\n" in brief.build_brief(conn, pid)[1]
 
 
 def test_export_starred_empty(conn):
@@ -208,7 +237,7 @@ def test_approximate_years_are_shown_as_approximate(conn):
                                   impact=1, crowded=1, cost_usd=None, difficulty="hard", payoff="name it",
                                   why_it_died="UNKNOWN", what_changed="", why_line="w", first_test="",
                                   physics_risk="", stage="llm"))
-    db.set_status(conn, pid, "starred")
+    db.set_star(conn, pid, True)
     assert "year c. 1700 (approximate" in brief.render_starred(brief.starred_rows(conn))
 
 
@@ -238,8 +267,8 @@ def test_brief_for_an_old_card_without_market_or_summary(conn):
 def test_starred_export_shows_summary_and_market(conn):
     new = add(conn, 1, title="Starred new", market=64, summary="A plain summary. It reads easily.")
     old = add(conn, 2, title="Starred old")
-    db.set_status(conn, new, "starred")
-    db.set_status(conn, old, "starred")
+    db.set_star(conn, new, True)
+    db.set_star(conn, old, True)
     md = brief.render_starred(brief.starred_rows(conn))
     section_new = md.split("Starred new", 1)[1].split("## ", 1)[0]
     section_old = md.split("Starred old", 1)[1].split("## ", 1)[0]
@@ -285,7 +314,7 @@ def test_model_text_cannot_carry_links_or_markup_into_briefs(conn, text):
             assert bad not in card[field], (field, card[field])
     pid = add(conn, **{k: card[k] for k in ("summary", "why_line", "what_changed", "first_test")},
               evidence={"reasons": card["reasons"]})
-    db.set_status(conn, pid, "starred")
+    db.set_star(conn, pid, True)
     _, md = brief.build_brief(conn, pid)
     star = brief.render_starred(brief.starred_rows(conn))
     outside_fences = md.split("### Raw evidence")[0] + md.split("## Why it died", 1)[1]  # raw JSON is fenced

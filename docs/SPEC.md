@@ -57,7 +57,9 @@ Tables:
   summary TEXT NOT NULL DEFAULT '', obvious_combination INTEGER, evidence_json, model,
   prompt_version, stage, scored_at)`. `market` (one of SCORE_FIELDS) is the only nullable
   sub-score: NULL on cards scored before it existed.
-- `my_status(project_id PK FK, status, note, updated_at)`
+- `my_status(project_id PK FK, status, note, updated_at, starred INTEGER NOT NULL DEFAULT 0)`:
+  `status` is one of `models.STATUSES` (new, skipped, working, solved, dead); `starred` is the
+  star, a flag beside the status (a project can be working AND starred)
 - `source_state(source PK, state_json, updated_at)`
 - `runs(id PK, started_at, command, max_calls, calls_used, notes)`
 
@@ -69,8 +71,11 @@ get_project(conn, project_id: int) -> dict | None
 projects_to_score(conn, prompt_version: str, limit: int, source: str | None = None) -> list[dict]
 save_score(conn, card: ScoreCard) -> int
 latest_score(conn, project_id: int) -> dict | None
-board(conn, include_hidden: bool = False) -> list[dict]     # see board row below
+board(conn, include_hidden: bool = False, starred_only: bool = False) -> list[dict]  # see board row below
 set_status(conn, project_id: int, status: str, note: str | None = None) -> None
+                                                            # status "starred" = alias: stars it, status stays
+set_star(conn, project_id: int, starred: bool) -> None     # KeyError for an unknown id
+get_status(conn, project_id: int) -> dict                  # {status, note, starred}
 get_source_state(conn, source: str) -> dict
 set_source_state(conn, source: str, state: dict) -> None
 start_run(conn, command: str, max_calls: int) -> int
@@ -80,8 +85,10 @@ counts(conn) -> dict                                        # scanned, dropped, 
 
 Migration: `connect()` brings a database made by older code up to date in place
 (`PRAGMA table_info`, then `ALTER TABLE ADD COLUMN`; `db.MIGRATIONS` lists the columns,
-`PRAGMA user_version` is `db.SCHEMA_VERSION`, now 2). It only adds columns, never drops or
-rewrites a row: old cards get `market` NULL and `summary` "".
+`PRAGMA user_version` is `db.SCHEMA_VERSION`, now 3). It only adds columns, never drops or
+rewrites a row: old cards get `market` NULL and `summary` "", old status rows `starred` 0.
+One data step follows (`db.migrate_star`, idempotent, run on every connect): a row with the
+old status `starred` becomes `starred = 1`, status `new` (note and updated_at kept).
 
 `source_state` also holds one reserved row, `_pipeline` (pending Message Batches);
 it is not a source and the server/UI ignore it.
@@ -99,7 +106,7 @@ Board row (one per non-dropped project that has a scorecard):
  "why_it_died": "MISSING_ENABLER", "what_changed": "...", "why_line": "...",
  "first_test": "...", "physics_risk": "...", "obvious_combination": false,
  "evidence": {}, "stage": "llm", "model": "claude-haiku-5-5",
- "status": "new", "note": null}
+ "status": "new", "note": null, "starred": false}
 ```
 
 `market` is an int 0-100 or `null` (a card scored before market existed). `summary` is 2-3
@@ -132,7 +139,9 @@ it can never form a markdown link, image, raw HTML, autolink or code span.
 - Filters: `sources` (set), `years` (from, to inclusive; unknown year excluded only
   when a range is set), `difficulty` (set), `budget_min` / `budget_max` (USD, both
   inclusive), `category` (only when exactly one source is selected), text search over
-  title/why_line/excerpt. Hidden statuses (`skipped`, `dead`) excluded unless asked.
+  title/why_line/excerpt, `starred_only` (true keeps rows whose `starred` is exactly true; a
+  non-boolean raises `ValueError`). Hidden statuses (`skipped`, `dead`) excluded unless asked,
+  starred or not.
 - Budget: each bound is a non-negative number or None (text such as `500`, `$1,000`,
   `2500.5` is accepted). Both None = no budget filter, unknown-cost rows KEPT. Either bound
   set = unknown-cost rows EXCLUDED, and so is every cost outside the range. `min > max` is
@@ -189,17 +198,19 @@ archived find-more [--source S] [--limit 100] [--max-calls 25]   # fetch -> stag
 archived import --source S FILE [--max-calls 25]                  # local bulk file -> stages 0-2
 archived score [--source S] [--max-calls 25]                       # (re)score unscored records
 archived verify [--top 10] [--rank-by money,recognition] [...filters]
-archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
+archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget-min USD] [--budget-max USD] [--starred]
 archived brief ID                                                  # findings/briefs/<id>-<slug>.md
 archived export-starred                                            # findings/starred.md
 archived serve [--port 8787]                                       # 127.0.0.1 only
-archived status ID STATUS [--note TEXT]                            # extra: star/skip/working/solved/dead
+archived status ID STATUS [--note TEXT]                            # extra: new/skipped/working/solved/dead
+archived star ID [--off]                                           # extra: the star flag (status stays)
 archived counts                                                    # extra: scanned/dropped/scored/ranked
 archived patents build-cache [--project P] [--dataset archived_cache] [--table patents_compact]
                              [--location US] [--max-gb GB] [--dry-run] [--yes]   # one-time patents cache
 ```
-`top` and `verify` also take `--category C`, `--search TEXT` and `--all` (include
-skipped/dead). `--budget-min` / `--budget-max` take US dollars (`500`, `1,000`, `$250`); the
+`top` and `verify` also take `--category C`, `--search TEXT`, `--all` (include
+skipped/dead) and `--starred` (starred only). `archived status ID starred` still works: it is
+`archived star ID` (the status stays). `--budget-min` / `--budget-max` take US dollars (`500`, `1,000`, `$250`); the
 old `--budget` is refused with a usage error (exit 2) that names the new flags. Exit codes:
 0 ok, 1 error (incl. source unavailable), 2 bad usage, 3 a part or package is missing.
 
@@ -208,15 +219,20 @@ old `--budget` is refused with a usage error (exit 2) that names the new flags. 
 - `GET /` -> `web/index.html`
 - `GET /api/board?include_hidden=0` -> board rows. Optional `budget_min` / `budget_max`
   (USD, inclusive) filter the rows like the ranker does (either bound drops unknown cost);
+  `starred_only=1` keeps starred rows only (skipped/dead still need `include_hidden=1`);
   rows stay in id order. A bad bound, or the old `budget` param, is a 422.
 - `GET /api/weights` -> `{base, boosts, rank_fields, options, difficulty, sources, source_labels, categories}`
   (+ `cheapness`, `hidden_statuses`, `rounding`; `budget_limit_usd` is gone)
 - `GET /api/counts`
-- `POST /api/status {id, status, note?}`
+- `POST /api/status {id, status, note?}` -> `{id, status, note, starred}`. Status `starred` is
+  an alias: it sets the star and leaves the status unchanged.
+- `POST /api/star {id, starred}` (starred a JSON boolean) -> `{id, status, note, starred}`;
+  404 for an unknown id, 422 for a bad body
 - `POST /api/find-more {source?, limit?, max_calls?}` -> runs the pipeline in a
   background task; `GET /api/jobs/{id}` for progress
 - `GET /api/brief/{id}` -> writes + returns the brief markdown
-- `POST /api/export-starred` -> writes `findings/starred.md`
+- `POST /api/export-starred` -> writes `findings/starred.md` (every starred project, whatever its
+  status)
 - Extras: `GET /api/jobs` (recent jobs, so a reloaded page resumes), `?format=json`
   on `/api/brief/{id}`. Local-only guards: Host must be 127.0.0.1/localhost, no
   cross-site `/api/` requests, JSON-only same-origin POSTs, strict CSP.

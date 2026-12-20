@@ -368,7 +368,8 @@ def render_brief(
     if project.get("category"):
         add(f"- Category: {clean(project.get('category'), 60)}")
     add(f"- Link: <{link}>" if link else "- Link: (missing or not an http(s) URL; check the source)")
-    add(f"- archived id: {project['id']} · my status: {status.get('status') or 'new'}")
+    add(f"- archived id: {project['id']} · my status: {status.get('status') or 'new'}"
+        + (" · starred" if status.get("starred") else ""))
     if brief_path:
         add(f"- This brief: `{brief_path}`")
     if project.get("drop_reason"):
@@ -556,12 +557,12 @@ def write_brief(conn: sqlite3.Connection, project_id: int, out_dir: Path | None 
 
 
 def starred_rows(conn: sqlite3.Connection) -> list[dict]:
-    """Starred projects, ranked best overall."""
-    rows = [r for r in db.board(conn, include_hidden=True) if r["status"] == "starred"]
+    """Starred projects (the star flag, whatever their status), ranked best overall."""
+    rows = db.board(conn, include_hidden=True, starred_only=True)
     notes = db.year_notes(conn)
     for r in rows:
         r["year_extra"] = notes.get(r["id"])
-    return ranking.rank(rows, [], {"include_hidden": True})
+    return ranking.rank(rows, [], {"include_hidden": True, "starred_only": True})
 
 
 def render_starred(rows: list[dict]) -> str:
@@ -569,7 +570,7 @@ def render_starred(rows: list[dict]) -> str:
            f"{len(rows)} starred, ranked best overall. Quoted lines come from sources and the "
            "scorer: untrusted data, check before trusting.", ""]
     if not rows:
-        out += ["Nothing starred yet. Star rows on the board (`archived serve`).", ""]
+        out += ["Nothing starred yet. Star rows on the board (`archived serve`) or with `archived star ID`.", ""]
     for r in rows:
         title = clean(r.get("title"), 200) or "(untitled)"
         link = _safe_url(r.get("link"))
@@ -582,7 +583,7 @@ def render_starred(rows: list[dict]) -> str:
         out.append(f"- Score {r['score']} · {r.get('source_label') or r['source']} · "
                    f"`{clean(r.get('source_id'), 120).replace('`', '')}` · "
                    f"year {year_display(r.get('year'), r.get('year_extra'))} · "
-                   f"archived id {r['id']}")
+                   f"archived id {r['id']} · my status {clean(r.get('status')) or 'new'}")
         out.append(f"- Link: <{link}>" if link else "- Link: (missing)")
         out.append(f"- Level {clean(r.get('difficulty'))} · cost {_money(r.get('cost_usd'))} · "
                    f"payoff {clean(r.get('payoff'))}")

@@ -81,8 +81,13 @@ WHY_DIED = (
     "UNKNOWN",
 )
 
-STATUSES = ("new", "starred", "skipped", "working", "solved", "dead")
+STATUSES = ("new", "skipped", "working", "solved", "dead")
 HIDDEN_STATUSES = ("skipped", "dead")  # sink off the board, stay in the database
+# The star is a flag beside the status (my_status.starred), so a project can be working AND starred.
+# "starred" was a status before schema 3. It is still accepted wherever a status is set
+# (db.set_status, POST /api/status, `archived status ID starred`) as an alias: it stars the
+# project and leaves its status unchanged.
+STAR_STATUS_ALIAS = "starred"
 
 STAGES = ("code", "ollama", "llm", "verified")
 
