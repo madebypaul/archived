@@ -52,7 +52,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 
 | backend | what it uses | setup |
 |---|---|---|
-| `claude-cli` | your **Claude subscription** through the `claude` CLI (`claude -p --model claude-haiku-5-5 --output-format json`, all tools off, nothing saved) | install Claude Code and log in once (`claude`); set `ARCHIVED_CLAUDE_BIN` if it is not on PATH |
+| `claude-cli` | your **Claude subscription** through the `claude` CLI (`claude -p --model claude-haiku-5-5 --output-format json`, all tools off, nothing saved) | install Claude Code and log in once (`claude`); set `ARCHIVED_CLAUDE_BIN` if it is not on PATH or in `~/.local/bin` |
 | `anthropic` | the official `anthropic` SDK (2.23.0 or newer); Message Batches for runs over 100 records | run `ant auth login`, or set `ANTHROPIC_API_KEY` |
 | `ollama` | a local model at `OLLAMA_URL` (`/api/chat`, JSON schema) | optional: `ollama pull llama3.1:8b` |
 | `none` | code-only cards from code signals, conservative defaults | nothing; the board works with no AI |
