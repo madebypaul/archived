@@ -26,7 +26,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - Python 3.11+.
 - `pip install -r requirements.txt` (or `pip install -e ".[dev,parquet,bigquery]"`).
 - Run it as `archived ...` (after `pip install -e .`) or `python3 -m archived ...`.
-- Tests: `pytest` (no network; about 380 tests, a few seconds).
+- Tests: `pytest` (no network; about 460 tests, a few seconds).
 
 ## .env
 
@@ -85,7 +85,8 @@ archived import --source S FILE [--max-calls 25]                  local bulk fil
 archived score [--source S] [--max-calls 25]                       score records with no current card (oldest first)
 archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
 archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
-             [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
+             [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
+             [--category C] [--search TEXT] [--all]
 archived brief ID                     findings/briefs/<id>-<slug>.md (the SOLVE brief)
 archived export-starred               findings/starred.md
 archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
@@ -99,7 +100,10 @@ archived counts                       scanned | dropped | scored | ranked (+ how
 - `--rank-by`: `overall`, `money`, `patent`, `recognition`, `cheapest`, `impact` (any mix).
 - `--years`: `1800-1950`, `1900-`, `--years=-1950` (up to 1950), `1900`;
   BCE as `500BCE-1950` or `--years=-500..1950`.
-- `--budget 1k` keeps cost <= $1,000 or unknown. `--all` shows skipped/dead too.
+- `--budget-min 100 --budget-max 1000` keeps costs from $100 to $1,000 (both inclusive; text
+  like `1,000` or `$250` works; min > max is swapped). Either flag hides rows whose cost is
+  unknown; with neither, every row stays. The old `--budget 1k` is refused (exit 2).
+- `--all` shows skipped/dead too.
 - Exit codes: 0 ok, 1 error (a run that reports an error, a malformed import file, a
   source unavailable), 2 bad usage, 3 missing part/package.
 
@@ -110,8 +114,12 @@ archived counts                       scanned | dropped | scored | ranked (+ how
   records stay in the DB with the reason.
 - **Stage 1, ollama (optional):** "is this junk?" for borderline records only.
 - **Stage 2, scorecard:** one call per record returns the whole ScoreCard as strict
-  JSON (no id or URL fields). Code signals (prize_usd, has_wikipedia, years_open,
-  CPC codes...) go in as facts and are stored in `evidence`, with one reason per field.
+  JSON (no id or URL fields), with a `market` score (can one person build and sell a
+  product, kit or service from it, first?) and a 2-3 sentence plain-English `summary`
+  (what it is, why it might be doable now; URLs removed, about 420 characters at most).
+  Payoff is one of `patent?`, `prize`, `name it`, `build`, `sell`. Code signals (prize_usd,
+  has_wikipedia, years_open, CPC codes...) go in as facts and are stored in `evidence`, with
+  one reason per field.
   `None` in a signal means unknown (the code-only scorer says "unknown", never false or 0).
   Source guidance is constant per kind of record; record values reach the model only as
   escaped data blocks.
@@ -121,6 +129,9 @@ archived counts                       scanned | dropped | scored | ranked (+ how
   touches a record's link.
 - Nothing re-runs: records dedupe on `(source, source_id)`; stage 2 skips records whose
   newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
+- Upgrading keeps your data: opening an older `findings/archived.db` adds the new columns in
+  place (old cards get an unknown market and an empty summary; the board shows their excerpt).
+  `archived score` re-scores old cards (new `PROMPT_VERSION`) and keeps the old ones.
 - Stage 2 is a queue, oldest record first. `find-more` and `import` spend their calls on
   records with no card yet (what earlier runs left over comes before what they just
   fetched) and report `unscored_left`; `archived score`, or "N unscored · score" in the
@@ -137,17 +148,21 @@ archived counts                       scanned | dropped | scored | ranked (+ how
 
 ## Ranking math
 
-- Fields: `solvable_now, proof, payout, ownable, recognition, impact, uncrowded, cheapness`.
+- Fields: `solvable_now, proof, payout, market, ownable, recognition, impact, uncrowded, cheapness`.
 - `uncrowded = 100 - crowded`.
 - `cheapness = clamp(200 - 50*log10(cost_usd), 0, 100)`: 100 at $100 or less, 50 at
   $1,000, 0 at $10,000+; unknown cost = 50.
 - `weights = 1.0 per field + the boosts of every chosen option`:
-  money +1 payout; patent +1 ownable; recognition +1 recognition, +0.5 proof;
-  cheapest +1 cheapness; impact +1 impact; overall = no boost.
+  money +1 payout and +1 market (prizes and build-and-sell); patent +1 ownable;
+  recognition +1 recognition, +0.5 proof; cheapest +1 cheapness; impact +1 impact;
+  overall = no boost.
+- Unknown market (cards scored before market existed): market is left out of that row's
+  mean, its weight removed from both sums; never counted as 0 or 50.
 - `score = floor(sum(w*v) / sum(w) + 0.5)` (half-up, identical in Python and the browser).
-- `patent` chosen and `obvious_combination` set: `ownable` is halved first.
+- `patent` chosen and `obvious_combination` set: `ownable` is halved first (market is not).
 - Ties: higher proof, then lower cost (unknown last), then title A-Z.
-- Filters: sources, years, difficulty, budget, category (one source only), search;
+- Filters: sources, years, difficulty, budget min/max (either bound drops unknown cost),
+  category (one source only), search;
   skipped/dead hidden unless asked. The UI re-ranks in the browser with the same math
   (it self-checks against Python's results on load).
 
@@ -175,7 +190,7 @@ archived counts                       scanned | dropped | scored | ranked (+ how
 
 ## Known limits
 
-- "Best overall" weighs all eight fields equally, so a famous, $0, huge-prize problem
+- "Best overall" weighs all nine fields equally, so a famous, $0, huge-prize problem
   (P vs NP) can rank first even with `solvable_now` near 0. Use the difficulty filter
   (easy, medium) until the ranking gets a feasibility gate.
 - The anthropic backend, `verify` (both backends) and Ollama have only been tested

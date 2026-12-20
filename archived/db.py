@@ -22,6 +22,7 @@ from archived import config
 from archived.models import (
     DIFFICULTY,
     HIDDEN_STATUSES,
+    NULLABLE_SCORE_FIELDS,
     PAYOFF,
     SCORE_FIELDS,
     SOURCE_LABELS,
@@ -33,9 +34,11 @@ from archived.models import (
     ScoreCard,
 )
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: scores.market (NULL on older cards) and scores.summary
 
-_SCORE_COLUMNS = ",\n  ".join(f"{f} INTEGER NOT NULL" for f in SCORE_FIELDS)
+_SCORE_COLUMNS = ",\n  ".join(
+    f"{f} INTEGER" if f in NULLABLE_SCORE_FIELDS else f"{f} INTEGER NOT NULL" for f in SCORE_FIELDS
+)
 
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS projects (
@@ -64,6 +67,7 @@ CREATE TABLE IF NOT EXISTS scores (
   why_line TEXT NOT NULL DEFAULT '',
   first_test TEXT NOT NULL DEFAULT '',
   physics_risk TEXT NOT NULL DEFAULT '',
+  summary TEXT NOT NULL DEFAULT '',
   obvious_combination INTEGER NOT NULL DEFAULT 0,
   evidence_json TEXT NOT NULL DEFAULT '{{}}',
   model TEXT NOT NULL DEFAULT '',
@@ -93,9 +97,19 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 """
 
-# The board-row keys, in the order the spec lists them.
+# Columns added after v1. connect() adds any that an existing database lacks (ALTER TABLE
+# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and "" summary.
+MIGRATIONS: dict[str, tuple[tuple[str, str], ...]] = {
+    "scores": (
+        ("market", "INTEGER"),
+        ("summary", "TEXT NOT NULL DEFAULT ''"),
+    ),
+}
+
+# The board-row keys, in the order the spec lists them. market may be None (old cards) and
+# summary may be "" (old and code-only cards: displays fall back to the excerpt).
 BOARD_KEYS = (
-    "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt",
+    "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary",
     "category", *SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died",
     "what_changed", "why_line", "first_test", "physics_risk", "obvious_combination",
     "evidence", "stage", "model", "status", "note",
@@ -123,9 +137,41 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     if str(path) != ":memory:":
         conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
+    migrate(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
+
+
+def _missing_columns(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
+    out = []
+    for table, columns in MIGRATIONS.items():
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+        out.extend((table, name, decl) for name, decl in columns if name not in have)
+    return out
+
+
+def migrate(conn: sqlite3.Connection) -> list[str]:
+    """Bring a database made by older code up to the current schema, in place.
+
+    Only adds columns (PRAGMA table_info, then ALTER TABLE ADD COLUMN); never drops or
+    rewrites a row. Safe to run on every connect and from several connections at once
+    (the check is repeated under a write lock). Returns the "table.column" names added.
+    """
+    if not _missing_columns(conn):
+        return []
+    added: list[str] = []
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for table, name, decl in _missing_columns(conn):  # re-check: another connection may have won
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+            added.append(f"{table}.{name}")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return added
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -313,15 +359,16 @@ def save_score(conn: sqlite3.Connection, card: ScoreCard) -> int:
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (card.project_id,)).fetchone() is None:
         raise KeyError(f"no project with id {card.project_id}")
     data = asdict(card)
-    subs = [_as_int(f, data[f], 0, 100) for f in SCORE_FIELDS]
+    subs = [None if f in NULLABLE_SCORE_FIELDS and data[f] is None else _as_int(f, data[f], 0, 100)
+            for f in SCORE_FIELDS]
     cost = None if data["cost_usd"] is None else _as_int("cost_usd", data["cost_usd"], 0, None)
     difficulty = _choice("difficulty", data["difficulty"], DIFFICULTY)
     payoff = _choice("payoff", data["payoff"], PAYOFF)
     why_died = _choice("why_it_died", data["why_it_died"], WHY_DIED)
     stage = _choice("stage", data["stage"], STAGES)
-    texts = [str(data[k] or "") for k in ("what_changed", "why_line", "first_test", "physics_risk")]
+    texts = [str(data[k] or "") for k in ("what_changed", "why_line", "first_test", "physics_risk", "summary")]
     cols = [*SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died", "what_changed",
-            "why_line", "first_test", "physics_risk", "obvious_combination", "evidence_json",
+            "why_line", "first_test", "physics_risk", "summary", "obvious_combination", "evidence_json",
             "model", "prompt_version", "stage", "scored_at"]
     values = [*subs, cost, difficulty, payoff, why_died, *texts,
               1 if data["obvious_combination"] else 0, _dumps(data["evidence"] or {}),
@@ -374,6 +421,7 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
         d["obvious_combination"] = bool(d["obvious_combination"])
         d["status"] = d.get("my_status") or "new"
         d["note"] = d.get("my_note")
+        d["summary"] = d.get("summary") or ""
         out.append({k: d.get(k) for k in BOARD_KEYS})
     return out
 

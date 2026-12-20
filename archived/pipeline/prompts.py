@@ -15,13 +15,15 @@ from typing import Any
 
 from archived.models import DIFFICULTY, PAYOFF, SCORE_FIELDS, SOURCE_LABELS, WHY_DIED, RawRecord
 
-PROMPT_VERSION = "score-v2-2026-12-20"  # v2: guidance block escaped, trust wording
+# v3: market sub-score, "sell" payoff, plain-English summary. v2: guidance block escaped, trust wording.
+PROMPT_VERSION = "score-v3-2026-12-20"
 VERIFY_VERSION = "verify-v1-2026-12-20"
 JUNK_VERSION = "junk-v1-2026-12-20"
-# Cards written by the code-only scorer (ARCHIVED_SCORER=none).
-CODE_VERSION = "code-v1-2026-12-20"
+# Cards written by the code-only scorer (ARCHIVED_SCORER=none). v2: market, empty summary.
+CODE_VERSION = "code-v2-2026-12-20"
 
 MAX_EXCERPT_CHARS = 6000
+SUMMARY_PROMPT_CHARS = 400  # asked of the model; validate.MAX_SUMMARY (420) is the hard cap
 REASON_FIELDS = (*SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died", "obvious_combination")
 
 # ----------------------------------------------------------------------------- scorecard
@@ -74,6 +76,12 @@ unambiguous, independently checkable result.
 present), or realistic market value of the result. 0 = none; 50 = modest market or a small prize; \
 90+ = large documented prize or a clearly large market. Do not assume a prize that the code signals \
 or the record do not document.
+- market: can ONE person build and sell a product, kit or service from this record, and get there \
+first? High = a clear buyer, cheap to make, no big incumbent; low = nothing to sell. 0 = nothing to \
+sell (most ciphers, sky plates and pure-math prize problems: a decipherment, a discovery or a proof \
+is not a product); 50 = a plausible niche product with real competition or an unclear buyer; 90+ = \
+an obvious buyer, cheap to make and ship, and no big company already selling it. Score the selling, \
+not the prize: a cash prize belongs in payout. Apply it to every kind of record.
 - ownable: could the person who does the work own something: a patentable improvement over an \
 expired patent, or a discovery they can name and publish first? 0 = nothing ownable (pure \
 reproduction of public art); 100 = a clear, specific, novel improvement or a nameable discovery.
@@ -94,8 +102,8 @@ and failed, a long shot.
 - payoff, exactly one of: "patent?" = a patentable improvement on an old (usually expired) patent \
 might exist (the "?" is deliberate: unproven); "prize" = a documented cash prize or bounty is the \
 main reward (only when code signals or the record document one); "name it" = a discovery or \
-decipherment you can name, publish and get credit for; "build" = something useful to build, use or \
-sell.
+decipherment you can name, publish and get credit for; "build" = something useful to build and \
+use; "sell" = make it and sell it (a product, kit or service one person could sell).
 - why_it_died, exactly one of: "MISSING_ENABLER" = it lacked sensing, control, simulation, \
 materials, fabrication or compute that now exists; "INPUT_PRICE_CHANGED" = it was uneconomic and an \
 input got much cheaper (e.g. cheap PV, cheap off-peak power); "MARKET_OR_REGULATION" = no market, \
@@ -110,10 +118,15 @@ worth pursuing.
 - physics_risk: one line on physical plausibility ("none", or the specific concern).
 - obvious_combination: true when the only idea is "old device + sensors/AI/modern control" with no \
 specific mechanism (patent examiners treat such combinations as obvious); otherwise false.
+- summary: 2-3 plain-English sentences that someone who is not an expert understands: what this \
+thing is, and why it might be doable now. No jargon (or explain a needed term in a few words), no \
+hype, no URLs, no identifiers, at most {SUMMARY_PROMPT_CHARS} characters. Describe only what the record \
+or the code signals support; if the record is too thin to say, say that plainly.
 - reasons: one line per field explaining the number or choice, citing the record or a code signal. \
 Give a reason for every key listed in the schema.
 
-Output rules: plain text values only, no markdown, no URLs, no identifiers. Keep every line short."""
+Output rules: plain text values only, no markdown, no URLs, no identifiers. Keep every line short \
+(the summary is the only field with more than one sentence)."""
 
 
 def _schema_int() -> dict:
@@ -144,6 +157,7 @@ SCORE_SCHEMA: dict[str, Any] = _obj({
     "first_test": _schema_text(),
     "physics_risk": _schema_text(),
     "obvious_combination": {"type": "boolean"},
+    "summary": _schema_text(),
     "reasons": _obj({f: _schema_text() for f in REASON_FIELDS}),
 })
 

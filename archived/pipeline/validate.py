@@ -22,6 +22,7 @@ from archived.pipeline.prompts import PRIZE_REALITY, REASON_FIELDS, VERIFY_FIELD
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 MAX_LINE = 300
 MAX_WHY_LINE = 140
+MAX_SUMMARY = 420  # the plain-English summary: 2-3 sentences (the prompt asks for at most 400)
 MAX_COST_USD = 100_000_000
 
 
@@ -51,6 +52,23 @@ def strip_urls(text: str, keep: Any = ()) -> str:
 def model_line(value: Any, max_len: int = MAX_LINE, keep: Any = ()) -> str:
     """One clean line of model text with unverified URLs removed."""
     return clean_line(strip_urls(clean_line(value, 4 * max_len), keep), max_len)
+
+
+def model_summary(value: Any, max_len: int = MAX_SUMMARY, keep: Any = ()) -> str:
+    """The scorer's plain-English summary: one clean paragraph, unverified URLs removed.
+
+    Too long: cut after the last full sentence that fits (when that keeps at least a third),
+    else at max_len with an ellipsis. Missing or empty -> "" (displays fall back to the excerpt).
+    """
+    text = clean_line(strip_urls(clean_line(value, 4 * max_len), keep), 4 * max_len)
+    if len(text) <= max_len:
+        return text
+    head = text[:max_len]
+    ends = [m.end() for m in re.finditer(r"[.!?](?=\s)", head + " ")]
+    cut = ends[-1] if ends else 0
+    if cut >= max_len // 3:
+        return head[:cut].rstrip()
+    return clean_line(text, max_len)
 
 
 def clean_line(value: Any, max_len: int = MAX_LINE) -> str:
@@ -120,6 +138,8 @@ _PAYOFF_ALIASES = {
     "prize": "prize", "bounty": "prize",
     "name it": "name it", "name_it": "name it", "nameit": "name it", "name-it": "name it",
     "build": "build", "build it": "build",
+    "sell": "sell", "sell it": "sell", "make and sell": "sell", "make it and sell it": "sell",
+    "build and sell": "sell",
 }
 
 
@@ -193,6 +213,7 @@ def validate_scorecard(raw: Any) -> dict[str, Any]:
     out["first_test"] = model_line(data.get("first_test"))
     out["physics_risk"] = model_line(data.get("physics_risk"))
     out["obvious_combination"] = _bool("obvious_combination", data.get("obvious_combination", False))
+    out["summary"] = model_summary(data.get("summary"))
     optional = tuple(f for f in REASON_FIELDS if f not in SCORE_FIELDS)
     out["reasons"] = _reasons(data.get("reasons"), SCORE_FIELDS, optional)
     # Physics-limited ideas are not solvable now, whatever else the model said.

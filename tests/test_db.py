@@ -14,8 +14,8 @@ from archived import db
 from archived.models import RawRecord, ScoreCard
 
 SPEC_BOARD_KEYS = {
-    "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "category",
-    "solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded", "cost_usd",
+    "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary", "category",
+    "solvable_now", "proof", "payout", "market", "ownable", "recognition", "impact", "crowded", "cost_usd",
     "difficulty", "payoff", "why_it_died", "what_changed", "why_line", "first_test",
     "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note",
 }
@@ -269,3 +269,177 @@ def test_year_notes_unscored_count_and_unscored_only(conn):
     ids = [p["id"] for p in db.projects_to_score(conn, "new", 10)]
     only_new = [p["id"] for p in db.projects_to_score(conn, "new", 10, unscored_only=True)]
     assert approx in ids and approx not in only_new and len(only_new) == 1
+
+
+def test_market_and_summary_roundtrip_and_null_market(conn):
+    a, _ = db.upsert_project(conn, rec(1))
+    b, _ = db.upsert_project(conn, rec(2))
+    db.save_score(conn, card(a, market=85, summary="A fog net. Cheap mesh makes it doable now."))
+    db.save_score(conn, card(b))  # no market given: an unknown market, stored as NULL
+    rows = {r["id"]: r for r in db.board(conn)}
+    assert rows[a]["market"] == 85 and rows[a]["summary"] == "A fog net. Cheap mesh makes it doable now."
+    assert rows[b]["market"] is None and rows[b]["summary"] == ""
+    assert db.latest_score(conn, b)["market"] is None
+    with pytest.raises(ValueError):
+        db.save_score(conn, card(a, market=101))
+    with pytest.raises(ValueError):
+        db.save_score(conn, card(a, proof=None))  # only market may be unknown
+
+
+# The CREATE statements of the first release (archived/db.py at v1, score columns rendered),
+# copied verbatim: the database a fresh install of that code made, before market and summary.
+OLD_SCHEMA_V1 = """
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY,
+  source TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  year INTEGER,
+  link TEXT NOT NULL,
+  excerpt TEXT NOT NULL DEFAULT '',
+  category TEXT,
+  extra_json TEXT NOT NULL DEFAULT '{}',
+  drop_reason TEXT,
+  fetched_at TEXT NOT NULL,
+  UNIQUE(source, source_id)
+);
+CREATE TABLE IF NOT EXISTS scores (
+  id INTEGER PRIMARY KEY,
+  project_id INTEGER NOT NULL REFERENCES projects(id),
+  solvable_now INTEGER NOT NULL,
+  proof INTEGER NOT NULL,
+  payout INTEGER NOT NULL,
+  ownable INTEGER NOT NULL,
+  recognition INTEGER NOT NULL,
+  impact INTEGER NOT NULL,
+  crowded INTEGER NOT NULL,
+  cost_usd INTEGER,
+  difficulty TEXT NOT NULL,
+  payoff TEXT NOT NULL,
+  why_it_died TEXT NOT NULL,
+  what_changed TEXT NOT NULL DEFAULT '',
+  why_line TEXT NOT NULL DEFAULT '',
+  first_test TEXT NOT NULL DEFAULT '',
+  physics_risk TEXT NOT NULL DEFAULT '',
+  obvious_combination INTEGER NOT NULL DEFAULT 0,
+  evidence_json TEXT NOT NULL DEFAULT '{}',
+  model TEXT NOT NULL DEFAULT '',
+  prompt_version TEXT NOT NULL DEFAULT '',
+  stage TEXT NOT NULL,
+  scored_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS scores_by_project ON scores(project_id, id);
+CREATE TABLE IF NOT EXISTS my_status (
+  project_id INTEGER PRIMARY KEY REFERENCES projects(id),
+  status TEXT NOT NULL,
+  note TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS source_state (
+  source TEXT PRIMARY KEY,
+  state_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS runs (
+  id INTEGER PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  command TEXT NOT NULL,
+  max_calls INTEGER NOT NULL,
+  calls_used INTEGER NOT NULL DEFAULT 0,
+  notes TEXT
+);
+PRAGMA user_version = 1;
+"""
+
+
+def _old_db(path):
+    """A findings DB made by the v1 code: two projects (one dropped), three cards, a status, state, a run."""
+    old = sqlite3.connect(str(path))
+    old.executescript(OLD_SCHEMA_V1)
+    old.executescript("""
+    INSERT INTO projects VALUES (1, 'patents', 'TEST-1', 'Old test record', 1930, 'https://example.org/test/1',
+      'old excerpt', 'cooling', '{"n": 1}', NULL, '2026-12-01T00:00:00+00:00');
+    INSERT INTO projects VALUES (2, 'ciphers', 'TEST-2', 'Dropped test record', NULL, 'https://example.org/test/2',
+      '', NULL, '{}', 'junk', '2026-12-01T00:00:00+00:00');
+    INSERT INTO scores VALUES (1, 1, 10, 20, 30, 40, 50, 60, 70, 140, 'easy', 'build', 'MISSING_ENABLER',
+      'old change', 'old why', 'old test', 'none', 0, '{"reasons": {"proof": "old"}}', 'old-model',
+      'score-v2-2026-12-20', 'llm', '2026-12-02T00:00:00+00:00');
+    INSERT INTO scores VALUES (2, 1, 11, 21, 31, 41, 51, 61, 71, NULL, 'hard', 'patent?', 'UNKNOWN',
+      '', 'newest old card', '', '', 1, '{}', 'old-model', 'score-v2-2026-12-20', 'verified',
+      '2026-12-03T00:00:00+00:00');
+    INSERT INTO scores VALUES (3, 2, 1, 1, 1, 1, 1, 1, 1, 0, 'easy', 'name it', 'UNKNOWN', '', 'x', '', '', 0,
+      '{}', 'code', 'code-v1-2026-12-20', 'code', '2026-12-02T00:00:00+00:00');
+    INSERT INTO my_status VALUES (1, 'starred', 'my old note', '2026-12-04T00:00:00+00:00');
+    INSERT INTO source_state VALUES ('patents', '{"cursor": 7}', '2026-12-04T00:00:00+00:00');
+    INSERT INTO runs VALUES (1, '2026-12-01T00:00:00+00:00', 'find-more', 25, 3, 'ok');
+    """)
+    old.commit()
+    before = {t: [tuple(r) for r in old.execute(f"SELECT * FROM {t} ORDER BY 1")]
+              for t in ("projects", "scores", "my_status", "source_state", "runs")}
+    old.close()
+    return before
+
+
+def test_old_schema_db_is_migrated_in_place_and_keeps_every_row(tmp_path):
+    path = tmp_path / "findings" / "archived.db"
+    path.parent.mkdir()
+    before = _old_db(path)
+
+    c = db.connect(path)
+    try:
+        cols = {r[1]: r for r in c.execute("PRAGMA table_info(scores)")}
+        assert "market" in cols and "summary" in cols
+        assert cols["market"][3] == 0  # NULL allowed: old cards have no market
+        assert cols["summary"][3] == 1 and cols["summary"][4] == "''"
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION
+        # every old row is still there, unchanged, with NULL market and "" summary added at the end
+        for table, rows in before.items():
+            now = [tuple(r) for r in c.execute(f"SELECT * FROM {table} ORDER BY 1")]
+            if table == "scores":
+                assert now == [(*r, None, "") for r in rows]
+            else:
+                assert now == rows, table
+        rows = db.board(c, include_hidden=True)
+        assert [r["id"] for r in rows] == [1]  # the dropped record stays off the board
+        r = rows[0]
+        assert r["why_line"] == "newest old card" and r["market"] is None and r["summary"] == ""
+        assert r["status"] == "starred" and r["note"] == "my old note" and r["obvious_combination"] is True
+        assert db.counts(c) == {"scanned": 2, "dropped": 1, "scored": 1, "ranked": 1}
+        assert db.get_source_state(c, "patents") == {"cursor": 7}
+        # new cards go in next to the old ones
+        db.save_score(c, card(1, market=60, summary="Plain words."))
+        assert db.board(c)[0]["market"] == 60 and len(db.score_history(c, 1)) == 3
+    finally:
+        c.close()
+
+    # connecting again (and migrate() itself) is a no-op on a current database
+    c = db.connect(path)
+    try:
+        assert db.migrate(c) == []
+        assert c.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 4
+    finally:
+        c.close()
+
+
+def test_migrate_reports_what_it_added(tmp_path):
+    path = tmp_path / "old.db"
+    _old_db(path)
+    raw = sqlite3.connect(str(path))
+    try:
+        assert db.migrate(raw) == ["scores.market", "scores.summary"]
+        assert db.migrate(raw) == []
+        assert raw.execute("SELECT COUNT(*) FROM scores WHERE market IS NULL AND summary = ''").fetchone()[0] == 3
+    finally:
+        raw.close()
+
+
+def test_two_connections_migrate_the_same_old_db(tmp_path):
+    path = tmp_path / "old.db"
+    _old_db(path)
+    first, second = sqlite3.connect(str(path), timeout=5), sqlite3.connect(str(path), timeout=5)
+    try:
+        assert db.migrate(first) == ["scores.market", "scores.summary"]
+        assert db.migrate(second) == []  # the re-check under the write lock sees the new columns
+    finally:
+        first.close()
+        second.close()

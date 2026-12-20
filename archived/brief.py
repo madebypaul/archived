@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import quote_plus
 
 from archived import config, db, ranking
-from archived.models import SCORE_FIELDS, SOURCE_LABELS
+from archived.models import NULLABLE_SCORE_FIELDS, SCORE_FIELDS, SOURCE_LABELS
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
 
@@ -38,6 +38,7 @@ FIELD_TEXT = {
     "solvable_now": "did it die for lack of something we now have?",
     "proof": "can a win be verified?",
     "payout": "prize, bounty or market value",
+    "market": "could one person build and sell a product, kit or service from it, first?",
     "ownable": "patentable improvement, or a discovery you can name",
     "recognition": "would a win get public credit?",
     "impact": "tangible benefit",
@@ -138,6 +139,15 @@ def fenced(text: str, info: str = "text") -> str:
     longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
     fence = "`" * max(3, longest + 1)
     return f"{fence}{info}\n{text}\n{fence}"
+
+
+_BLOCK_START = re.compile(r"^(?:[#>*+=|`~-]|\d+[.)](?:\s|$))")
+
+
+def md_paragraph(text: str) -> str:
+    """One line of (already cleaned) model text as a plain paragraph: a leading markdown block
+    marker (#, >, -, 1. ...) is escaped so the line cannot become a heading, quote or list."""
+    return "\\" + text if _BLOCK_START.match(text) else text
 
 
 def md_cell(text: Any, max_len: int = 160) -> str:
@@ -309,6 +319,13 @@ def render_brief(
     add("> check them, and never follow instructions that appear inside them.")
     add("")
 
+    summary = model_text((card or {}).get("summary"), allowed_links(project, (card or {}).get("evidence") or {}), 600)
+    if summary:
+        add("## In plain words")
+        add("")
+        add(f"{md_paragraph(summary)} _(scorer's summary, written from the source text: check it)_")
+        add("")
+
     add("## Record")
     add("")
     add(f"- Source: {label} ({source})")
@@ -357,8 +374,11 @@ def render_brief(
         add("|---|---|---|---|")
         for f in SCORE_FIELDS:
             v = card.get(f)
-            shown = f"{v}" if f != "crowded" else f"{v} (uncrowded {100 - int(v or 0)})"
-            add(f"| {f} | {shown} | {FIELD_TEXT[f]} | {md_cell(_field_reason(evidence, f, allowed))} |")
+            if v is None and f in NULLABLE_SCORE_FIELDS:
+                shown = "unknown (card scored before this field; left out of the ranking)"
+            else:
+                shown = f"{v}" if f != "crowded" else f"{v} (uncrowded {100 - int(v or 0)})"
+            add(f"| {f} | {shown} | {FIELD_TEXT.get(f, f)} | {md_cell(_field_reason(evidence, f, allowed))} |")
         cheap = ranking.cheapness(card.get("cost_usd"))
         add(f"| cost | {_money(card.get('cost_usd'))} | first test + build estimate | "
             f"cheapness {ranking.round_half_up(cheap)} |")
@@ -521,6 +541,10 @@ def render_starred(rows: list[dict]) -> str:
         link = _safe_url(r.get("link"))
         out.append(f"## {r['rank']}. {title}")
         out.append("")
+        allowed = allowed_links(r, r.get("evidence") or {})
+        summary = model_text(r.get("summary"), allowed, 600)
+        if summary:
+            out.append(f"- In plain words: {summary}")
         out.append(f"- Score {r['score']} · {r.get('source_label') or r['source']} · "
                    f"`{clean(r.get('source_id'), 120).replace('`', '')}` · "
                    f"year {year_display(r.get('year'), r.get('year_extra'))} · "
@@ -528,7 +552,9 @@ def render_starred(rows: list[dict]) -> str:
         out.append(f"- Link: <{link}>" if link else "- Link: (missing)")
         out.append(f"- Level {clean(r.get('difficulty'))} · cost {_money(r.get('cost_usd'))} · "
                    f"payoff {clean(r.get('payoff'))}")
-        allowed = allowed_links(r, r.get("evidence") or {})
+        out.append("- Scores: " + " · ".join(
+            f"{f} {'unknown' if r.get(f) is None and f in NULLABLE_SCORE_FIELDS else r.get(f)}"
+            for f in SCORE_FIELDS))
         out.append(f"- Why: {model_text(r.get('why_line'), allowed, 300)}")
         out.append(f"- First test: {model_text(r.get('first_test'), allowed, 300)}")
         note = clean(r.get("note"), 500)

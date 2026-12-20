@@ -84,6 +84,7 @@ def good(**kw):
     out.update(cost_usd=300, difficulty="medium", payoff="build", why_it_died="MISSING_ENABLER",
                what_changed="cheap microcontrollers", why_line="bench-testable with modern control",
                first_test="simulate the heat flow", physics_risk="none", obvious_combination=False,
+               summary="A test device from an old patent. Cheap modern control may make it work now.",
                reasons={f: f"reason for {f}" for f in (*SCORE_FIELDS, "cost_usd", "difficulty", "payoff",
                                                           "why_it_died", "obvious_combination")})
     out.update(kw)
@@ -195,7 +196,10 @@ def test_find_more_stages_and_summary(conn, monkeypatch):
     card = db.latest_score(conn, board[0]["id"])
     assert card["prompt_version"] == PROMPT_VERSION and card["stage"] == "llm" and card["model"] == "fake-model"
     assert card["evidence"]["reasons"]["proof"] == "reason for proof"
+    assert card["evidence"]["reasons"]["market"] == "reason for market"
     assert card["evidence"]["code_signals"] == {"has_wikipedia": False, "prize_usd": None}
+    assert card["market"] == 50 and board[0]["market"] == 50
+    assert card["summary"] == board[0]["summary"] == good()["summary"]
     assert db.get_source_state(conn, "patents") == {"offset": 4}
     # links and ids are the source's own, never the model's
     assert board[0]["link"] == "https://example.org/test/1"
@@ -275,6 +279,35 @@ def test_clamped_values_are_stored(conn, monkeypatch):
     assert card["proof"] == 100 and card["crowded"] == 0 and card["cost_usd"] == 1200
     assert card["payoff"] == "name it" and card["why_it_died"] == "PHYSICS_LIMITED"
     assert card["solvable_now"] == 5  # physics-limited is never solvable now
+
+
+def test_market_sell_and_summary_are_validated_and_stored(conn, monkeypatch):
+    long_summary = ("An old cooling box that needs no power. Cheap sensors now make it easy to test at home. "
+                    "See https://invented.example/kit for the kit. ") * 4
+    backend = FakeBackend(replies=[good(market=130, payoff="make it and sell it", summary=long_summary)])
+    use(monkeypatch, FakeSource(records=[rec(1)]), backend=backend)
+    stages.run_find_more(conn, "patents", 10, 25)
+    card = db.latest_score(conn, 1)
+    assert card["market"] == 100 and card["payoff"] == "sell"
+    assert "invented.example" not in card["summary"] and len(card["summary"]) <= 420
+    assert card["summary"].startswith("An old cooling box") and card["summary"].endswith(".")
+    _, _, schema = backend.calls[0]
+    assert "market" in schema["required"] and "summary" in schema["required"]
+    assert "sell" in schema["properties"]["payoff"]["enum"]
+
+
+def test_rescore_of_an_old_card_adds_market_and_keeps_the_old_card(conn, monkeypatch):
+    pid, _ = db.upsert_project(conn, rec(1))
+    db.save_score(conn, ScoreCard(project_id=pid, solvable_now=1, proof=1, payout=1, ownable=1, recognition=1,
+                                  impact=1, crowded=1, cost_usd=None, difficulty="hard", payoff="build",
+                                  why_it_died="UNKNOWN", what_changed="", why_line="old", first_test="",
+                                  physics_risk="", model="m", prompt_version="score-v2-2026-12-20", stage="llm"))
+    assert db.board(conn)[0]["market"] is None and db.board(conn)[0]["summary"] == ""
+    use(monkeypatch, FakeSource(), backend=FakeBackend())
+    assert stages.run_score(conn, 25)["scored"] == 1  # the prompt version changed: re-scored
+    history = db.score_history(conn, pid)
+    assert [c["market"] for c in history] == [None, 50] and history[0]["summary"] == ""
+    assert history[1]["prompt_version"] == PROMPT_VERSION == "score-v3-2026-12-20"
 
 
 # ----------------------------------------------------------------------------- sources
@@ -358,6 +391,8 @@ def test_none_backend_writes_code_cards_once(conn, monkeypatch):
     c1 = db.latest_score(conn, 1)
     assert c1["stage"] == "code" and c1["model"] == "code" and c1["prompt_version"] == CODE_VERSION
     assert c1["payout"] == 60 and c1["difficulty"] == "hard" and c1["cost_usd"] is None
+    assert c1["market"] == 30 and "unknown" in c1["evidence"]["reasons"]["market"]
+    assert c1["summary"] == ""  # code never writes a summary: the UI falls back to the excerpt
     assert db.latest_score(conn, 2)["payout"] == 15
     assert stages.run_score(conn, 25)["scored"] == 0  # nothing re-scored
     assert len(db.score_history(conn, 1)) == 1

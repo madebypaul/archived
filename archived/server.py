@@ -2,7 +2,7 @@
 to requests addressed to 127.0.0.1 / localhost (a DNS-rebinding guard).
 
     GET  /                        web/index.html (strict CSP, hashes of its inline blocks)
-    GET  /api/board?include_hidden=0
+    GET  /api/board?include_hidden=0&budget_min=&budget_max=   (budget bounds optional, USD, inclusive)
     GET  /api/weights             the ranking constants from archived.models (JS mirrors ranking.py)
     GET  /api/counts
     POST /api/status              {id, status, note?}
@@ -28,6 +28,11 @@ browser ranks with exactly the float Python uses (V8's Math.log10 and CPython's
 math.log10 differ in the last bit for a few costs; ranking.py ignores that key), and,
 for approximate dates ("18th century" stored as 1700), `year_approx` and `year_text`.
 /api/counts adds `unscored` (records waiting for a first scorecard).
+
+/api/board takes optional budget_min / budget_max (USD, inclusive, non-negative; min > max is
+swapped): with either one set, rows outside the range and rows with unknown cost are left
+out. Rows stay in id order (the browser ranks). A bad bound, or the old `budget` param, is a
+422 with a clear message.
 """
 
 from __future__ import annotations
@@ -341,13 +346,21 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
         return HTMLResponse(html, headers={"Content-Security-Policy": _csp_for(html)})
 
     @app.get("/api/board")
-    def api_board(include_hidden: bool = Query(False)) -> list[dict]:
+    def api_board(include_hidden: bool = Query(False), budget_min: str | None = Query(None),
+                  budget_max: str | None = Query(None), budget: str | None = Query(None)) -> list[dict]:
+        try:
+            ranking.refuse_old_budget(budget)  # the old param: a clear 422, not silently ignored
+            lo, hi = ranking.normalize_budget(budget_min, budget_max)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
         conn = connect()
         try:
             rows = db.board(conn, include_hidden=include_hidden)
             approx = db.year_notes(conn)
         finally:
             conn.close()
+        if lo is not None or hi is not None:
+            rows = [r for r in rows if ranking.within_budget(r.get("cost_usd"), lo, hi)]
         for r in rows:
             r["cheapness"] = ranking.cheapness(r.get("cost_usd"))
             note = approx.get(r["id"])

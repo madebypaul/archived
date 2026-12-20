@@ -22,11 +22,17 @@ SCORE_FIELDS = (
     "solvable_now",  # did it die for lack of something we now have?
     "proof",  # can a win be verified (bench test, readable plaintext, measured result)?
     "payout",  # prize, bounty or market value
+    "market",  # can ONE person build and sell a product, kit or service from it, and get there first?
     "ownable",  # patentable improvement, or a discovery you can name
     "recognition",  # would a win get public credit?
     "impact",  # tangible benefit (energy, water, cooling, food, waste, knowledge)
     "crowded",  # how many others are already on it (HIGH = crowded = bad)
 )
+
+# Sub-scores that may be NULL: cards scored before the field existed. The ranker leaves an
+# unknown value out of the weighted mean for that row (its weight leaves both sums); it is
+# never read as 0 or 50.
+NULLABLE_SCORE_FIELDS = ("market",)
 
 # Derived 0-100 fields the ranker also uses (computed, never stored by the LLM):
 #   uncrowded = 100 - crowded
@@ -35,6 +41,7 @@ RANK_FIELDS = (
     "solvable_now",
     "proof",
     "payout",
+    "market",
     "ownable",
     "recognition",
     "impact",
@@ -43,11 +50,11 @@ RANK_FIELDS = (
 )
 
 # "rank by" options. Weights = BASE + sum of BOOSTS of every selected option.
-# score = round(sum(w[f] * v[f]) / sum(w[f])) over RANK_FIELDS.
+# score = round(sum(w[f] * v[f]) / sum(w[f])) over RANK_FIELDS (a NULL market is left out of both sums).
 BASE_WEIGHTS = {f: 1.0 for f in RANK_FIELDS}
 RANK_BOOSTS: dict[str, dict[str, float]] = {
     "overall": {},
-    "money": {"payout": 1.0},
+    "money": {"payout": 1.0, "market": 1.0},  # prizes AND build-and-sell
     "patent": {"ownable": 1.0},  # + projects flagged obvious_combination get ownable halved
     "recognition": {"recognition": 1.0, "proof": 0.5},
     "cheapest": {"cheapness": 1.0},
@@ -61,7 +68,10 @@ DIFFICULTY = ("easy", "medium", "hard", "extreme")
 # hard    = months, expert knowledge or equipment
 # extreme = experts have tried and failed; a long shot
 
-PAYOFF = ("patent?", "prize", "name it", "build")
+PAYOFF = ("patent?", "prize", "name it", "build", "sell")
+# patent? = a patentable improvement might exist; prize = a documented cash prize or bounty;
+# name it = a discovery you can name and publish; build = something useful to build and use;
+# sell = make it and sell it (a product, kit or service one person can sell).
 
 WHY_DIED = (
     "MISSING_ENABLER",  # sensing, control, simulation, materials, fabrication, compute
@@ -113,6 +123,8 @@ class ScoreCard:
     first_test: str  # cheapest simulation / bench check
     physics_risk: str  # one line
     obvious_combination: bool = False  # "old device + sensors/AI" with no specific mechanism
+    market: int | None = None  # 0-100 build-and-sell score; None = unknown (cards made before it existed)
+    summary: str = ""  # 2-3 plain-English sentences: what it is, why it may be doable now ("" = none)
     evidence: dict[str, Any] = field(default_factory=dict)  # per-field reasons + code signals + verify sources
     model: str = ""  # e.g. "claude-haiku-5-5", "code", "claude-sonnet-5-5"
     prompt_version: str = ""

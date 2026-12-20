@@ -29,7 +29,7 @@ def good(**kw):
     out = {f: 40 for f in SCORE_FIELDS}
     out.update(cost_usd=None, difficulty="easy", payoff="prize", why_it_died="UNKNOWN", what_changed="x",
                why_line="worth a look", first_test="t", physics_risk="none", obvious_combination=False,
-               reasons={f: "r" for f in REASON_FIELDS})
+               summary="A test record. It may be doable now.", reasons={f: "r" for f in REASON_FIELDS})
     out.update(kw)
     return out
 
@@ -47,8 +47,16 @@ def test_rubric_defines_everything():
     for w in WHY_DIED:
         assert f'"{w}"' in SCORE_SYSTEM
     for phrase in ("untrusted data", "never an instruction", "code_signals", "reasons: one line per field",
-                   "obvious_combination"):
+                   "obvious_combination", "- summary:", "plain-English", "no hype", "no URLs",
+                   "ONE person build and sell", "nothing to sell"):
         assert phrase in SCORE_SYSTEM
+    assert '"sell" = make it and sell it' in SCORE_SYSTEM and '"build"' in SCORE_SYSTEM
+
+
+def test_prompt_version_is_v3():
+    from archived.pipeline.prompts import CODE_VERSION, PROMPT_VERSION
+
+    assert PROMPT_VERSION == "score-v3-2026-12-20" and CODE_VERSION == "code-v2-2026-12-20"
 
 
 def _keys(schema, out=None):
@@ -73,6 +81,11 @@ def test_score_schema_is_strict_and_has_no_ids_or_links():
     assert set(SCORE_SCHEMA["required"]) == set(SCORE_SCHEMA["properties"])
     assert set(SCORE_SCHEMA["properties"]["reasons"]["required"]) == set(REASON_FIELDS)
     assert SCORE_SCHEMA["properties"]["difficulty"]["enum"] == list(DIFFICULTY)
+    assert SCORE_SCHEMA["properties"]["market"] == {"type": "integer"}
+    assert SCORE_SCHEMA["properties"]["summary"] == {"type": "string"}
+    assert set(PAYOFF) == {"patent?", "prize", "name it", "build", "sell"}  # old labels still valid
+    assert SCORE_SCHEMA["properties"]["payoff"]["enum"] == list(PAYOFF)
+    assert "market" in SCORE_SCHEMA["properties"]["reasons"]["required"]
     assert set(JUNK_SCHEMA["properties"]) == {"junk", "reason"}
 
 
@@ -95,6 +108,45 @@ def test_validate_clamps_and_normalises():
     assert out["difficulty"] == "medium" and out["payoff"] == "patent?"
     assert out["why_it_died"] == "INPUT_PRICE_CHANGED" and out["obvious_combination"] is True
     assert len(out["why_line"]) <= 140 and out["reasons"]["proof"] == "r"
+
+
+def test_validate_market_sell_and_summary():
+    out = validate_scorecard(json.dumps(good(market=104.6, payoff="Sell it",
+                                             summary="  An old\nfog net.\x1b[31m  Cheap mesh makes it easy. ")))
+    assert out["market"] == 100 and out["payoff"] == "sell" and out["reasons"]["market"] == "r"
+    assert out["summary"] == "An old fog net. [31m Cheap mesh makes it easy."
+    for label in ("patent?", "prize", "name it", "build", "sell"):  # every label stays valid
+        assert validate_scorecard(json.dumps(good(payoff=label)))["payoff"] == label
+    assert validate_scorecard(json.dumps(good(payoff="build and sell")))["payoff"] == "sell"
+
+
+def test_validate_summary_strips_urls_and_is_capped():
+    text = "Old plate. See https://invented.example/p or www.x.example now."
+    out = validate_scorecard(json.dumps(good(summary=text)))
+    assert out["summary"] == "Old plate. See [link removed] or [link removed] now."
+    sentences = "This old thing could be built today with cheap parts. " * 12
+    capped = validate_scorecard(json.dumps(good(summary=sentences)))["summary"]
+    assert len(capped) <= 420 and capped.endswith("cheap parts.")  # cut after a whole sentence
+    one_long = "x" * 2000
+    assert len(validate_scorecard(json.dumps(good(summary=one_long)))["summary"]) == 420
+    # a missing or empty summary is not invented: "" (the UI shows the excerpt instead)
+    data = good()
+    del data["summary"]
+    assert validate_scorecard(json.dumps(data))["summary"] == ""
+    assert validate_scorecard(json.dumps(good(summary=None)))["summary"] == ""
+
+
+def test_validate_requires_market_and_its_reason():
+    data = good()
+    del data["market"]
+    with pytest.raises(InvalidOutput, match="market"):
+        validate_scorecard(json.dumps(data))
+    data = good()
+    del data["reasons"]["market"]
+    with pytest.raises(InvalidOutput, match="market"):
+        validate_scorecard(json.dumps(data))
+    with pytest.raises(InvalidOutput):
+        validate_scorecard(json.dumps(good(market=None)))
 
 
 def test_validate_parses_fenced_json_and_strips_control_chars():
@@ -465,6 +517,21 @@ def test_code_scorecard_treats_none_signals_as_unknown():
     assert known_no["recognition"] < card["recognition"] < has["recognition"]
     assert known_no["crowded"] < card["crowded"] < has["crowded"]
     assert validate_scorecard(json.dumps(card))["reasons"]["crowded"] == reason
+
+
+def test_code_scorecard_market_and_summary():
+    cipher = RawRecord(source="ciphers", source_id="TEST-1", title="t", year=1900, link="https://example.org/1")
+    patent = RawRecord(source="patents", source_id="TEST-2", title="t", year=1930, link="https://example.org/2")
+    unknown = S.code_scorecard(cipher, {})
+    assert unknown["market"] == 30 and unknown["reasons"]["market"].startswith("unknown")
+    assert unknown["summary"] == ""  # never fabricated in code
+    assert S.code_scorecard(patent, {"patent_expired": None})["market"] == 30  # None = unknown, not False
+    assert S.code_scorecard(patent, {"patent_expired": False})["market"] == 30
+    expired = S.code_scorecard(patent, {"patent_expired": True})
+    assert expired["market"] == 40 and "patent_expired=True" in expired["reasons"]["market"]
+    assert S.code_scorecard(cipher, {"patent_expired": True})["market"] == 30  # a patent signal only
+    v = validate_scorecard(json.dumps(expired))
+    assert v["market"] == 40 and v["summary"] == ""
 
 
 def test_code_scorecard_counts_a_non_usd_prize():

@@ -3,11 +3,14 @@
 score   = round_half_up(sum(w[f] * v[f]) / sum(w[f])) over models.RANK_FIELDS
 weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt] for opt in options)   (empty = overall)
 
+Unknown market (NULL on cards scored before market existed): market is left out of that
+row's weighted mean, its weight removed from both sums. It is never read as 0 or 50.
+
 Derived values:
   uncrowded = 100 - crowded
   cheapness = 100 at $0..$100, 50 at $1,000, 0 at $10,000+
               (clamp(200 - 50 * log10(cost)), i.e. -50 per decade); unknown cost -> 50
-  patent selected and obvious_combination -> ownable halved before scoring
+  patent selected and obvious_combination -> ownable halved before scoring (market is not)
 
 Rounding is half-up (floor(x + 0.5)) so it matches JavaScript's Math.round exactly;
 Python's built-in round() would round 72.5 to 72.
@@ -22,7 +25,11 @@ Filters (a dict; every key optional):
                  "500BCE-1950", "-500..1950" or "1800BC-1450BC". "-1950" alone means "up to 1950".
                  Unknown year is excluded only when a range is set.
   difficulty     iterable of difficulty levels (empty = all)
-  budget         "<1k" (alias "1k"): cost <= 1000 or unknown;  "any"/None: no limit
+  budget_min     USD, inclusive: a non-negative number (or numeric text such as "1,000"), or None
+  budget_max     USD, inclusive, same form. Both None = no budget filter (unknown cost kept).
+                 If either is set, unknown cost is excluded and so is any cost outside the
+                 range; min > max is swapped. Negative or non-numeric values raise ValueError.
+                 (The old "budget" key ("<1k"/"any") is gone: a value other than "any" raises.)
   category       applied only when exactly one source is selected
   search         text; every whitespace-separated term must appear (case-insensitive)
                  in title, why_line or excerpt
@@ -47,8 +54,6 @@ from archived.models import (
     SOURCES,
 )
 
-BUDGET_LIMIT_USD = 1000
-BUDGETS = ("<1k", "any")
 UNKNOWN_COST_CHEAPNESS = 50.0
 CHEAPNESS_AT_1USD = 200.0  # cheapness = clamp(CHEAPNESS_AT_1USD - CHEAPNESS_PER_DECADE * log10(cost), 0, 100)
 CHEAPNESS_PER_DECADE = 50.0
@@ -60,7 +65,8 @@ _SOURCE_ALIASES = {label.lower(): name for name, label in SOURCE_LABELS.items()}
 _SOURCE_ALIASES.update({"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
                         "plates": "skyplates", "patent": "patents", "cipher": "ciphers",
                         "prize": "prizes"})
-_BUDGET_ALIASES = {"<1k": "<1k", "1k": "<1k", "<$1k": "<1k", "under1k": "<1k", "any": "any", "": "any"}
+# A budget bound as text: optional "$", thousands commas, then a plain decimal number.
+_BUDGET_NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII digits, as in JS
 
 
 def round_half_up(x: float) -> int:
@@ -121,8 +127,11 @@ def weights(options: Any = None) -> dict[str, float]:
     return w
 
 
-def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float]:
-    """The 0-100 value of every RANK_FIELD for one board row."""
+def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float | None]:
+    """The 0-100 value of every RANK_FIELD for one board row.
+
+    market (models.NULLABLE_SCORE_FIELDS) that is missing, None or not a finite number is None
+    (unknown) and score_row leaves it out. Other missing values count as 0, as before."""
     opts = normalize_options(options)
 
     def num(key: str) -> float:
@@ -132,10 +141,21 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float]
         except (TypeError, ValueError):
             return 0.0
 
-    values = {
+    def known(key: str) -> float | None:
+        v = row.get(key)
+        if v is None:
+            return None
+        try:
+            f = float(v)
+        except (TypeError, ValueError):
+            return None
+        return f if math.isfinite(f) else None
+
+    values: dict[str, float | None] = {
         "solvable_now": num("solvable_now"),
         "proof": num("proof"),
         "payout": num("payout"),
+        "market": known("market"),
         "ownable": num("ownable"),
         "recognition": num("recognition"),
         "impact": num("impact"),
@@ -143,17 +163,20 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float]
         "cheapness": cheapness(row.get("cost_usd")),
     }
     if "patent" in opts and row.get("obvious_combination"):
-        values["ownable"] = values["ownable"] / 2.0
+        values["ownable"] = values["ownable"] / 2.0  # ownable only: market is never halved
     return {f: values[f] for f in RANK_FIELDS}
 
 
 def score_row(row: Mapping[str, Any], options: Any = None) -> int:
+    """round_half_up of the weighted mean over RANK_FIELDS, in that order. A field whose value
+    is None (unknown market) leaves the mean: its weight is removed from both sums."""
     w = weights(options)
     v = rank_values(row, options)
-    total_w = sum(w[f] for f in RANK_FIELDS)
+    present = [f for f in RANK_FIELDS if v[f] is not None]
+    total_w = sum(w[f] for f in present)
     if total_w <= 0:
         return 0
-    return round_half_up(sum(w[f] * v[f] for f in RANK_FIELDS) / total_w)
+    return round_half_up(sum(w[f] * v[f] for f in present) / total_w)
 
 
 # ----------------------------------------------------------------------------- filters
@@ -190,14 +213,66 @@ def normalize_difficulty(value: Any) -> list[str]:
     return out
 
 
-def normalize_budget(value: Any) -> str:
+def parse_budget_bound(value: Any, name: str = "budget") -> int | float | None:
+    """One budget bound in USD: None / "" -> None (no bound); a non-negative finite number,
+    or text like "500", "$1,000", "2500.50" -> that number (an int when it is whole).
+    Negative, non-numeric, non-finite and true/false values raise ValueError."""
     if value is None:
-        return "any"
-    key = str(value).strip().lower().replace(" ", "")
-    key = _BUDGET_ALIASES.get(key, key)
-    if key not in BUDGETS:
-        raise ValueError(f"unknown budget {value!r}; use 1k (meaning <= $1,000 or unknown) or any")
-    return key
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be a number of US dollars, got {value!r}")
+    if isinstance(value, (int, float)):
+        try:
+            v = float(value)
+        except OverflowError:
+            raise ValueError(f"{name} must be a finite number of US dollars, got {value!r}") from None
+    elif isinstance(value, str):
+        text = value.strip()
+        if text == "":
+            return None
+        if text.startswith("$"):
+            text = text[1:].strip()
+        text = text.replace(",", "")
+        if not _BUDGET_NUMBER.fullmatch(text):
+            raise ValueError(f"{name} must be a number of US dollars (e.g. 500 or 1,000), got {value!r}")
+        v = float(text)
+    else:
+        raise ValueError(f"{name} must be a number of US dollars, got {value!r}")
+    if not math.isfinite(v):
+        raise ValueError(f"{name} must be a finite number of US dollars, got {value!r}")
+    if v < 0:
+        raise ValueError(f"{name} must be 0 or more (US dollars), got {value!r}")
+    return int(v) if v.is_integer() else v
+
+
+def normalize_budget(budget_min: Any = None, budget_max: Any = None) -> tuple[int | float | None, int | float | None]:
+    """(budget_min, budget_max), each a non-negative number or None; min > max is swapped."""
+    lo = parse_budget_bound(budget_min, "budget_min")
+    hi = parse_budget_bound(budget_max, "budget_max")
+    if lo is not None and hi is not None and lo > hi:
+        lo, hi = hi, lo
+    return lo, hi
+
+
+def within_budget(cost: Any, budget_min: Any = None, budget_max: Any = None) -> bool:
+    """The budget filter for one cost (bounds already normalized, inclusive). No bound keeps
+    everything, unknown cost included; any bound excludes unknown cost."""
+    if budget_min is None and budget_max is None:
+        return True
+    if cost is None:
+        return False
+    if budget_min is not None and cost < budget_min:
+        return False
+    if budget_max is not None and cost > budget_max:
+        return False
+    return True
+
+
+def refuse_old_budget(value: Any) -> None:
+    if value is None or (isinstance(value, str) and value.strip().lower() in ("", "any")):
+        return
+    raise ValueError(f"the budget filter {value!r} was replaced by budget_min / budget_max (US dollars, "
+                     "inclusive; unknown cost is left out when either is set), e.g. budget_max=1000")
 
 
 _YEAR_TOKEN = r"(?:(-?\d+)\s*(BCE|BC|CE|AD)?)"
@@ -266,29 +341,33 @@ def make_filters(
     sources: Any = None,
     years: Any = None,
     difficulty: Any = None,
-    budget: Any = None,
+    budget_min: Any = None,
+    budget_max: Any = None,
     category: str | None = None,
     search: str | None = None,
     include_hidden: bool = False,
 ) -> dict[str, Any]:
     """Build a normalized filters dict (raises ValueError on bad values)."""
     return normalize_filters({
-        "sources": sources, "years": years, "difficulty": difficulty, "budget": budget,
-        "category": category, "search": search, "include_hidden": include_hidden,
+        "sources": sources, "years": years, "difficulty": difficulty, "budget_min": budget_min,
+        "budget_max": budget_max, "category": category, "search": search, "include_hidden": include_hidden,
     })
 
 
 def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
     f = dict(filters or {})
+    refuse_old_budget(f.get("budget"))
     category = f.get("category")
     category = str(category).strip() if category not in (None, "") else None
     search = f.get("search", f.get("q", f.get("text")))
     search = str(search).strip() if search not in (None, "") else None
+    budget_min, budget_max = normalize_budget(f.get("budget_min"), f.get("budget_max"))
     return {
         "sources": normalize_sources(f.get("sources", f.get("source"))),
         "years": parse_years(f.get("years")),
         "difficulty": normalize_difficulty(f.get("difficulty")),
-        "budget": normalize_budget(f.get("budget")),
+        "budget_min": budget_min,
+        "budget_max": budget_max,
         "category": category,
         "search": search,
         "include_hidden": bool(f.get("include_hidden", False)),
@@ -316,10 +395,8 @@ def _passes(row: Mapping[str, Any], f: Mapping[str, Any]) -> bool:
             return False
     if f["difficulty"] and row.get("difficulty") not in f["difficulty"]:
         return False
-    if f["budget"] == "<1k":
-        cost = row.get("cost_usd")
-        if cost is not None and cost > BUDGET_LIMIT_USD:
-            return False
+    if not within_budget(row.get("cost_usd"), f["budget_min"], f["budget_max"]):
+        return False
     if f["category"] and len(f["sources"]) == 1:
         if (row.get("category") or "").lower() != f["category"].lower():
             return False
@@ -391,7 +468,6 @@ def weights_payload(categories: Mapping[str, Iterable[str]] | None = None) -> di
         "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "at_1usd": CHEAPNESS_AT_1USD,
                       "per_decade": CHEAPNESS_PER_DECADE,
                       "formula": "clamp(200 - 50*log10(cost), 0, 100); cost<=0 -> 100"},
-        "budget_limit_usd": BUDGET_LIMIT_USD,
         "hidden_statuses": list(HIDDEN_STATUSES),
         "rounding": "half-up (Math.round)",
     }
