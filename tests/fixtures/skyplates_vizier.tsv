@@ -1,0 +1,8 @@
+#
+# VizieR ASU-TSV style layout (test fixture; values copied from Tang 2012 thesis pages 53, 158, 164)
+#
+name	_RAJ2000	_DEJ2000	year	category	url
+	"h:m:s"	"d:m:s"	yr		
+----------------------	----------	---------	----	-------	---
+DASCH J075445.9+164141	07 54 45.9	+16 41 41	1930	dimming	https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=53
+K4644922	19:15:12.1	+39:42:50	1890	fading	https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=158
