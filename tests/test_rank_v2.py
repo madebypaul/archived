@@ -271,8 +271,8 @@ def test_all_sources_are_interleaved_round_robin(conn):
         db.upsert_project(conn, rec(i, source="ciphers"))  # ids 6-8
     db.upsert_project(conn, rec(1, source="prizes"))  # id 9
     got = db.projects_to_score(conn, "v", 100)
-    assert [p["source"] for p in got] == ["patents", "ciphers", "prizes", "patents", "ciphers",
-                                          "patents", "ciphers", "patents", "patents"]
+    assert [p["source"] for p in got] == ["ciphers", "prizes", "patents", "ciphers", "patents",
+                                          "ciphers", "patents", "patents", "patents"]
     only = db.projects_to_score(conn, "v", 100, source="patents")
     assert [p["id"] for p in only] == [1, 2, 3, 4, 5]  # one source: its own order
 

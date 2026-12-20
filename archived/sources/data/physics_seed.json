@@ -24,27 +24,6 @@
    }
   },
   {
-   "source_id": "enwiki:1211349",
-   "title": "Wow! signal",
-   "year": 1977,
-   "link": "https://en.wikipedia.org/wiki/Wow!_signal",
-   "category": "astronomy",
-   "excerpt": "The Wow! signal was a strong narrowband radio signal detected on August 15, 1977, by Ohio State University's Big Ear radio telescope in the United States, then used to support the search for extraterrestrial intelligence. The signal appeared to come from the direction of the constellation Sagittarius and bore expected hallmarks of extraterrestrial origin. Astronomer Jerry R. Ehman discovered the anomaly a few days later while reviewing the recorded data.",
-   "verified_url": "https://en.wikipedia.org/wiki/Wow!_signal",
-   "verified_on": "2026-12-20",
-   "extra": {
-    "origin_source": "wikipedia",
-    "found_via": "Category:Unsolved problems in astronomy",
-    "pageid": 1211349,
-    "page_title": "Wow! signal",
-    "has_wikipedia": true,
-    "wikidata_id": "Q33297",
-    "year_text": "category: 1977 in Ohio",
-    "year_approx": false,
-    "open_text": "Despite numerous follow-up searches and hypotheses (including brief consideration of reflections from space debris, interstellar scintillation, and comet hydrogen clouds), the signal has never recurred, and no explanation, terrestrial or otherwise, has been confirmed."
-   }
-  },
-  {
    "source_id": "enwiki:440959",
    "title": "Mpemba effect",
    "year": 1969,
@@ -62,48 +41,6 @@
     "wikidata_id": "Q723510",
     "year_text": "category: 1969 in Tanzania",
     "year_approx": false
-   }
-  },
-  {
-   "source_id": "enwiki:40408388",
-   "title": "Fast radio burst",
-   "year": 2007,
-   "link": "https://en.wikipedia.org/wiki/Fast_radio_burst",
-   "category": "astronomy",
-   "excerpt": "In radio astronomy, a fast radio burst (FRB) is a transient radio wave caused by a high-energy astrophysical process that is not yet understood. The duration of an FRB is typically around a few milliseconds, although ultra-fast radio bursts may only last 15 microseconds or less. Astronomers estimate the average FRB releases as much energy in a millisecond as the Sun puts out in three days.",
-   "verified_url": "https://en.wikipedia.org/wiki/Fast_radio_burst",
-   "verified_on": "2026-12-20",
-   "extra": {
-    "origin_source": "wikipedia",
-    "found_via": "Category:Unsolved problems in astronomy",
-    "pageid": 40408388,
-    "page_title": "Fast radio burst",
-    "has_wikipedia": true,
-    "wikidata_id": "Q15809070",
-    "year_text": "...FRB was discovered by Duncan Lorimer and his student David Narkevic in 2007",
-    "year_approx": false,
-    "open_text": "In radio astronomy, a fast radio burst (FRB) is a transient radio wave caused by a high-energy astrophysical process that is not yet understood."
-   }
-  },
-  {
-   "source_id": "enwiki:48217770",
-   "title": "Tabby's Star",
-   "year": 2011,
-   "link": "https://en.wikipedia.org/wiki/Tabby%27s_Star",
-   "category": "astronomy",
-   "excerpt": "Tabby's Star or Boyajian's Star (designated as KIC 8462852 in the Kepler Input Catalog) is a binary star in the constellation Cygnus approximately 1,470 light-years (450 parsecs) from Earth. The system is composed of an F-type main-sequence star and a red dwarf companion. Unusual light fluctuations of Tabby's Star, including up to a 22% dimming in brightness, were discovered by citizen scientists as part of the Planet Hunters project.",
-   "verified_url": "https://en.wikipedia.org/wiki/Tabby%27s_Star",
-   "verified_on": "2026-12-20",
-   "extra": {
-    "origin_source": "wikipedia",
-    "found_via": "Category:Unsolved problems in astronomy",
-    "pageid": 48217770,
-    "page_title": "Tabby's Star",
-    "has_wikipedia": true,
-    "wikidata_id": "Q21104086",
-    "year_text": "category: Stars discovered in 2011",
-    "year_approx": false,
-    "open_text": "Several hypotheses have been proposed to explain the star's large irregular changes in brightness, but as of 2024, none of them fully explain all aspects of the resulting light curve."
    }
   },
   {
@@ -166,26 +103,6 @@
     "year_text": "first discovered in 1934",
     "year_approx": false,
     "open_text": "The exact mechanism behind sonoluminescence remains unknown, with various hypotheses including hotspot, bremsstrahlung, and collision-induced radiation."
-   }
-  },
-  {
-   "source_id": "enwiki:2202381",
-   "title": "Faint young Sun paradox",
-   "year": 1972,
-   "link": "https://en.wikipedia.org/wiki/Faint_young_Sun_paradox",
-   "category": "astronomy",
-   "excerpt": "The faint young Sun paradox or faint young Sun problem describes the apparent contradiction between observations of liquid water early in Earth's history and the astrophysical expectation that the Sun's output would have been only 70 percent as intense during that epoch as it is during the modern epoch.",
-   "verified_url": "https://en.wikipedia.org/wiki/Faint_young_Sun_paradox",
-   "verified_on": "2026-12-20",
-   "extra": {
-    "origin_source": "wikipedia",
-    "found_via": "Category:Unsolved problems in astronomy",
-    "pageid": 2202381,
-    "page_title": "Faint young Sun paradox",
-    "has_wikipedia": true,
-    "wikidata_id": "Q686707",
-    "year_text": "category: 1972 in science",
-    "year_approx": false
    }
   },
   {

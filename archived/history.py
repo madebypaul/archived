@@ -1,8 +1,8 @@
 """The history view: every kept record, scored or not, oldest first.
 
 The board (db.board) ranks what has a scorecard. This is the other way in: the whole
-archive on a timeline, with counts per source, century and decade. Read only, no model
-calls, no network.
+archive on a timeline, with counts per source and era. Read only, no model calls, no
+network.
 """
 
 from __future__ import annotations
@@ -11,34 +11,16 @@ import sqlite3
 from collections import Counter
 from typing import Any
 
-from archived import db
+from archived import db, hunt
 from archived.models import SOURCE_LABELS, SOURCES
 
 MAX_LIMIT = 500
 DEFAULT_LIMIT = 200
 
 
-def century(year: int) -> int:
-    """The hundred a year falls in, by its leading digits: 1870 -> 1800, -1850 -> -1800.
-    Years 1-99 and 99-1 BC are their own two groups: 0 and -1."""
-    if -100 < year < 0:
-        return -1
-    return int(year / 100) * 100
-
-
-def century_bounds(key: int) -> tuple[int, int]:
-    """First and last year of a century() group, earliest first."""
-    if key == -1:
-        return (-99, -1)
-    return (key - 99, key) if key < 0 else (key, key + 99)
-
-
-def century_label(key: int) -> str:
-    if key == 0:
-        return "1-99"
-    if key == -1:
-        return "99-1 BC"
-    return f"{-key}s BC" if key < 0 else f"{key}s"
+# the jumps beside the year boxes: (label, first year, last year), None = open
+ERAS = (("before 1800", None, 1799), ("1800s", 1800, 1899), ("1900-1949", 1900, 1949),
+        ("1950-1999", 1950, 1999), ("2000 on", 2000, None))
 
 
 def _like(word: str) -> str:
@@ -56,39 +38,38 @@ def _matches(conn: sqlite3.Connection, q: str) -> list[tuple[int, str, int | Non
     return sorted(rows, key=lambda r: (r[2] is None, r[2] or 0, r[0]))
 
 
-def _periods(years: dict[int | None, int]) -> list[dict]:
-    """Centuries in time order, undated last."""
-    groups: dict[int, int] = {}
-    for year, n in years.items():
-        if year is not None:
-            groups[century(year)] = groups.get(century(year), 0) + n
-    out = []
-    for key in sorted(groups, key=lambda k: century_bounds(k)[0]):
-        lo, hi = century_bounds(key)
-        out.append({"label": century_label(key), "from": lo, "to": hi, "count": groups[key]})
-    if years.get(None):
-        out.append({"label": "undated", "from": None, "to": None, "count": years[None]})
-    return out
+def _within(year: int | None, lo: int | None, hi: int | None) -> bool:
+    return year is not None and (lo is None or year >= lo) and (hi is None or year <= hi)
 
 
-def _decades(years: dict[int | None, int], key: int) -> list[dict]:
-    """The decades of one century that hold anything. BC centuries stay whole."""
-    if key < 0:
-        return []
-    groups: dict[int, int] = {}
-    for year, n in years.items():
-        if year is not None and century(year) == key:
-            groups[year // 10 * 10] = groups.get(year // 10 * 10, 0) + n
-    return [{"label": f"{d}s" if d else "1-9", "from": d or 1, "to": d + 9, "count": groups[d]} for d in sorted(groups)]
+def _eras(years: dict[int | None, int]) -> list[dict]:
+    """The eras that hold anything, in time order, undated last."""
+    out = [{"label": label, "from": lo, "to": hi, "count": sum(n for y, n in years.items() if _within(y, lo, hi))}
+           for label, lo, hi in ERAS]
+    out.append({"label": "undated", "from": None, "to": None, "count": years.get(None, 0)})
+    return [e for e in out if e["count"]]
+
+
+def _sources(source: str | None) -> tuple[str, ...]:
+    """"math,physics" -> both; nothing -> every source; "none" -> no source at all."""
+    if not source:
+        return SOURCES
+    if source == "none":
+        return ()
+    names = tuple(source.split(","))
+    for name in names:
+        if name not in SOURCES:
+            raise ValueError(f"unknown source {name!r}; use one of {', '.join(SOURCES)}")
+    return names
 
 
 def timeline(conn: sqlite3.Connection, *, source: str | None = None, year_from: int | None = None,
-             year_to: int | None = None, undated: bool = False, q: str = "",
+             year_to: int | None = None, undated: bool = False, q: str = "", only_hunt: bool = False,
              offset: int = 0, limit: int = DEFAULT_LIMIT) -> dict:
     """One page of records plus the counts to browse by. Each count applies every other
-    filter, so a source's number is what picking it would show."""
-    if source and source not in SOURCES:
-        raise ValueError(f"unknown source {source!r}; use one of {', '.join(SOURCES)}")
+    filter, so a source's number is what picking it would show. source takes several names,
+    comma separated; only_hunt keeps the scored records that pass hunt.in_hunt."""
+    sources = _sources(source)
     if not 1 <= limit <= MAX_LIMIT or offset < 0:
         raise ValueError(f"limit must be 1-{MAX_LIMIT} and offset 0 or more")
     if year_from is not None and year_to is not None and year_from > year_to:
@@ -97,17 +78,16 @@ def timeline(conn: sqlite3.Connection, *, source: str | None = None, year_from: 
     def in_years(year: int | None) -> bool:
         if undated:
             return year is None
-        if year_from is None and year_to is None:
-            return True
-        return year is not None and (year_from is None or year >= year_from) and (year_to is None or year <= year_to)
+        return (year_from is None and year_to is None) or _within(year, year_from, year_to)
 
     found = _matches(conn, q)
-    picked = [r[0] for r in found if (not source or r[1] == source) and in_years(r[2])]
+    if only_hunt:
+        keep = {r["id"] for r in db.board(conn) if hunt.in_hunt(r)}
+        found = [r for r in found if r[0] in keep]
+    picked = [r[0] for r in found if r[1] in sources and in_years(r[2])]
     by_source = Counter(r[1] for r in found if in_years(r[2]))
-    years = Counter(r[2] for r in found if not source or r[1] == source)
-    dated = [r[2] for r in found if r[2] is not None and (not source or r[1] == source) and in_years(r[2])]
-    one = (not undated and year_from is not None and year_to is not None
-           and century(year_from) == century(year_to))
+    years = Counter(r[2] for r in found if r[1] in sources)
+    dated = [r[2] for r in found if r[2] is not None and r[1] in sources and in_years(r[2])]
     return {
         "total": len(picked),
         "offset": offset,
@@ -116,8 +96,7 @@ def timeline(conn: sqlite3.Connection, *, source: str | None = None, year_from: 
         "rows": _rows(conn, picked[offset:offset + limit]),
         "sources": [{"source": s, "label": SOURCE_LABELS.get(s, s.upper()), "count": by_source[s]}
                     for s in SOURCES if by_source.get(s)],
-        "centuries": _periods(years),
-        "decades": _decades(years, century(year_from)) if one else [],
+        "eras": _eras(years),
     }
 
 

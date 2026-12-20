@@ -74,9 +74,11 @@ CHEAPNESS_PER_DECADE = 50.0
 _OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
                    "all": "overall", "cheap": "cheapest", "patents": "patent"}
 _SOURCE_ALIASES = {label.lower(): name for name, label in SOURCE_LABELS.items()}
-_SOURCE_ALIASES.update({"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
-                        "plates": "skyplates", "patent": "patents", "cipher": "ciphers",
-                        "prize": "prizes"})
+_SOURCE_ALIASES.update({"sky plates": "astronomy", "sky-plates": "astronomy", "skyplates": "astronomy",
+                        "skyplate": "astronomy", "sky plate": "astronomy", "plates": "astronomy", "space": "astronomy",
+                        "lost languages": "languages", "lost language": "languages", "scripts": "languages",
+                        "patent": "patents", "cipher": "ciphers", "prize": "prizes", "maths": "math",
+                        "mathematics": "math"})
 # A budget bound as text: optional "$", thousands commas, then a plain decimal number.
 _BUDGET_NUMBER = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")  # ASCII digits, as in JS
 

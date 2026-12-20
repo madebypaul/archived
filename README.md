@@ -1,14 +1,15 @@
 # archived
 
 A private, local index of old problems that modern tools may now solve: expired
-patents, unsolved historical ciphers, open prize problems, unexplained physics, open medical
-questions and a century of sky plates.
+patents, unsolved ciphers, lost languages, open mathematics, prize problems, physics and
+astronomy nobody could explain, and open medical questions. The best ones are the forgotten
+ones: written down decades ago, left open, and within reach of today's tools.
 
 - It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
 - It **does not solve** anything. Solving happens separately, started from a SOLVE
   brief (`archived brief ID`).
 - It has two ways in: the **board** (what is worth trying, best first) and the **history**
-  view (every record kept, scored or not, oldest first, by century and decade).
+  view (every record kept, scored or not, oldest first, by era or by the years you type).
 - Vision and what comes next: [docs/ROADMAP.md](docs/ROADMAP.md). Project rules:
   [docs/RULES.md](docs/RULES.md).
 - Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference: the approved
@@ -155,10 +156,11 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
                              [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
 ```
 
-- `--source` takes `patents`, `ciphers`, `prizes`, `physics`, `medical`, `skyplates` (or
-  `sky plates`). The medical source is stored as `medicine`; both names work. On `top`/`verify` it can repeat or be a comma list. Without it, `find-more`
-  splits `--limit` across all sources but sky plates and skips the unreachable ones. Sky plates
-  come only when named, and the board shows them only when ticked.
+- `--source` takes `math`, `physics`, `astronomy`, `medical`, `ciphers`, `languages`, `prizes`,
+  `patents`. The medical source is stored as `medicine`; both names work, and so does the old
+  name `sky plates` for astronomy. On `top`/`verify` it can repeat or be a comma list. Without
+  it, `find-more` splits `--limit` across all sources but patents and skips the unreachable
+  ones, and `score` leaves patents out too. Patents come only when named.
 - `--rank-by`: `overall`, `money`, `patent`, `recognition`, `cheapest`, `impact` (any mix).
 - `--years`: `1800-1950`, `1900-`, `--years=-1950` (up to 1950), `1900`;
   BCE as `500BCE-1950` or `--years=-500..1950`.
@@ -180,11 +182,23 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 (16 to 256 px; served at `/favicon.ico`). For a Windows desktop shortcut, point its icon at
 `archived\web\archived.ico`. After changing the grid, run `python -m archived.icon`.
 
+## Only the hunt
+
+- The board opens on the hunt: projects worth winning (money, credit or use at 50 or more) that are
+  not crowded (75 or less), however hard. Old patents count on money alone. The rule is in
+  `archived/hunt.py`; it never changes a score.
+- `LATER` marks the ones today's tools barely move (solvable now under 30). They stay for the day a
+  stronger model comes along, and rank low until then.
+- The line above the list says how many are hidden; `show them`, or unticking `only the hunt`,
+  lists everything. What you starred or marked always stays, and search reaches every project.
+- A source or level that is unticked is off the list. Near-copies (one title, one source) fold
+  into the best one.
+
 ## History view
 
-- The `history` link on the board opens every record kept, scored or not, oldest first, in
-  centuries and decades, with a count for each source. Search, source and years narrow it.
-- `GET /api/history?source=&from=&to=&undated=0&q=&offset=0&limit=200` serves it, and
+- The `history` link on the board opens every record kept, scored or not, oldest first. Type a
+  year or two in the boxes, or pick an era; search, the sources and `only the hunt` narrow it too.
+- `GET /api/history?source=math,physics&from=&to=&undated=0&q=&hunt=0&offset=0&limit=200` serves it, and
   `GET /api/project/{id}` serves one record. Read only: no model calls, no network.
 
 ## Backup and export
@@ -306,9 +320,11 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 | patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates), or one query on the optional compact cache (`archived patents build-cache`, `ARCHIVED_BQ_CACHE_TABLE`). **Not yet run against real BigQuery** (neither the fetch nor the cache build): the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
 | ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Rows the list marks Solved are skipped before they count toward `--limit`; a page naming no cipher, code or script is dropped. Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
 | prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 19-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards, XPRIZE Healthspan and Quantum Applications, Discovered Materials, Hutter Prize, ARC-AGI-3, Vesuvius Challenge); `import` YAML/JSON/JSONL/CSV/Parquet |
-| physics | works: Wikipedia categories (unsolved problems in physics and astronomy, ghost lights, unidentified sounds, anomalous weather). Pages about people, places, instruments and solved cases are dropped. | no | 17-entry verified seed (`physics_seed.json`); `fetch` falls back to it when offline |
+| math | works: the open Erdős problems that carry no prize (same database and Lean files as prizes; those with money stay under prizes). Ones a finite computation would settle come first, then the least discussed. Famous conjectures are left out. | no | 20-entry verified seed (`math_seed.json`) |
+| physics | works: old laboratory reports first (OSTI.gov, 1940 to 1975, only where the abstract itself says something went unexplained), then Wikipedia categories (unsolved problems in physics, ghost lights, unidentified sounds, anomalous weather). Pages about people, places, instruments and solved cases are dropped. | no | 13-entry verified seed (`physics_seed.json`); `fetch` falls back to it when offline |
 | medical | works: a picked list of major diseases without a reliable cure (cancers, brain, infections, immune system, ME/CFS), plus Wikipedia categories (illnesses and syndromes of unknown cause, unsolved problems in biology and neuroscience, abandoned drugs). Desk research only, not medical advice: anything that would need testing on people is scored as out of reach. | no | 13-entry verified seed (`medicine_seed.json`); `fetch` falls back to it when offline |
-| skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
+| languages | works: Wikipedia (undeciphered scripts and the inscriptions written in them, extinct languages nobody can place). Languages still spoken are dropped. The supply is small: about 200. Slow on purpose. | no | 8-entry verified seed (`languages_seed.json`) |
+| astronomy | works: old reports about the sky (OSTI.gov, as for physics), Wikipedia's unsolved problems in astronomy, then Harvard's scanned plates. DASCH publishes no candidate list, so the plate part emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 4-entry verified seed (`astronomy_seed.json`) + 15 plate entries (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
 
 ## Known limits
 

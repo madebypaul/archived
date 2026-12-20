@@ -12,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from archived import db, history, server
-from archived.models import RawRecord
+from archived.models import DIFFICULTY, PAYOFF, WHY_DIED, RawRecord, ScoreCard
 
 BASE = "http://127.0.0.1:8787"
 ROWS = [  # (source, title, year, extra)
@@ -40,6 +40,12 @@ def conn(tmp_path, monkeypatch):
     conn.close()
 
 
+def save_score(conn, project_id: int, values: dict) -> None:
+    db.save_score(conn, ScoreCard(project_id=project_id, cost_usd=None, difficulty=DIFFICULTY[0], payoff=PAYOFF[0],
+                                  why_it_died=WHY_DIED[0], what_changed="", why_line="", first_test="", physics_risk="",
+                                  **values))
+
+
 def titles(page: dict) -> list[str]:
     return [r["title"] for r in page["rows"]]
 
@@ -48,36 +54,45 @@ def test_everything_kept_is_listed_oldest_first_with_undated_last(conn):
     page = history.timeline(conn)
     assert titles(page) == [t for _, t, _, _ in ROWS]
     assert (page["total"], page["first"], page["last"]) == (8, -1850, 1905)
-    assert [(c["label"], c["count"]) for c in page["centuries"]] == [
-        ("1800s BC", 1), ("99-1 BC", 1), ("1400s", 1), ("1800s", 3), ("1900s", 1), ("undated", 1)]
+    assert [(e["label"], e["count"]) for e in page["eras"]] == [
+        ("before 1800", 3), ("1800s", 3), ("1900-1949", 1), ("undated", 1)]
     assert page["rows"][2]["year_approx"] is True and "extra_json" not in page["rows"][2]
 
 
-@pytest.mark.parametrize("year,label", [
-    (2000, "2000s"), (1999, "1900s"), (100, "100s"), (99, "1-99"), (1, "1-99"), (-1, "99-1 BC"), (-99, "99-1 BC"),
-    (-100, "100s BC"), (-1850, "1800s BC"), (-3100, "3100s BC")])
-def test_each_year_falls_inside_its_century(year, label):
-    key = history.century(year)
-    lo, hi = history.century_bounds(key)
-    assert history.century_label(key) == label and lo <= year <= hi
+def test_the_eras_meet_with_no_gap():
+    for (_, _, end), (_, start, _) in zip(history.ERAS, history.ERAS[1:]):
+        assert start == end + 1
+    assert history.ERAS[0][1] is None and history.ERAS[-1][2] is None
 
 
 def test_counts_apply_every_other_filter(conn):
     page = history.timeline(conn, source="patents", year_from=1880, year_to=1889)
     assert titles(page) == ["Fake lamp", "Fake electric lamp"]
     assert {s["source"]: s["count"] for s in page["sources"]} == {"patents": 2}
-    assert [(d["label"], d["count"]) for d in page["decades"]] == [("1880s", 2), ("1890s", 1)]
-    assert [c["label"] for c in page["centuries"]] == ["1800s"]
+    assert [(e["label"], e["from"], e["to"], e["count"]) for e in page["eras"]] == [("1800s", 1800, 1899, 3)]
     assert titles(history.timeline(conn, undated=True)) == ["Fake outbreak"]
-    assert history.timeline(conn, year_from=1, year_to=3000)["decades"] == []
 
 
-def test_the_first_century_has_decades_too(conn):
-    for year in (5, 14, 19):
-        db.upsert_project(conn, RawRecord(source="ciphers", source_id=f"FAKE-Y{year}", title="Fake scrap", year=year,
-                                          link=f"https://example.org/y{year}"))
-    decades = history.timeline(conn, year_from=1, year_to=99)["decades"]
-    assert [(d["label"], d["from"], d["to"], d["count"]) for d in decades] == [("1-9", 1, 9, 1), ("10s", 10, 19, 2)]
+def test_several_sources_at_once(conn):
+    page = history.timeline(conn, source="physics,ciphers")
+    assert titles(page) == ["Fake tablet", "Fake scroll", "Fake codex", "Fake paradox"]
+    assert {s["source"]: s["count"] for s in page["sources"]} == {"ciphers": 3, "patents": 3, "physics": 1, "medicine": 1}
+    nothing = history.timeline(conn, source="none")
+    assert nothing["rows"] == [] and nothing["total"] == 0 and sum(s["count"] for s in nothing["sources"]) == 8
+    with pytest.raises(ValueError):
+        history.timeline(conn, source="physics,nope")
+
+
+def test_only_the_hunt(conn):
+    ids = {r["title"]: r["id"] for r in conn.execute("SELECT id, title FROM projects")}
+    good = dict(solvable_now=60, proof=50, payout=0, market=0, ownable=0, recognition=70, impact=0, crowded=20)
+    for title, values in (("Fake paradox", good), ("Fake codex", {**good, "crowded": 90}), ("Fake lamp", good)):
+        save_score(conn, ids[title], values)
+    db.set_star(conn, ids["Fake scroll"], True)
+    save_score(conn, ids["Fake scroll"], {**good, "recognition": 0})
+    page = history.timeline(conn, only_hunt=True)
+    assert titles(page) == ["Fake scroll", "Fake paradox"]  # a patent counts on money alone; a star always stays
+    assert {s["source"]: s["count"] for s in page["sources"]} == {"ciphers": 1, "physics": 1}
 
 
 def test_search_needs_every_word_and_takes_them_literally(conn):
@@ -99,6 +114,8 @@ def test_endpoints(conn):
         assert titles(client.get("/api/history?source=patents&from=1890&to=1899").json()) == ["Fake stove"]
         assert client.get("/api/history?undated=1").json()["total"] == 1
         assert client.get("/api/history?source=nope").status_code in (400, 422)
+        assert client.get("/api/history?source=patents,ciphers").json()["total"] == 6
+        assert client.get("/api/history?hunt=1").json()["total"] == 0  # nothing is scored here
         assert client.get("/api/history?limit=100000").status_code in (400, 422)
         row = client.get(f"/api/project/{pid}").json()
         assert (row["title"], row["scored"], row["starred"], row["status"]) == ("Fake stove", False, False, "new")
@@ -111,5 +128,5 @@ def test_the_page_has_both_views():
     page = (Path(server.__file__).resolve().parent / "web" / "index.html").read_text(encoding="utf-8")
     assert re.search(r'<main id="history" hidden>', page)
     assert page.count('<a href="#/history"') == 2 and page.count('<a href="#/"') == 2
-    for el in ("h-src", "h-cen", "h-dec", "hq", "hsum", "hrows", "hmore"):
+    for el in ("h-src", "h-from", "h-to", "h-say", "h-era", "h-hunt", "hq", "hsum", "hrows", "hmore"):
         assert page.count(f'id="{el}"') == 1

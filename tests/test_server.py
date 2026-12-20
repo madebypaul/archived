@@ -24,7 +24,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from archived import db, ranking, server
+from archived import db, hunt, ranking, server
 from archived.models import (
     BASE_WEIGHTS,
     DIFFICULTY,
@@ -79,7 +79,7 @@ def seeded(findings):
     ids = {
         "top": add_row(conn, 1, title="Fake evaporative cooler", solvable_now=90, proof=80, cost=90),
         "cipher": add_row(conn, 2, source="ciphers", title="Fake field message", year=1944, cost=0, payoff="name it"),
-        "plate": add_row(conn, 3, source="skyplates", title="Fake plate", year=None, cost=None),
+        "plate": add_row(conn, 3, source="astronomy", title="Fake plate", year=None, cost=None),
         "skip": add_row(conn, 4, title="Fake skipped", solvable_now=99),
     }
     db.set_status(conn, ids["skip"], "skipped")
@@ -134,8 +134,8 @@ def test_index_is_served_with_a_strict_csp(client):
     csp = r.headers["content-security-policy"]
     assert "unsafe-inline" not in csp and "unsafe-eval" not in csp
     assert "default-src 'none'" in csp and "connect-src 'self'" in csp
-    # one hash per inline block: 3 scripts (cases JSON, ranker, app) + 1 style
-    assert len(re.findall(r"'sha256-", csp.split("style-src")[0])) == 3
+    # one hash per inline block: 4 scripts (cases JSON, ranker, view, app) + 1 style
+    assert len(re.findall(r"'sha256-", csp.split("style-src")[0])) == 4
     assert len(re.findall(r"'sha256-", csp.split("style-src")[1])) == 1
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["referrer-policy"] == "no-referrer"
@@ -150,7 +150,7 @@ def test_favicon_is_the_archived_mark(client):
 
 def test_page_is_self_contained_and_never_parses_api_data_as_html():
     html = page_html()
-    app = block(html, "app") + block(html, "ranker")
+    app = block(html, "app") + block(html, "ranker") + block(html, "view")
     for bad in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"):
         assert bad not in app, bad
     assert not re.search(r"<script[^>]+src=", html)
@@ -406,12 +406,12 @@ def test_find_more_runs_in_background_with_progress(client, seeded, monkeypatch)
     r = client.post("/api/find-more", json={"source": "sky plates", "limit": 7, "max_calls": 3})
     assert r.status_code == 202
     job = r.json()
-    assert job["status"] in ("queued", "running", "done") and job["params"] == {"source": "skyplates", "limit": 7, "max_calls": 3}
+    assert job["status"] in ("queued", "running", "done") and job["params"] == {"source": "astronomy", "limit": 7, "max_calls": 3}
     done = wait_job(client, job["id"])
     assert done["status"] == "done", done
     assert done["result"]["scored"] == 1 and done["result"]["path"] == "findings/x"  # made JSON-safe
     assert done["progress"]["fetched"] == 3 and done["finished_at"]
-    assert calls[0][:3] == ("skyplates", 7, 3) and calls[0][3].startswith("archived-job-")
+    assert calls[0][:3] == ("astronomy", 7, 3) and calls[0][3].startswith("archived-job-")
     assert client.get("/api/jobs").json()[0]["id"] == job["id"]
 
 
@@ -478,7 +478,7 @@ def test_score_job_scores_the_backlog(client, seeded, monkeypatch):
     assert r.status_code == 202 and r.json()["kind"] == "score"
     done = wait_job(client, r.json()["id"])
     assert done["status"] == "done" and done["result"]["scored"] == 2
-    assert calls == [(25, "skyplates")]
+    assert calls == [(25, "astronomy")]
     assert client.post("/api/score", json={"max_calls": -1}).status_code == 422
     assert client.post("/api/score", json={"source": "comets"}).status_code == 422
     mod.run_score = None
@@ -582,6 +582,54 @@ NODE_RUNNER = textwrap.dedent("""
     };
     process.stdout.write(JSON.stringify(out));
 """)
+
+
+VIEW_RUNNER = textwrap.dedent("""
+    const vm = require("vm"), fs = require("fs");
+    const [view, input] = process.argv.slice(2);
+    const ctx = {}; vm.createContext(ctx);
+    vm.runInContext(fs.readFileSync(view, "utf8"), ctx);
+    const V = ctx.BoardView, rows = JSON.parse(fs.readFileSync(input, "utf8"));
+    const shape = list => list.map(x => [x.row.id, x.n, x.alike]);
+    const closed = V.fold(rows, {});
+    process.stdout.write(JSON.stringify({
+      rule: V.HUNT, now: V.NOW, hunt: rows.filter(V.inHunt).map(r => r.id), later: rows.filter(V.isLater).map(r => r.id), closed: shape(closed),
+      open: shape(V.fold(rows, {[closed[0].key]: true})),
+    }));
+""")
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_js_hunt_and_fold(tmp_path):
+    def row(i, title, source="physics", **kw):
+        return {"id": i, "title": title, "source": source, "status": "new", "starred": False, "payout": 0, "market": 0,
+                "recognition": 0, "impact": 0, "solvable_now": 60, "crowded": 20, **kw}
+
+    rows = [row(1, "Incubator (from claim 1)", "patents", market=60),
+            row(2, "INCUBATOR", "patents", recognition=90, impact=90),  # an old patent counts on money alone
+            row(3, "Incubator", "physics", recognition=50),             # same title, another source: not a copy
+            row(4, "Worth it, for a stronger model", impact=80, solvable_now=29),
+            row(5, "Worth it, but everybody is on it", impact=80, crowded=76),
+            row(6, "On the line", payout=50, solvable_now=30, crowded=75),
+            row(7, "Dull", recognition=49, solvable_now=5),  # dull is never "later"
+            row(8, "Dull, but starred", starred=True),
+            row(9, "Dull, but being worked on", status="working"),
+            row(10, "Never scored", solvable_now=None, crowded=None, recognition=None),
+            row(11, "\u041d\u043e\u0447\u044c"), row(12, "\u0414\u0435\u043d\u044c"), row(13, "???"), row(14, "!!!")]
+    (tmp_path / "in.json").write_text(json.dumps(rows), encoding="utf-8")
+    (tmp_path / "view.js").write_text(block(page_html(), "view"), encoding="utf-8")
+    (tmp_path / "run.js").write_text(VIEW_RUNNER, encoding="utf-8")
+    res = subprocess.run([NODE, str(tmp_path / "run.js"), str(tmp_path / "view.js"), str(tmp_path / "in.json")],
+                         capture_output=True, text=True, timeout=60)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    assert out["rule"] == {"worth": 50, "crowded": 75} and out["now"] == hunt.NOW == 30
+    assert out["hunt"] == [1, 3, 4, 6, 8, 9]
+    assert out["later"] == [4] == [r["id"] for r in rows if hunt.is_later(r)]
+    assert hunt.HUNT == out["rule"] and [r["id"] for r in rows if hunt.in_hunt(r)] == out["hunt"]  # the history page's copy
+    rest = [[i, 0, False] for i in range(3, 15)]  # titles with no letters are never taken for copies
+    assert out["closed"] == [[1, 1, False], *rest]
+    assert out["open"] == [[1, 1, False], [2, 0, True], *rest]
 
 
 def random_rows(rng: random.Random, n: int) -> list[dict]:
@@ -857,11 +905,13 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.afterEsc = [await page.inputValue("#q"), (await titles()).length,
                       await page.evaluate(() => document.activeElement === document.body)];
 
-      // one source: the category row shows; every source picked = none picked
+      // the boxes start ticked; one source: the category row shows; every source ticked = no source filter
+      await page.click(".ctl [data-all='src']");
+      out.noSources = [await page.$$eval(".ctl [data-g='src'] .ck input:checked", els => els.length), (await titles()).length];
       await page.click(".ctl [data-g='src'] .ck:has-text('patents')");
       out.catVisible = await page.isVisible("#f-cat");
       out.patentRows = await page.$$eval("#rows .r .src", els => els.map(e => e.textContent.split(" · ")[0]));
-      for (const s of ["ciphers", "prizes", "sky plates"]) await page.click(`.ctl [data-g='src'] .ck:has-text('${s}')`);
+      await page.click(".ctl [data-all='src']");
       out.allSources = [await page.$$eval(".ctl [data-g='src'] .ck input:checked", els => els.length), (await titles()).length];
       out.catHidden = !(await page.isVisible("#f-cat"));
 
@@ -1111,6 +1161,25 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.nextBack = [await page.$eval(".r.one", e => e.dataset.id), topBefore];
       out.scoreTitle = [await page.getAttribute(".hdr span:nth-child(2)", "title"), await page.getAttribute("#q", "aria-label")];
 
+      // "only the hunt" is on by default: a dull row is counted, not listed, until "show them"
+      await page.route("**/api/board*", async route => {
+        const response = await route.fetch(), rows = await response.json();
+        rows.push({ ...rows[0], id: 99, title: "Fake dull row", starred: false, status: "new", crowded: 99 });
+        await route.fulfill({ response, json: rows });
+      });
+      await page.reload();
+      await page.waitForSelector(".r.one");
+      const hunt = async () => ({on: await page.isChecked("#f-hunt"), rows: (await titles()).length, dull: (await titles()).includes("Fake dull row"),
+                                 line: await page.isVisible("#hid"), frame: await vis(".ctl .stat")});
+      out.huntOn = await hunt();
+      out.huntHid = await text("#hid-n");
+      await page.click("#past");
+      out.huntOff = await hunt();
+      await page.click("#k-hunt");
+      await page.unroute("**/api/board*");
+      await page.reload();
+      await page.waitForSelector(".r.one");
+
       // an unknown id: plain "not found", with the way back
       await page.evaluate(() => { location.hash = "#/p/987654"; });
       await page.waitForSelector("#detail .nf");
@@ -1175,7 +1244,9 @@ def _playwright_ready() -> str | None:
 
 
 def screenshot_rows(conn) -> dict:
-    """FAKE rows shaped like the mockup's sample rows (which are fake too). Returns ids by role."""
+    """FAKE rows shaped like the mockup's sample rows (which are fake too). Returns ids by role.
+
+    All eight pass the hunt (archived/hunt.py), so the default board lists every one."""
     add_row(conn, 1, source="ciphers", title="1800s diplomatic letter", year=1834, cost=0, payoff="name it",
             difficulty="medium", why="famous, 100% provable", solvable_now=85, proof=100, payout=40,
             ownable=70, recognition=95, impact=40, crowded=30, extra={"year_approx": True, "year_text": "1830s"})
@@ -1185,7 +1256,7 @@ def screenshot_rows(conn) -> dict:
     add_row(conn, 3, source="ciphers", title="WWII field message", year=1943, cost=0, payoff="name it",
             why="short text, solver handles it", solvable_now=90, proof=95, payout=10, ownable=60,
             recognition=60, impact=20, crowded=45)
-    add_row(conn, 4, source="skyplates", title="Vanishing star candidate", year=1925, cost=0, payoff="name it",
+    add_row(conn, 4, source="astronomy", title="Vanishing star candidate", year=1925, cost=0, payoff="name it",
             difficulty="medium", why="new object = your name", solvable_now=70, proof=70, payout=0,
             ownable=80, recognition=75, impact=40, crowded=20)
     fog = add_row(conn, 5, title="Fog-catching mesh frame", year=1934, cost=90, category="water",
@@ -1197,7 +1268,7 @@ def screenshot_rows(conn) -> dict:
             why="sellable kit, modest credit", solvable_now=75, proof=65, payout=50, ownable=40, recognition=25,
             impact=70, crowded=55, obvious_combination=True)
     add_row(conn, 7, title="Evaporative cooler", year=1914, cost=140, payoff="patent?",
-            why="useful, low fame", solvable_now=60, proof=60, payout=30, ownable=45, recognition=10,
+            why="useful, low fame", solvable_now=60, proof=60, payout=50, ownable=45, recognition=10,
             impact=55, crowded=70)
     inject = add_row(conn, 8, source="prizes", title='<img src=x onerror="window.__pwned=1"> escaping check',
                      year=1900, cost=5000, difficulty="extreme", payoff="prize", why="<b>scraped text stays text</b>",
@@ -1210,7 +1281,7 @@ def screenshot_rows(conn) -> dict:
                                "call": {"duration_ms": 5020, "total_cost_usd": 0.001},
                                "excerpt_source": "claims", "cpc_codes": [], "cpc_first": "", "nested": {"a": None, "b": {}},
                                "html": "<img src=x onerror=alert(1)>"},
-                     solvable_now=10, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=80)
+                     solvable_now=30, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=75)
     return {"inject": inject, "summary": fog}
 
 
@@ -1281,7 +1352,8 @@ def test_page_renders_in_chromium(ui):
     assert ui["afterEsc"] == ["", 8, True]  # esc clears the search and leaves the field
     assert ui["catVisible"] and ui["catHidden"]
     assert set(ui["patentRows"]) == {"patent"}
-    assert ui["allSources"] == [4, 8]  # every source ticked = no source filter: same rows
+    assert ui["noSources"] == [0, 0]  # an unticked box is off the list
+    assert ui["allSources"] == [len(SOURCES), 8]  # every source ticked = no source filter: same rows
     # an approximate year reads "~1834", the source's own wording on hover
     assert ["cipher · ~1834", "c. 1834 (approximate; the source says: 1830s)"] in ui["rowSrc"]
     assert ui["moneyStillOn"]
@@ -1297,9 +1369,15 @@ def test_filter_frame_counts_keyboard_and_fields(ui):
     assert ui["hintBefore"] == "visible" and ui["hintAfter"] == "visible"
     assert ui["yearEditing"] == "-500" and ui["yearShown"] == "500BC" and ui["yearUndo"] == "500BC"
     assert ui["help"] == "500 BC or later"
-    assert ui["frameYear"] == "3 set · reset"  # the four ticked sources count
-    # reset clears the whole frame: rank, budget and the search
-    assert ui["afterReset"] == ["nothing set", "", "", 0]
+    assert ui["frameYear"] == "2 set · reset"  # every source ticked counts as no filter
+    # reset clears the whole frame: rank, budget and the search; every source, every level and the hunt are ticked
+    assert ui["afterReset"] == ["nothing set", "", "", len(SOURCES) + len(DIFFICULTY) + 1]
+
+
+def test_only_the_hunt_is_listed_until_asked(ui):
+    assert ui["huntOn"] == {"on": True, "rows": 8, "dull": False, "line": True, "frame": "1 set · reset"}
+    assert ui["huntHid"] == "1 hidden by the hunt"
+    assert ui["huntOff"] == {"on": False, "rows": 9, "dull": True, "line": False, "frame": "2 set · reset"}
 
 
 def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
