@@ -1,0 +1,253 @@
+"""db.py: schema, dedupe, newest-card-wins, board shape, status, runs, counts.
+
+Fixture records are obviously fake (TEST-* ids, example.org links) and never leave the test.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import replace
+
+import pytest
+
+from archived import db
+from archived.models import RawRecord, ScoreCard
+
+SPEC_BOARD_KEYS = {
+    "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "category",
+    "solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded", "cost_usd",
+    "difficulty", "payoff", "why_it_died", "what_changed", "why_line", "first_test",
+    "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note",
+}
+
+
+def rec(n: int = 1, source: str = "patents", **kw) -> RawRecord:
+    base = dict(source=source, source_id=f"TEST-{n}", title=f"Test record {n}", year=1900 + n,
+                link=f"https://example.org/test/{n}", excerpt=f"excerpt {n}", category="cooling",
+                extra={"n": n})
+    base.update(kw)
+    return RawRecord(**base)
+
+
+def card(project_id: int, **kw) -> ScoreCard:
+    base = dict(project_id=project_id, solvable_now=80, proof=70, payout=40, ownable=50,
+                recognition=30, impact=60, crowded=20, cost_usd=140, difficulty="easy",
+                payoff="build", why_it_died="MISSING_ENABLER", what_changed="cheap sensors",
+                why_line="sim it, print it", first_test="bench test", physics_risk="low",
+                obvious_combination=False, evidence={"proof": "bench measurable"},
+                model="test-model", prompt_version="v1", stage="llm")
+    base.update(kw)
+    return ScoreCard(**base)
+
+
+@pytest.fixture
+def conn(tmp_path):
+    c = db.connect(tmp_path / "t.db")
+    yield c
+    c.close()
+
+
+def test_connect_default_path_creates_findings(tmp_path, monkeypatch):
+    target = tmp_path / "private" / "findings"
+    monkeypatch.setenv("ARCHIVED_FINDINGS_DIR", str(target))
+    c = db.connect()
+    try:
+        assert (target / "archived.db").is_file()
+        tables = {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert {"projects", "scores", "my_status", "source_state", "runs"} <= tables
+    finally:
+        c.close()
+
+
+def test_connect_is_idempotent(tmp_path):
+    db.connect(tmp_path / "a.db").close()
+    c = db.connect(tmp_path / "a.db")
+    assert db.counts(c) == {"scanned": 0, "dropped": 0, "scored": 0, "ranked": 0}
+    c.close()
+
+
+def test_upsert_dedupes_and_refreshes(conn):
+    pid, new = db.upsert_project(conn, rec(1))
+    assert new is True
+    pid2, new2 = db.upsert_project(conn, rec(1, excerpt="", extra={"m": 2}, year=None))
+    assert (pid2, new2) == (pid, False)
+    p = db.get_project(conn, pid)
+    assert p["excerpt"] == "excerpt 1"  # empty excerpt does not wipe the stored one
+    assert p["year"] == 1901  # None does not wipe the stored year
+    assert p["extra"] == {"n": 1, "m": 2}
+    assert conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0] == 1
+    # same source_id in a different source is a different project
+    pid3, new3 = db.upsert_project(conn, rec(1, source="ciphers"))
+    assert new3 and pid3 != pid
+
+
+def test_drop_reason_recorded_and_never_cleared(conn):
+    pid, _ = db.upsert_project(conn, rec(1), drop_reason="physics gate: perpetual motion")
+    db.upsert_project(conn, rec(1))  # re-seen without a reason
+    assert db.get_project(conn, pid)["drop_reason"] == "physics gate: perpetual motion"
+    pid2, _ = db.upsert_project(conn, rec(2))
+    db.set_drop_reason(conn, pid2, "junk")
+    assert db.get_project(conn, pid2)["drop_reason"] == "junk"
+    with pytest.raises(KeyError):
+        db.set_drop_reason(conn, 999, "x")
+
+
+@pytest.mark.parametrize("bad", [
+    {"source": "nope"},
+    {"source_id": ""},
+    {"title": "  "},
+    {"link": "javascript:alert(1)"},
+    {"link": ""},
+    {"year": "1900"},
+])
+def test_upsert_rejects_bad_records(conn, bad):
+    with pytest.raises(ValueError):
+        db.upsert_project(conn, rec(1, **bad))
+
+
+def test_get_project_and_record_roundtrip(conn):
+    r = rec(3)
+    pid, _ = db.upsert_project(conn, r)
+    p = db.get_project(conn, pid)
+    assert p["source_id"] == "TEST-3" and p["extra"] == {"n": 3} and p["drop_reason"] is None
+    assert db.record_from_project(p) == r
+    assert db.get_project(conn, 12345) is None
+    assert db.find_project(conn, "patents", "TEST-3")["id"] == pid
+
+
+def test_projects_to_score(conn):
+    ids = [db.upsert_project(conn, rec(i))[0] for i in range(1, 7)]
+    db.upsert_project(conn, rec(7), drop_reason="junk")
+    db.upsert_project(conn, rec(8, source="ciphers"))
+    db.save_score(conn, card(ids[0], prompt_version="v2"))  # current: skip
+    db.save_score(conn, card(ids[1], prompt_version="v1"))  # stale: rescore
+    db.set_status(conn, ids[2], "skipped")  # user skipped: don't spend calls
+    db.set_status(conn, ids[3], "dead")
+
+    got = [p["id"] for p in db.projects_to_score(conn, "v2", limit=100)]
+    assert ids[0] not in got and ids[2] not in got and ids[3] not in got
+    assert got[:3] == [ids[1], ids[4], ids[5]]  # oldest first
+    assert len(got) == 4  # + the cipher; dropped one excluded
+    assert [p["source"] for p in db.projects_to_score(conn, "v2", 100, source="ciphers")] == ["ciphers"]
+    assert len(db.projects_to_score(conn, "v2", limit=2)) == 2
+    assert db.projects_to_score(conn, "v2", limit=0) == []
+    # a newer card with another version wins over an older current one
+    db.save_score(conn, card(ids[0], prompt_version="v1"))
+    assert ids[0] in [p["id"] for p in db.projects_to_score(conn, "v2", 100)]
+
+
+def test_save_score_newest_wins_and_history_kept(conn):
+    pid, _ = db.upsert_project(conn, rec(1))
+    first = db.save_score(conn, card(pid, proof=10))
+    second = db.save_score(conn, card(pid, proof=90, stage="verified", model="verifier",
+                                      evidence={"sources": ["https://example.org/ev"]},
+                                      obvious_combination=True, cost_usd=None))
+    assert second > first
+    latest = db.latest_score(conn, pid)
+    assert latest["proof"] == 90 and latest["stage"] == "verified"
+    assert latest["obvious_combination"] is True and latest["cost_usd"] is None
+    assert latest["evidence"] == {"sources": ["https://example.org/ev"]}
+    assert [c["proof"] for c in db.score_history(conn, pid)] == [10, 90]
+    assert db.latest_score(conn, 999) is None
+
+
+@pytest.mark.parametrize("bad", [
+    {"proof": 101}, {"crowded": -1}, {"impact": None}, {"difficulty": "trivial"},
+    {"payoff": "money"}, {"why_it_died": "BAD_LUCK"}, {"stage": "magic"}, {"cost_usd": -5},
+])
+def test_save_score_validates(conn, bad):
+    pid, _ = db.upsert_project(conn, rec(1))
+    with pytest.raises(ValueError):
+        db.save_score(conn, card(pid, **bad))
+
+
+def test_save_score_coerces_floats_and_needs_project(conn):
+    pid, _ = db.upsert_project(conn, rec(1))
+    db.save_score(conn, card(pid, proof=70.6, cost_usd=99.5))
+    s = db.latest_score(conn, pid)
+    assert s["proof"] == 71 and isinstance(s["proof"], int)
+    with pytest.raises(KeyError):
+        db.save_score(conn, card(404))
+
+
+def test_board_shape_and_rules(conn):
+    a, _ = db.upsert_project(conn, rec(1))
+    b, _ = db.upsert_project(conn, rec(2, source="skyplates", category=None))
+    c, _ = db.upsert_project(conn, rec(3), drop_reason="junk")
+    d, _ = db.upsert_project(conn, rec(4))  # never scored
+    db.save_score(conn, card(c))  # dropped stays off the board even with a card
+    db.save_score(conn, card(b, proof=5))
+    db.save_score(conn, card(a, proof=1))
+    db.save_score(conn, card(a, proof=99, why_line="newest"))
+    rows = db.board(conn)
+    assert [r["id"] for r in rows] == [a, b]
+    row = rows[0]
+    assert set(row) == SPEC_BOARD_KEYS
+    assert row["proof"] == 99 and row["why_line"] == "newest"
+    assert row["source_label"] == "PATENT" and rows[1]["source_label"] == "SKY PLATE"
+    assert row["status"] == "new" and row["note"] is None
+    assert row["obvious_combination"] is False and row["evidence"] == {"proof": "bench measurable"}
+    assert row["link"] == "https://example.org/test/1"
+
+    db.set_status(conn, b, "dead", "plate flaw")
+    assert [r["id"] for r in db.board(conn)] == [a]
+    hidden = db.board(conn, include_hidden=True)
+    assert [r["id"] for r in hidden] == [a, b]
+    assert hidden[1]["status"] == "dead" and hidden[1]["note"] == "plate flaw"
+    assert d not in [r["id"] for r in hidden]
+
+
+def test_set_status_notes(conn):
+    pid, _ = db.upsert_project(conn, rec(1))
+    db.set_status(conn, pid, "starred", "try the mesh")
+    db.set_status(conn, pid, "working")  # note kept
+    assert db.get_status(conn, pid) == {"status": "working", "note": "try the mesh"}
+    db.set_status(conn, pid, "working", "")  # cleared
+    assert db.get_status(conn, pid) == {"status": "working", "note": None}
+    with pytest.raises(ValueError):
+        db.set_status(conn, pid, "favourite")
+    with pytest.raises(KeyError):
+        db.set_status(conn, 999, "starred")
+    assert db.get_status(conn, 998) == {"status": "new", "note": None}
+
+
+def test_source_state_roundtrip(conn):
+    assert db.get_source_state(conn, "patents") == {}
+    db.set_source_state(conn, "patents", {"cursor": 10, "done": ["cooling"]})
+    db.set_source_state(conn, "patents", {"cursor": 20, "done": ["cooling"]})
+    assert db.get_source_state(conn, "patents") == {"cursor": 20, "done": ["cooling"]}
+
+
+def test_runs_count_calls(conn):
+    run = db.start_run(conn, "find-more --limit 5", 25)
+    assert db.add_calls(conn, run) == 1
+    assert db.add_calls(conn, run, 3) == 4
+    db.finish_run(conn, run, "ok")
+    r = db.get_run(conn, run)
+    assert r["max_calls"] == 25 and r["calls_used"] == 4 and r["notes"] == "ok"
+    with pytest.raises(KeyError):
+        db.add_calls(conn, 999)
+
+
+def test_counts(conn):
+    a, _ = db.upsert_project(conn, rec(1))
+    b, _ = db.upsert_project(conn, rec(2))
+    db.upsert_project(conn, rec(3), drop_reason="junk")
+    db.upsert_project(conn, rec(4))
+    db.save_score(conn, card(a))
+    db.save_score(conn, card(b))
+    db.set_status(conn, b, "skipped")
+    assert db.counts(conn) == {"scanned": 4, "dropped": 1, "scored": 2, "ranked": 1}
+
+
+def test_foreign_keys_enforced(conn):
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO my_status (project_id, status, updated_at) VALUES (77, 'new', 'x')")
+
+
+def test_memory_db():
+    c = db.connect(":memory:")
+    pid, _ = db.upsert_project(c, rec(1))
+    db.save_score(c, replace(card(pid), proof=50))
+    assert len(db.board(c)) == 1
+    c.close()

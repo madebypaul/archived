@@ -1,0 +1,209 @@
+"""ranking.py: weights, cheapness, patent halving, ties, filters."""
+
+from __future__ import annotations
+
+import copy
+import math
+
+import pytest
+
+from archived import ranking
+from archived.models import BASE_WEIGHTS, RANK_FIELDS
+
+
+def row(i: int = 1, **kw) -> dict:
+    base = {"id": i, "source": "patents", "source_label": "PATENT", "source_id": f"TEST-{i}",
+            "title": f"Row {i}", "year": 1930, "link": f"https://example.org/{i}",
+            "excerpt": "", "category": "cooling",
+            "solvable_now": 50, "proof": 50, "payout": 50, "ownable": 50, "recognition": 50,
+            "impact": 50, "crowded": 50, "cost_usd": 1000, "difficulty": "easy", "payoff": "build",
+            "why_it_died": "UNKNOWN", "what_changed": "", "why_line": "", "first_test": "",
+            "physics_risk": "", "obvious_combination": False, "evidence": {}, "stage": "llm",
+            "model": "m", "status": "new", "note": None}
+    base.update(kw)
+    return base
+
+
+@pytest.mark.parametrize("cost,expected", [
+    (0, 100), (-3, 100), (50, 100), (100, 100), (1000, 50), (10_000, 0), (1_000_000, 0), (None, 50),
+])
+def test_cheapness_anchors(cost, expected):
+    assert ranking.cheapness(cost) == pytest.approx(expected)
+
+
+def test_cheapness_is_log_and_monotonic():
+    assert ranking.cheapness(300) == pytest.approx(200 - 50 * math.log10(300))
+    values = [ranking.cheapness(c) for c in (0, 10, 150, 500, 1000, 3000, 9000, 20000)]
+    assert values == sorted(values, reverse=True)
+
+
+def test_weights():
+    assert ranking.weights([]) == BASE_WEIGHTS
+    assert ranking.weights(None) == BASE_WEIGHTS
+    assert ranking.weights(["overall"]) == BASE_WEIGHTS
+    w = ranking.weights(["money", "recognition"])
+    assert w["payout"] == 2.0 and w["recognition"] == 2.0 and w["proof"] == 1.5 and w["impact"] == 1.0
+    assert ranking.weights("money,cheapest")["cheapness"] == 2.0
+    assert ranking.weights(["money", "money"])["payout"] == 2.0  # duplicates count once
+    with pytest.raises(ValueError):
+        ranking.weights(["fame"])
+
+
+def test_score_formula_overall():
+    r = row(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60,
+            crowded=20, cost_usd=0)
+    # (80+70+40+50+30+60+80+100)/8 = 63.75
+    assert ranking.score_row(r) == 64
+
+
+def test_score_formula_with_boosts():
+    r = row(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60,
+            crowded=20, cost_usd=0)
+    # money: payout weight 2 -> (510 + 40) / 9 = 61.1
+    assert ranking.score_row(r, ["money"]) == 61
+    # recognition: recognition 2, proof 1.5 -> (510 + 30 + 35) / 9.5 = 60.53 -> 61
+    assert ranking.score_row(r, ["recognition"]) == 61
+
+
+def test_rounding_is_half_up():
+    # all 50 except solvable_now 54 -> 404 / 8 = 50.5 -> 51 (Python's round() would give 50)
+    r = row(solvable_now=54, cost_usd=1000)
+    assert ranking.score_row(r) == 51
+    assert ranking.round_half_up(72.5) == 73 and ranking.round_half_up(72.49) == 72
+
+
+def test_patent_halves_ownable_only_for_obvious_combination():
+    obvious = row(ownable=80, obvious_combination=True)
+    specific = row(ownable=80, obvious_combination=False)
+    assert ranking.rank_values(obvious, ["patent"])["ownable"] == 40
+    assert ranking.rank_values(obvious, ["money"])["ownable"] == 80
+    assert ranking.rank_values(specific, ["patent"])["ownable"] == 80
+    assert ranking.score_row(obvious, ["patent"]) < ranking.score_row(specific, ["patent"])
+
+
+def test_rank_values_derived_fields():
+    v = ranking.rank_values(row(crowded=30, cost_usd=None))
+    assert v["uncrowded"] == 70 and v["cheapness"] == 50
+    assert tuple(v) == RANK_FIELDS
+
+
+def test_rank_adds_score_and_rank_and_does_not_mutate():
+    rows = [row(1, impact=10), row(2, impact=90)]
+    before = copy.deepcopy(rows)
+    out = ranking.rank(rows)
+    assert rows == before
+    assert [r["id"] for r in out] == [2, 1]
+    assert [r["rank"] for r in out] == [1, 2]
+    assert all("score" in r for r in out)
+
+
+def test_tie_breaks():
+    rows = [
+        row(1, title="b", proof=50, cost_usd=None, impact=50),
+        row(2, title="a", proof=50, cost_usd=None, impact=50),
+        row(3, title="z", proof=50, cost_usd=500, impact=50),
+        row(4, title="y", proof=50, cost_usd=100, impact=50),
+        row(5, title="x", proof=60, cost_usd=None, impact=40),
+    ]
+    # equalize scores: tweak so every row scores the same
+    scores = {r["id"]: ranking.score_row(r) for r in rows}
+    target = max(scores.values())
+    for r in rows:
+        r["solvable_now"] += (target - scores[r["id"]]) * 8
+    assert len({ranking.score_row(r) for r in rows}) == 1
+    out = ranking.rank(rows)
+    # higher proof first, then known cost ascending, unknown last, then title A-Z
+    assert [r["id"] for r in out] == [5, 4, 3, 2, 1]
+
+
+def test_title_tie_is_case_insensitive():
+    rows = [row(1, title="beta"), row(2, title="Alpha")]
+    assert [r["title"] for r in ranking.rank(rows)] == ["Alpha", "beta"]
+
+
+def test_filter_sources_and_category():
+    rows = [row(1, source="patents", category="cooling"),
+            row(2, source="patents", category="water"),
+            row(3, source="ciphers", category="cooling")]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({}) == [1, 2, 3]
+    assert ids({"sources": ["patents"]}) == [1, 2]
+    assert ids({"sources": ["patents"], "category": "cooling"}) == [1]
+    # category ignored unless exactly one source is selected
+    assert ids({"category": "cooling"}) == [1, 2, 3]
+    assert ids({"sources": ["patents", "ciphers"], "category": "cooling"}) == [1, 2, 3]
+    assert ids({"sources": "sky plates"}) == []
+    with pytest.raises(ValueError):
+        ranking.rank(rows, [], {"sources": ["stamps"]})
+
+
+def test_filter_years():
+    rows = [row(1, year=1850), row(2, year=1950), row(3, year=None), row(4, year=2001)]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({}) == [1, 2, 3, 4]  # unknown year kept when no range
+    assert ids({"years": (1800, 1950)}) == [1, 2]  # inclusive, unknown dropped
+    assert ids({"years": "1900-"}) == [2, 4]
+    assert ids({"years": "-1900"}) == [1]
+    assert ids({"years": {"from": 1950, "to": 1950}}) == [2]
+
+
+def test_parse_years():
+    assert ranking.parse_years("1800-1950") == (1800, 1950)
+    assert ranking.parse_years("1950-1800") == (1800, 1950)
+    assert ranking.parse_years("1900") == (1900, 1900)
+    assert ranking.parse_years("") == (None, None)
+    assert ranking.parse_years(None) == (None, None)
+    assert ranking.parse_years("1800–1900") == (1800, 1900)
+    with pytest.raises(ValueError):
+        ranking.parse_years("eighteen-hundred")
+
+
+def test_filter_difficulty_and_budget():
+    rows = [row(1, difficulty="easy", cost_usd=100), row(2, difficulty="hard", cost_usd=5000),
+            row(3, difficulty="medium", cost_usd=None), row(4, difficulty="extreme", cost_usd=1000)]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({"difficulty": ["easy", "medium"]}) == [1, 3]
+    assert ids({"difficulty": "extreme"}) == [4]
+    assert ids({"budget": "<1k"}) == [1, 3, 4]  # <= 1000 or unknown
+    assert ids({"budget": "1k"}) == [1, 3, 4]
+    assert ids({"budget": "any"}) == [1, 2, 3, 4]
+    with pytest.raises(ValueError):
+        ranking.rank(rows, [], {"difficulty": ["trivial"]})
+    with pytest.raises(ValueError):
+        ranking.rank(rows, [], {"budget": "5k"})
+
+
+def test_filter_search_and_hidden():
+    rows = [row(1, title="Fog-catching mesh"), row(2, why_line="prize still OPEN"),
+            row(3, excerpt="radiative night sky panel"), row(4, title="mesh", status="skipped"),
+            row(5, title="other", status="dead")]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({"search": "MESH"}) == [1]
+    assert ids({"search": "open prize"}) == [2]  # every term, any order
+    assert ids({"search": "night panel"}) == [3]
+    assert ids({}) == [1, 2, 3]
+    assert ids({"include_hidden": True}) == [1, 2, 3, 4, 5]
+    assert ids({"search": "mesh", "include_hidden": True}) == [1, 4]
+
+
+def test_make_filters_normalizes():
+    f = ranking.make_filters(sources=["patents,ciphers"], years="1800-1950",
+                             difficulty="easy,medium", budget="1k", category="cooling",
+                             search=" mesh ")
+    assert f == {"sources": ["patents", "ciphers"], "years": (1800, 1950),
+                 "difficulty": ["easy", "medium"], "budget": "<1k", "category": "cooling",
+                 "search": "mesh", "include_hidden": False}
+    assert ranking.make_filters(sources="all")["sources"] == []
+
+
+def test_option_aliases():
+    assert ranking.normalize_options("best overall, Money") == ["overall", "money"]
+
+
+def test_weights_payload():
+    p = ranking.weights_payload(categories={"patents": ["cooling"]})
+    assert p["base"] == BASE_WEIGHTS and p["rank_fields"] == list(RANK_FIELDS)
+    assert set(p) >= {"base", "boosts", "rank_fields", "options", "difficulty", "sources",
+                      "source_labels", "categories"}
+    assert p["categories"] == {"patents": ["cooling"]}
+    assert ranking.weights_payload()["categories"] is not None  # registry read never raises
