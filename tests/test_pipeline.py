@@ -519,6 +519,87 @@ def test_pending_batch_collected_by_next_score(conn, monkeypatch):
     assert stages._pending_batches(conn) == []
 
 
+OLD_VERSION = "score-v2-2026-12-20"
+
+
+def old_schema_card(**kw):
+    """What the score-v2 prompt asked for: no market (and no market reason), no summary."""
+    out = good(**kw)
+    out.pop("market")
+    out.pop("summary")
+    out["reasons"].pop("market")
+    return out
+
+
+class OldBatches(FakeBatches):
+    def __init__(self, parent, replies):
+        super().__init__(parent, ended=True)
+        self.replies = replies
+
+    def results(self, batch_id):
+        def msg(r):
+            return {"stop_reason": "end_turn", "model": "claude-haiku-5-5",
+                    "content": [{"type": "text", "text": json.dumps(r)}]}
+
+        return [{"custom_id": cid, "result": {"type": "succeeded", "message": msg(r)}}
+                for cid, r in self.replies.items()]
+
+
+def pending_from_old_code(conn, n):
+    """A batch submitted by the code before the upgrade, still pending (as its _pipeline row has it)."""
+    for i in range(1, n + 1):
+        db.upsert_project(conn, rec(i))
+    items = {f"p{i}": {"project_id": i, "signals": {}, "flags": [], "junk": None, "user": f"old user text {i}"}
+             for i in range(1, n + 1)}
+    stages._set_pending_batches(conn, [{"id": "msgbatch_old", "model": "claude-haiku-5-5",
+                                        "prompt_version": OLD_VERSION, "submitted_at": db.now(), "items": items}])
+
+
+def test_batch_from_an_older_prompt_is_collected_for_free(conn, monkeypatch):
+    # regression: the old batch's already-paid results failed the new validator (no market), so
+    # every item was retried synchronously (paid again) or, with --max-calls 0, thrown away
+    pending_from_old_code(conn, 4)
+    client = FakeClient()
+    client.messages.batches = OldBatches(client.messages, {f"p{i}": old_schema_card(proof=60 + i) for i in range(1, 5)})
+    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)  # any sync call raises
+    use(monkeypatch, backend=backend)
+    s = stages.run_score(conn, 0)
+    assert s["batches_collected"] == 1 and s["scored"] == 4 and s["calls_used"] == 0 and not s.get("errors")
+    assert stages._pending_batches(conn) == [] and stages._failures(conn) == {}
+    for i in range(1, 5):
+        card = db.latest_score(conn, i)
+        assert card["proof"] == 60 + i and card["market"] is None and card["summary"] == ""
+        assert card["prompt_version"] == OLD_VERSION  # an old card: `archived score` re-scores it later
+        assert "market" not in card["evidence"]["reasons"]
+    assert {p["id"] for p in db.projects_to_score(conn, PROMPT_VERSION, 10)} == {1, 2, 3, 4}
+
+
+def test_unusable_item_of_an_older_batch_is_not_retried(conn, monkeypatch):
+    pending_from_old_code(conn, 2)
+    client = FakeClient()
+    client.messages.batches = OldBatches(client.messages, {"p1": old_schema_card(), "p2": old_schema_card(why_line="")})
+    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    use(monkeypatch, backend=backend)
+    s = stages.run_score(conn, 0)  # no retry, so no call even with a budget of 0
+    assert s["scored"] == 1 and s["errors"] == 1 and s["calls_used"] == 0 and OLD_VERSION in s["last_error"]
+    assert db.latest_score(conn, 2) is None and stages._failures(conn) == {}  # no penalty: the queue scores it
+    assert [p["id"] for p in db.projects_to_score(conn, PROMPT_VERSION, 10)] == [1, 2]
+
+
+def test_legacy_validation_only_relaxes_market():
+    from archived.pipeline.validate import InvalidOutput, validate_scorecard
+
+    out = validate_scorecard(old_schema_card(), legacy=True)
+    assert out["market"] is None and out["summary"] == "" and "market" not in out["reasons"]
+    assert validate_scorecard(good(market=70), legacy=True)["market"] == 70
+    with pytest.raises(InvalidOutput, match="market"):
+        validate_scorecard(old_schema_card())  # the current prompt must return market
+    bad = old_schema_card()
+    bad.pop("proof")
+    with pytest.raises(InvalidOutput, match="proof"):
+        validate_scorecard(bad, legacy=True)
+
+
 def test_broken_source_does_not_sink_all_sources_run(conn, monkeypatch):
     class Broken(FakeSource):
         def fetch(self, limit, state):

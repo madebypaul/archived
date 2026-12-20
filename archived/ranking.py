@@ -81,6 +81,8 @@ def cheapness(cost_usd: float | int | None) -> float:
         cost = float(cost_usd)
     except (TypeError, ValueError):
         return UNKNOWN_COST_CHEAPNESS
+    except OverflowError:  # an int too big for a float: JSON gives the browser +-Infinity
+        cost = math.inf if cost_usd > 0 else -math.inf
     if math.isnan(cost):
         return UNKNOWN_COST_CHEAPNESS
     if cost <= 0:
@@ -131,15 +133,9 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float 
     """The 0-100 value of every RANK_FIELD for one board row.
 
     market (models.NULLABLE_SCORE_FIELDS) that is missing, None or not a finite number is None
-    (unknown) and score_row leaves it out. Other missing values count as 0, as before."""
+    (unknown) and score_row leaves it out. Other values that are missing or not a finite number
+    count as 0. Text is read the way float() reads it (the browser mirror does the same)."""
     opts = normalize_options(options)
-
-    def num(key: str) -> float:
-        v = row.get(key)
-        try:
-            return float(v) if v is not None else 0.0
-        except (TypeError, ValueError):
-            return 0.0
 
     def known(key: str) -> float | None:
         v = row.get(key)
@@ -147,9 +143,13 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float 
             return None
         try:
             f = float(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         return f if math.isfinite(f) else None
+
+    def num(key: str) -> float:
+        f = known(key)
+        return 0.0 if f is None else f
 
     values: dict[str, float | None] = {
         "solvable_now": num("solvable_now"),

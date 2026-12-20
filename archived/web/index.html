@@ -277,11 +277,28 @@ a{color:inherit;text-underline-offset:3px}
     }
     return neg && v !== 0 ? -v : v;
   }
-  function pyFloat(v) { /* float(v) or NaN when Python would raise */
+  /* The text Python float() accepts: digits (any script) with single "_" between them, an optional
+     "." part and exponent, or inf / infinity / nan in any case. JS Number() differs (it reads
+     "0x10", refuses "1_0" and "inf"), so text is checked against this grammar first. */
+  var PY_FLOAT_NUM = /^[+-]?(?:[0-9](?:_?[0-9])*(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/;
+  var PY_FLOAT_INF = /^[+-]?(?:inf|infinity)$/i;
+  function asciiDigits(s) { /* each decimal digit of any script -> its ASCII digit, as float() reads it */
+    var out = "";
+    for (var ch of s) {
+      if (!ND.test(ch)) { out += ch; continue; }
+      var c = ch.codePointAt(0), start = c;
+      while (start > 0 && ND.test(String.fromCodePoint(start - 1))) start--;
+      out += String((c - start) % 10);
+    }
+    return out;
+  }
+  function pyFloat(v) { /* float(v); NaN when Python would raise (and for "nan" itself) */
     if (typeof v === "boolean") return v ? 1 : 0;
     if (typeof v === "number") return v;
-    if (typeof v === "string") { var t = pyStrip(v); return t === "" ? NaN : Number(t); }
-    return NaN;
+    if (typeof v !== "string") return NaN;
+    var t = asciiDigits(pyStrip(v));
+    if (PY_FLOAT_INF.test(t)) return t.charAt(0) === "-" ? -Infinity : Infinity;
+    return PY_FLOAT_NUM.test(t) ? Number(t.replace(/_/g, "")) : NaN;
   }
 
   function make(W) {
@@ -320,11 +337,11 @@ a{color:inherit;text-underline-offset:3px}
       if (c <= 0) return 100;
       return Math.max(0, Math.min(100, AT1 - PER_DECADE * Math.log10(c)));
     }
-    function num(row, key) {
+    function num(row, key) { /* ranking.rank_values.num: 0 when missing or not a finite number */
       var v = row[key];
       if (isNone(v)) return 0;
       var n = pyFloat(v);
-      return Number.isNaN(n) ? 0 : n;
+      return Number.isFinite(n) ? n : 0;
     }
     function known(row, key) { /* ranking.rank_values.known: null when missing or not a finite number */
       var v = row[key];

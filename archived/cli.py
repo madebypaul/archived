@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import math
 import sys
 from pathlib import Path
 from typing import Any
@@ -165,8 +166,8 @@ def _positive_float(text: str) -> float:
         v = float(text)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"expected a number, got {text!r}") from exc
-    if not v > 0:
-        raise argparse.ArgumentTypeError(f"must be more than 0, got {text}")
+    if not math.isfinite(v) or not v > 0:
+        raise argparse.ArgumentTypeError(f"must be a finite number more than 0, got {text}")
     return v
 
 
@@ -540,9 +541,10 @@ def build_parser() -> argparse.ArgumentParser:
         "build-cache",
         help="one-time compact BigQuery table for patents FIND MORE (dry-run first, asks before billing)",
         description="Build a small table in your own GCP project from patents-public-data.patents.publications "
-                    "(same scope as the patents source: US, kind A, granted 1880-1995; first 2000 characters "
-                    "of text). Always dry-runs first and prints the estimate at $6.25 per TiB (first 1 TiB "
-                    "per month free). Then set ARCHIVED_BQ_CACHE_TABLE in .env.",
+                    "(same scope as the patents source: US, kind A, granted 1880-1995; the abstract and the "
+                    "first 6000 characters of the description, as the fetch reads them). Always dry-runs first "
+                    "and prints the estimate at $6.25 per TiB (first 1 TiB per month free). Then set "
+                    "ARCHIVED_BQ_CACHE_TABLE in .env.",
     )
     b.add_argument("--project", default=None, help="GCP project that owns and pays for the table "
                                                    "(default: GOOGLE_CLOUD_PROJECT)")

@@ -621,6 +621,49 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
     assert len(year_texts) > 500 and mismatched == []
 
 
+# Text the two number parsers once read differently (JS Number vs Python float): hex, digit
+# underscores, other scripts' digits, inf/nan spellings, signs, exponents, junk.
+NUMBER_TEXTS = ["0x10", "0X1f", "0b1", "0o7", "1_0", "1__0", "_1", "1_", "1_0.5_5", "1e1_0", "1_e1", "١٢", "٣.٥",
+                "１０", "inf", "-inf", "+INF", "Infinity", "-infinity", "iNfInItY", "nan", "-NaN", "1e400", "-1e400",
+                " 42 ", "\u00a045\u2003", "+7", "-0", ".5", "5.", ".", "e5", "1e", "1e+2", "1E-2", "1.5e1", "12abc",
+                "", " ", "1 0", "$5", "5%", "true", "None", "null", "0.0", "100", "250", "1000", "9999.5", "-20"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_js_number_text_matches_python_float(tmp_path):
+    # regression: market '0x10' counted as 16 in JS but was unknown in Python ('1_0' the other way round),
+    # so the same raw rows ranked differently (up to 10 points)
+    rows = []
+    for i, text in enumerate(NUMBER_TEXTS, start=1):
+        base = {"id": i, "title": f"row {i}", "source": "patents", "year": 1930, "difficulty": "easy",
+                "category": None, "why_line": "", "excerpt": "", "status": "new", "obvious_combination": False}
+        rows.append({**base, "solvable_now": 60, "proof": 40, "payout": 30, "market": text, "ownable": 50,
+                     "recognition": 20, "impact": 70, "crowded": 10, "cost_usd": 300})
+        # proof and cost_usd stay numbers: the tie-breaks compare them raw (real rows hold integers)
+        rows.append({**base, "id": 1000 + i, "title": f"row {1000 + i}", "solvable_now": text, "proof": 40,
+                     "payout": text, "market": 50, "ownable": text, "recognition": 20, "impact": text,
+                     "crowded": text, "cost_usd": 300})
+    runs = [{"options": opts, "filters": {}} for opts in ([], ["money"], ["cheapest", "patent"])]
+    payload = {"weights": ranking.weights_payload({}), "cases": rank_cases(), "rows": rows, "runs": runs,
+               "costs": NUMBER_TEXTS, "fold": [], "years": []}
+    (tmp_path / "in.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "ranker.js").write_text(block(page_html(), "ranker"), encoding="utf-8")
+    (tmp_path / "run.js").write_text(NODE_RUNNER, encoding="utf-8")
+    res = subprocess.run([NODE, str(tmp_path / "run.js"), str(tmp_path / "ranker.js"), str(tmp_path / "in.json")],
+                         capture_output=True, text=True, timeout=60, check=False)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    for run, js in zip(runs, out["runs"]):
+        py = [[r["id"], r["score"], r["rank"]] for r in ranking.rank(rows, run["options"], run["filters"])]
+        assert js == py, run
+    for text, js in zip(NUMBER_TEXTS, out["cheap"]):
+        assert js == pytest.approx(ranking.cheapness(text), rel=1e-12, abs=1e-12), text
+    by_id = {r["id"]: r for r in ranking.rank(rows, [], {})}
+    assert by_id[1 + NUMBER_TEXTS.index("0x10")]["score"] == by_id[1 + NUMBER_TEXTS.index("")]["score"]  # unknown
+    assert ranking.rank_values({"market": "1_0"})["market"] == 10.0
+    assert ranking.rank_values({"proof": "inf", "market": "nan"})["proof"] == 0.0  # not a crash
+
+
 # ----------------------------------------------------------------------------- browser render
 
 

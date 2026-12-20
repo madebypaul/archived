@@ -8,9 +8,11 @@ patents source's scope into a small table in your own project:
 - the same scope as the source (`patents.scope_where`): US, kind code A,
   granted 1880-01-01..1995-12-31;
 - columns: publication_number, grant_date, filing_date, priority_date, title
-  (English), cpc_codes (ARRAY<STRING>), cpc_first, text (the first 2000
-  characters of the English description, else of the English abstract),
-  text_source ('description' | 'abstract' | NULL) and has_abstract;
+  (English), cpc_codes (ARRAY<STRING>), cpc_first, abstract (the English
+  abstract) and description (the first DESCRIPTION_CHARS = 6000 characters of the
+  English description): exactly the text the public text stage reads, with the same
+  SQL expressions, so a cached fetch builds the same records (the excerpt of an OCR
+  patent starts after its printed header, and a patent with an abstract shows it);
 - clustered by grant_date.
 
 Then set `ARCHIVED_BQ_CACHE_TABLE=project.dataset.table` and the fetch queries
@@ -38,7 +40,7 @@ from archived.sources.base import SourceUnavailable
 DEFAULT_DATASET = "archived_cache"
 DEFAULT_TABLE = "patents_compact"
 DEFAULT_LOCATION = "US"  # the public patents dataset lives in the US multi-region
-TEXT_CHARS = 2000
+TEXT_CHARS = P.DESCRIPTION_CHARS  # description characters kept: what the public text stage reads
 USD_PER_TIB = 6.25  # BigQuery on-demand query price
 FREE_TIB_PER_MONTH = 1.0
 TIB = 2**40
@@ -51,35 +53,18 @@ MARGIN_PERCENT = 10  # maximum_bytes_billed = dry-run bytes + 10%, never above -
 def select_sql() -> str:
     """The SELECT the cache is built from. Scope and column expressions come from the source."""
     return f"""
-WITH src AS (
-  SELECT
-    publication_number,
-    grant_date,
-    filing_date,
-    priority_date,
-    {P.TITLE_EN_SQL} AS title,
-    {P.CPC_CODES_SQL} AS cpc_codes,
-    {P.CPC_FIRST_SQL} AS cpc_first,
-    (SELECT LEFT(TRIM(d.text), {TEXT_CHARS}) FROM UNNEST(description_localized) AS d WHERE d.language = 'en' LIMIT 1) AS description,
-    (SELECT LEFT(TRIM(a.text), {TEXT_CHARS}) FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1) AS abstract
-  FROM `{P.BQ_TABLE}`
-  WHERE {P.scope_where(str(P.DATE_FROM), str(P.DATE_TO))}
-)
 SELECT
   publication_number,
   grant_date,
   filing_date,
   priority_date,
-  title,
-  cpc_codes,
-  cpc_first,
-  COALESCE(NULLIF(description, ''), NULLIF(abstract, '')) AS text,
-  CASE
-    WHEN NULLIF(description, '') IS NOT NULL THEN 'description'
-    WHEN NULLIF(abstract, '') IS NOT NULL THEN 'abstract'
-  END AS text_source,
-  NULLIF(abstract, '') IS NOT NULL AS has_abstract
-FROM src
+  {P.TITLE_EN_SQL} AS title,
+  {P.CPC_CODES_SQL} AS cpc_codes,
+  {P.CPC_FIRST_SQL} AS cpc_first,
+  {P.ABSTRACT_EN_SQL} AS abstract,
+  {P.description_en_sql(TEXT_CHARS)} AS description
+FROM `{P.BQ_TABLE}`
+WHERE {P.scope_where(str(P.DATE_FROM), str(P.DATE_TO))}
 """.strip()
 
 
@@ -87,8 +72,8 @@ def build_sql(table_id: str) -> str:
     """The one CREATE OR REPLACE TABLE ... AS SELECT that builds the cache."""
     P.parse_table_id(table_id)  # never put an unchecked id into SQL
     note = (f"archived patents cache: {P.BQ_TABLE}, {P.SCOPE_COUNTRY} kind {P.SCOPE_KIND} granted "
-            f"{P.YEAR_MIN}-{P.YEAR_MAX}, text = first {TEXT_CHARS} chars of the English description, "
-            "else the abstract. Built by archived patents build-cache.")
+            f"{P.YEAR_MIN}-{P.YEAR_MAX}: the English abstract and the first {TEXT_CHARS} chars of the "
+            "English description. Built by archived patents build-cache.")
     return f"""
 CREATE OR REPLACE TABLE `{table_id}`
 CLUSTER BY grant_date
@@ -278,9 +263,10 @@ def build_cache(
         max_bytes = P.max_bytes_from_env()
         cap_name = "--max-gb (from ARCHIVED_BQ_MAX_GB)"
     else:
-        if not opts.max_gb > 0:
-            raise ValueError("--max-gb must be more than 0")
-        max_bytes = int(opts.max_gb * P.GB)
+        try:
+            max_bytes = P.gb_to_bytes(opts.max_gb)
+        except ValueError as exc:
+            raise ValueError(f"--max-gb {exc}") from None
         cap_name = "--max-gb"
 
     runner = (runner_factory or default_cache_runner)(project, location)

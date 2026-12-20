@@ -85,7 +85,7 @@ def _env(monkeypatch):
 
 
 def _where(sql: str) -> str:
-    return re.search(r"WHERE (country_code.*?)\n\)", sql, re.S).group(1)
+    return re.search(r"WHERE (country_code.*?)(?:\n\)|\Z)", sql, re.S).group(1)
 
 
 def test_scope_filters_match_the_source():
@@ -104,23 +104,21 @@ def test_scope_filters_match_the_source():
     assert "STARTS_WITH" not in sql and "REGEXP" not in sql and "LIMIT 1)" in sql
 
 
-def test_text_is_first_2000_chars_with_abstract_fallback():
+def test_text_columns_are_what_the_public_text_stage_reads():
+    # regression: a 2000-character TRIMmed text (description first) gave other excerpts than the public path
     sql = C.select_sql()
-    assert "(SELECT LEFT(TRIM(d.text), 2000) FROM UNNEST(description_localized) AS d WHERE d.language = 'en'" in sql
-    assert "(SELECT LEFT(TRIM(a.text), 2000) FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en'" in sql
-    assert "COALESCE(NULLIF(description, ''), NULLIF(abstract, '')) AS text" in sql
-    assert "WHEN NULLIF(description, '') IS NOT NULL THEN 'description'" in sql
-    assert "WHEN NULLIF(abstract, '') IS NOT NULL THEN 'abstract'" in sql
-    assert "NULLIF(abstract, '') IS NOT NULL AS has_abstract" in sql
-    assert "claims_localized" not in sql
+    assert ("(SELECT SUBSTR(d.text, 1, 6000) FROM UNNEST(description_localized) AS d WHERE d.language = 'en' "
+            "LIMIT 1) AS description") in sql
+    assert "(SELECT a.text FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1) AS abstract" in sql
+    assert "TRIM" not in sql and "LEFT(" not in sql and "claims_localized" not in sql
     # the columns the fetch code reads from the cache
-    final = sql[sql.rindex("SELECT"):]
-    for col in ("publication_number", "grant_date", "filing_date", "priority_date", "title", "cpc_codes",
-                "cpc_first", "AS text,", "AS text_source", "AS has_abstract"):
-        assert col in final
+    for col in ("publication_number", "grant_date", "filing_date", "priority_date", "AS title", "AS cpc_codes",
+                "AS cpc_first", "AS abstract", "AS description"):
+        assert col in sql
     cache_fetch = P.stage1_sql(P.CATEGORIES, cache_table=TABLE_ID)
-    for col in ("text", "text_source", "has_abstract", "cpc_codes", "cpc_first", "filing_date", "priority_date"):
+    for col in ("abstract", "description", "cpc_codes", "cpc_first", "filing_date", "priority_date"):
         assert col in cache_fetch
+    assert "text_source" not in cache_fetch and "has_abstract" not in cache_fetch
 
 
 def test_build_sql_is_one_clustered_ctas():
@@ -128,7 +126,7 @@ def test_build_sql_is_one_clustered_ctas():
     assert sql.startswith(f"CREATE OR REPLACE TABLE `{TABLE_ID}`\nCLUSTER BY grant_date\nOPTIONS (")
     assert sql.count("CREATE") == 1 and ";" not in sql
     assert sql.endswith(C.select_sql())
-    assert "\nAS\nWITH src AS (" in sql
+    assert "\nAS\nSELECT\n" in sql
 
 
 @pytest.mark.parametrize("bad", ["p.d.t`; DROP TABLE x", "p.d", "p.d.t x", "`p.d.t`"])
@@ -423,6 +421,11 @@ def test_cli_usage(cli_env, capsys, monkeypatch):
     assert "build-cache" in capsys.readouterr().out
     assert cli.main(["patents", "build-cache", "--max-gb", "0"]) == cli.EXIT_USAGE
     assert cli.main(["patents", "build-cache", "--max-gb", "lots"]) == cli.EXIT_USAGE
+    # regression: inf (and values that overflow as bytes) crashed with an OverflowError traceback
+    for bad in ("inf", "-inf", "nan", "1e300", "1e10"):
+        assert cli.main(["patents", "build-cache", "--project", "my-test-project", "--max-gb", bad,
+                         "--dry-run"]) == cli.EXIT_USAGE, bad
+        assert "--max-gb" in capsys.readouterr().err
     assert cli.main(["patents", "build-cache", "--dry-run"]) == cli.EXIT_USAGE  # no project anywhere
     assert "GOOGLE_CLOUD_PROJECT" in capsys.readouterr().err
     assert runner.calls == []
@@ -438,3 +441,25 @@ def test_other_commands_still_parse():
     parser = cli.build_parser()
     for argv in (["find-more", "--source", "patents"], ["top"], ["counts"], ["serve"], ["score"], ["verify"]):
         assert callable(parser.parse_args(argv).func)
+
+
+@pytest.mark.parametrize("bad", ["inf", "Infinity", "nan", "-inf", "1e300", "1e10", "0", "-5"])
+def test_env_cap_must_be_finite_and_fit_int64(monkeypatch, bad):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", bad)
+    with pytest.raises(SourceUnavailable, match="ARCHIVED_BQ_MAX_GB"):
+        P.max_bytes_from_env()
+
+    def factory(project, location):
+        raise AssertionError("no BigQuery client before the cap is checked")
+
+    with pytest.raises(SourceUnavailable, match="ARCHIVED_BQ_MAX_GB"):
+        C.build_cache(C.BuildOptions(project="my-test-project", dry_run=True), runner_factory=factory,
+                      out=lambda t: None, err=lambda t: None)
+
+
+def test_gb_to_bytes():
+    assert P.gb_to_bytes(900) == 900 * GB and P.gb_to_bytes(0.5) == GB // 2
+    assert P.gb_to_bytes(9_000_000_000) == 9_000_000_000 * GB <= P.INT64_MAX
+    for bad in (0, -1, float("inf"), float("nan"), 1e300, 10**400, True, None, "lots"):
+        with pytest.raises(ValueError):
+            P.gb_to_bytes(bad)

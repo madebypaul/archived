@@ -560,7 +560,14 @@ def _batch_score(conn: sqlite3.Connection, backend: S.AnthropicBackend, projects
 
 def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pending: dict, budget: Budget,
                    summary: dict) -> None:
+    """Save the cards of an ended batch. A batch submitted under an OLDER prompt version (still
+    pending when archived was upgraded) is checked against what that prompt asked for: its
+    already-paid results are saved with their own prompt_version (market unknown, summary "").
+    Its items are never retried here (a retry would pay again, with a user message built by
+    the old code); a record whose old result is unusable stays in the normal queue."""
     results = backend.batch_results(pending["id"])
+    version = pending.get("prompt_version") or PROMPT_VERSION
+    stale = version != PROMPT_VERSION
     for cid, item in (pending.get("items") or {}).items():
         pid = item.get("project_id")
         if not isinstance(pid, int) or db.get_project(conn, pid) is None:
@@ -569,9 +576,13 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
         fields = reply = None
         if isinstance(res, S.ModelReply):
             try:
-                fields, reply = validate_scorecard(res.data), res
+                fields, reply = validate_scorecard(res.data, legacy=stale), res
             except InvalidOutput as exc:
                 res = exc
+        if fields is None and stale:
+            _note_error(summary, f"batch item {cid} (prompt {version}): {res}; it is scored again with the "
+                                 "current prompt")
+            continue
         if fields is None and not isinstance(res, S.Refused):
             # one synchronous retry for invalid or failed batch items
             try:
@@ -589,8 +600,7 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
                     kind = "error" if isinstance(res, CallFailed) and res.transport else "invalid"
                     _note_failure(conn, pid, kind, res, backend.model)
             continue
-        _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm",
-                                 prompt_version=pending.get("prompt_version") or PROMPT_VERSION,
+        _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm", prompt_version=version,
                                  evidence=_evidence(fields, item.get("signals") or {}, "anthropic-batch",
                                                     item.get("flags") or [], item.get("junk"))))
         _bump(summary, "scored")

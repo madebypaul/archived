@@ -109,15 +109,16 @@ your own project, and later fetches read only that table.
   `maximum_bytes_billed` = dry run + 10%, never above `--max-gb`. Exit 1 = refused or
   cancelled, nothing created. Re-running replaces the table and is billed again.
 - The table: `publication_number`, `grant_date`, `filing_date`, `priority_date`, `title`
-  (English), `cpc_codes`, `cpc_first`, `text` (first 2000 characters of the English
-  description, else of the abstract), `text_source`, `has_abstract`; clustered by
+  (English), `cpc_codes`, `cpc_first`, `abstract` (English) and `description` (the first 6000
+  characters of the English description, the same text the public fetch reads); clustered by
   `grant_date`.
 - With `ARCHIVED_BQ_CACHE_TABLE` set, a patents fetch is ONE query on the cache: the same
   category, deny-class and title filters, the same cursor, the same records and Google
-  Patents links, dry-run first and capped by `ARCHIVED_BQ_MAX_GB`. Differences: excerpts
-  come from at most 2000 characters (the description first, so 1976-1995 patents show
-  their description, not their abstract), and there is no claims fallback for patents
-  with no text. Unset it to go back to the public table.
+  Patents links, dry-run first and capped by `ARCHIVED_BQ_MAX_GB`. The one difference: there
+  is no claims fallback for a patent with neither an abstract nor a description. Unset it to go
+  back to the public table.
+- A cache built by an older archived (it has a 2000-character `text` column) is refused with
+  the rebuild step: run `archived patents build-cache` again (billed once more).
 - If your project uses BigQuery capacity (slot) pricing, the dollar estimate does not apply.
 
 ## CLI
@@ -176,7 +177,8 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
   newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
 - Upgrading keeps your data: opening an older `findings/archived.db` adds the new columns in
   place (old cards get an unknown market and an empty summary; the board shows their excerpt).
-  `archived score` re-scores old cards (new `PROMPT_VERSION`) and keeps the old ones.
+  `archived score` re-scores old cards (new `PROMPT_VERSION`) and keeps the old ones. A Message
+  Batch the old version left pending is still collected for free (as old cards).
 - Stage 2 is a queue, oldest record first. `find-more` and `import` spend their calls on
   records with no card yet (what earlier runs left over comes before what they just
   fetched) and report `unscored_left`; `archived score`, or "N unscored · score" in the
@@ -185,9 +187,11 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
   whose output stays invalid goes to the back of the queue and is skipped after 3 runs.
 - Re-scoring a verified record keeps its web-verified fields and evidence (verify never pays
   for the same record twice).
-- URLs a model writes are never trusted: scorer text has them removed, and verify text keeps
-  only URLs its searches returned. Briefs and the board link only those verified sources and
-  URL code signals from the source record.
+- URLs a model writes are never trusted: scorer text has them removed (any `scheme://`, `www.`,
+  `//host`, `javascript:`, `data:`, `file:`), and verify text keeps only URLs its searches
+  returned. Briefs and the board link only those verified sources and URL code signals from the
+  source record; in briefs, model text is escaped so it cannot become a link, image, HTML or
+  code span.
 - Validation clamps scores to 0-100, normalises choices, retries invalid output once,
   and stops after 3 failed calls in a row.
 

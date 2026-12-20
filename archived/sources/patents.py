@@ -26,10 +26,12 @@ categories.
 
 Compact cache (optional, one-time cost): ``archived patents build-cache``
 (``archived/sources/patents_cache.py``) copies this source's scope into a small
-table in your own project, with the first 2000 characters of text per patent.
+table in your own project, with the text the public text stage reads (the English
+abstract and the first ``DESCRIPTION_CHARS`` characters of the English description).
 With ``ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`` set, ``fetch`` runs ONE
-query on that table instead (same filters, same cursor, same record shape,
-dry-run first and capped by ``ARCHIVED_BQ_MAX_GB``); there is no claims stage.
+query on that table instead (same filters, same cursor, same records and links,
+dry-run first and capped by ``ARCHIVED_BQ_MAX_GB``); there is no claims stage, so a
+patent with neither an abstract nor a description gets no excerpt.
 
 Cursor: rows are walked in ``FARM_FINGERPRINT(publication_number)`` order per
 category (a stable pseudo-random order, so a batch spreads over all years);
@@ -72,6 +74,7 @@ import gzip
 import io
 import itertools
 import json
+import math
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator
@@ -921,6 +924,14 @@ def scope_where(date_from: str = "@date_from", date_to: str = "@date_to") -> str
 TITLE_EN_SQL = "(SELECT t.text FROM UNNEST(title_localized) AS t WHERE t.language = 'en' LIMIT 1)"
 CPC_CODES_SQL = "ARRAY(SELECT c.code FROM UNNEST(cpc) AS c)"
 CPC_FIRST_SQL = "(SELECT c.code FROM UNNEST(cpc) AS c WHERE c.`first` LIMIT 1)"
+# The text stage's columns, shared with the compact cache so both read exactly the same text.
+ABSTRACT_EN_SQL = "(SELECT a.text FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1)"
+
+
+def description_en_sql(max_chars: str | int) -> str:
+    """The first max_chars characters of the English description (an int, or a @param name)."""
+    return (f"(SELECT SUBSTR(d.text, 1, {max_chars}) FROM UNNEST(description_localized) AS d "
+            "WHERE d.language = 'en' LIMIT 1)")
 
 # BigQuery table ids: project (domain-scoped ok), dataset, table. Checked before they go into SQL.
 _TABLE_ID_RE = re.compile(r"^(?P<project>[a-z0-9][a-z0-9.:-]*[a-z0-9])\.(?P<dataset>[A-Za-z0-9_]{1,1024})"
@@ -954,7 +965,8 @@ def stage1_sql(categories: tuple[str, ...], cache_table: str | None = None) -> s
     """Metadata only: number, dates, English title, CPC codes. No text columns.
 
     With `cache_table` (built by `archived patents build-cache`) the same filters run on
-    that compact table instead, and its short `text` column comes back in the same query.
+    that compact table instead, and its `abstract` and `description` columns (the same text
+    the public text stage reads) come back in the same query.
     """
     first_whens, any_whens = [], []
     for prefix, cat in _ALLOW_SORTED:
@@ -978,12 +990,11 @@ def stage1_sql(categories: tuple[str, ...], cache_table: str | None = None) -> s
     cpc_codes,
     cpc_first,
     FARM_FINGERPRINT(publication_number) AS fp,
-    text,
-    text_source,
-    has_abstract
+    abstract,
+    description
   FROM `{cache_table}`
   WHERE grant_date BETWEEN @date_from AND @date_to"""
-        text_cols = ", text, text_source, has_abstract"
+        text_cols = ", abstract, description"
     else:
         base = f"""
   SELECT
@@ -1026,8 +1037,8 @@ ORDER BY category, fp
 STAGE2_SQL = f"""
 SELECT
   publication_number,
-  (SELECT a.text FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1) AS abstract,
-  (SELECT SUBSTR(d.text, 1, @max_chars) FROM UNNEST(description_localized) AS d WHERE d.language = 'en' LIMIT 1) AS description
+  {ABSTRACT_EN_SQL} AS abstract,
+  {description_en_sql("@max_chars")} AS description
 FROM `{BQ_TABLE}`
 WHERE publication_number IN UNNEST(@ids)
 """.strip()
@@ -1041,15 +1052,36 @@ WHERE publication_number IN UNNEST(@ids)
 """.strip()
 
 
+INT64_MAX = 2**63 - 1  # BigQuery's maximum_bytes_billed is an INT64
+
+
+def gb_to_bytes(gb: Any) -> int:
+    """A byte cap from a number of GB (10^9 bytes). ValueError unless it is a finite number
+    above 0 whose bytes fit BigQuery's INT64 maximum_bytes_billed (so inf, nan or 1e300 never
+    reach int() as an OverflowError)."""
+    try:
+        v = math.nan if isinstance(gb, bool) else float(gb)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"must be a number of GB, got {gb!r}") from None
+    if not math.isfinite(v) or not v > 0:
+        raise ValueError(f"must be a finite number of GB above 0, got {gb!r}")
+    n = v * GB
+    if not math.isfinite(n) or n > INT64_MAX:
+        raise ValueError(f"is too large: {gb!r} GB (BigQuery caps a job at {INT64_MAX // GB:,} GB)")
+    return int(n)
+
+
 def max_bytes_from_env() -> int:
     raw = os.environ.get("ARCHIVED_BQ_MAX_GB", "").strip()
     try:
         gb = float(raw) if raw else DEFAULT_MAX_GB
     except ValueError as exc:
         raise SourceUnavailable(f"patents: ARCHIVED_BQ_MAX_GB must be a number of GB, got {raw!r}") from exc
-    if gb <= 0:
-        raise SourceUnavailable("patents: ARCHIVED_BQ_MAX_GB must be > 0 (GB of BigQuery scan allowed per fetch)")
-    return int(gb * GB)
+    try:
+        return gb_to_bytes(gb)
+    except ValueError as exc:
+        raise SourceUnavailable(f"patents: ARCHIVED_BQ_MAX_GB {exc} (GB of BigQuery scan allowed per fetch); "
+                                "fix it in .env") from exc
 
 
 def categories_from_env() -> tuple[str, ...]:
@@ -1125,10 +1157,6 @@ class PatentsSource(Source):
                 new_after[cat] = max(int(new_after.get(cat, INT64_MIN)), int(r["fp"]))
             rec = build_record(fields, origin="bigquery")
             if rec is not None:
-                if t.get("has_abstract") is not None:
-                    # The cache keeps one text (the description, else the abstract) plus a flag
-                    # saying whether the patent has an abstract at all: keep that fact exact.
-                    rec.extra["has_abstract"] = bool(t["has_abstract"])
                 records.append(rec)
         returned = {c: sum(1 for r in rows if r.get("category") == c) for c in cats}
         state["exhausted"] = sorted(set(state.get("exhausted", [])) | {c for c in cats if returned[c] == 0})
@@ -1140,8 +1168,20 @@ class PatentsSource(Source):
     def _fetch_from_cache(self, runner: BigQueryRunner, sql: str, params: list[Param], cats: tuple[str, ...],
                           limit: int, cap: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
                                                          dict[str, dict[str, Any]], int, list[str]]:
-        """One query on the compact cache table: the stage-1 filters plus its short text column."""
-        need = runner.dry_run(sql, params)
+        """One query on the compact cache table: the stage-1 filters plus its text columns, which
+        hold exactly what the public text stage reads (the abstract, and the first
+        DESCRIPTION_CHARS characters of the description), so records come out the same."""
+        try:
+            need = runner.dry_run(sql, params)
+        except SourceUnavailable as exc:
+            if "unrecognized name" not in str(exc).lower():
+                raise
+            raise SourceUnavailable(
+                "patents: ARCHIVED_BQ_CACHE_TABLE lacks a column this version reads (abstract, description): "
+                "it was built by an older archived, which kept only a 2000-character text. Rebuild it with "
+                "`archived patents build-cache` (dry-run first; billed once more), or remove "
+                f"ARCHIVED_BQ_CACHE_TABLE from .env to use the public table. ({exc})"
+            ) from exc
         if need > cap:
             raise SourceUnavailable(
                 f"patents: this fetch would scan {_gb(need)} of the cache table (ARCHIVED_BQ_CACHE_TABLE), "
@@ -1153,13 +1193,8 @@ class PatentsSource(Source):
         texts: dict[str, dict[str, Any]] = {}
         bare = 0
         for r in picked:
-            text = r.get("text")
-            t: dict[str, Any] = {"has_abstract": r.get("has_abstract")}
-            if text and r.get("text_source") == "abstract":
-                t["abstract"] = text
-            elif text:
-                t["description"] = text
-            else:
+            t = {"abstract": r.get("abstract"), "description": r.get("description")}
+            if not any(_squash(localized_text(v)) for v in t.values()):
                 bare += 1
             texts[r["publication_number"]] = t
         notes = [f"{bare} records have no text in the cache table (it keeps no claims)"] if bare else []

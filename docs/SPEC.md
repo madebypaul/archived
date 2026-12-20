@@ -104,7 +104,10 @@ Board row (one per non-dropped project that has a scorecard):
 
 `market` is an int 0-100 or `null` (a card scored before market existed). `summary` is 2-3
 plain-English sentences from the scorer, or `""` (old cards and code-only cards): displays
-fall back to the excerpt. Scorer text, the summary included, has every URL removed.
+fall back to the excerpt. Scorer text, the summary included, has every URL removed (any
+`scheme://`, `www.`, protocol-relative `//host.tld`, `javascript:` / `vbscript:` / `data:` /
+`file:`). Briefs and the starred export also escape model text (`[ ] < > \` and backticks), so
+it can never form a markdown link, image, raw HTML, autolink or code span.
 
 ## Ranking (`ranking.py`, mirrored in JS from `/api/weights`)
 
@@ -120,7 +123,9 @@ fall back to the excerpt. Scorer text, the summary included, has every URL remov
   (the same as JS `Math.round`; Python's banker's `round()` is NOT used).
 - `money` boosts both `payout` and `market` (+1 each): prizes AND build-and-sell.
 - Unknown `market` (NULL): left out of that row's weighted mean, its weight removed from
-  both sums. Never read as 0 or 50.
+  both sums. Never read as 0 or 50. (Raw rows: a value is read as Python `float()` reads text,
+  in the JS mirror too; a market that is not a finite number is unknown, any other sub-score
+  that is not a finite number counts as 0.)
 - `patent` selected and `obvious_combination` true -> `ownable` halved before scoring
   (`market` is never halved).
 - Ties: higher `proof`, then lower `cost_usd` (unknown last), then title A-Z.
@@ -171,7 +176,11 @@ Scorer backends (`ARCHIVED_SCORER`):
   (`patent_expired` signal), else 30 with reason "unknown"; its `summary` is always "".
 
 `PROMPT_VERSION` constant; bump it when the rubric changes (now `score-v3-2026-12-20`:
-market, sell, summary; `archived score` re-scores older cards and keeps them).
+market, sell, summary; `archived score` re-scores older cards and keeps them). A Message Batch
+still pending from an older prompt version is collected with no new call: its paid results are
+checked against what that prompt asked for (`market` may be missing -> NULL, `summary` "") and
+saved with their own `prompt_version`; an unusable item is not retried there (the queue scores
+it with the current prompt).
 
 ## CLI
 
@@ -251,19 +260,23 @@ with the exact setup step.
     grant_date AS SELECT` from the public table with the source's exact scope
     (`patents.scope_where`: US, kind A, grant date 1880-01-01..1995-12-31). Columns:
     `publication_number, grant_date, filing_date, priority_date, title` (English),
-    `cpc_codes` (ARRAY<STRING>), `cpc_first`, `text` (`LEFT(..., 2000)` of the English
-    description, else of the English abstract), `text_source` (`description` | `abstract` |
-    NULL), `has_abstract`. Cost guard: the SELECT is always dry-run first and printed at
-    $6.25/TiB (first 1 TiB/month free); refuse above `--max-gb` (default
-    `ARCHIVED_BQ_MAX_GB`); y/N confirmation unless `--yes` (refuse when stdin is not a TTY);
-    the job's `maximum_bytes_billed` = dry run + 10%, never above `--max-gb`; `--dry-run`
-    prints the estimate and the SQL and creates nothing. Exit 1 when it refuses.
+    `cpc_codes` (ARRAY<STRING>), `cpc_first`, `abstract` (the English abstract) and
+    `description` (`SUBSTR(..., 1, 6000)` of the English description): the same text, from the
+    same SQL expressions, that the public text stage reads (`DESCRIPTION_CHARS`). Cost guard:
+    the SELECT is always dry-run first and printed at $6.25/TiB (first 1 TiB/month free);
+    refuse above `--max-gb` (default `ARCHIVED_BQ_MAX_GB`); y/N confirmation unless `--yes`
+    (refuse when stdin is not a TTY); the job's `maximum_bytes_billed` = dry run + 10%, never
+    above `--max-gb`; `--dry-run` prints the estimate and the SQL and creates nothing. Exit 1
+    when it refuses. A GB cap (`--max-gb` or `ARCHIVED_BQ_MAX_GB`) must be a finite number above
+    0 whose bytes fit an INT64 (`inf`, `nan`, `1e300` are refused: exit 2 for the flag, exit 1
+    "source unavailable" for the env value, as for any bad env value).
   - `ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`: when set, `fetch` runs one query on that
     table with the same stage-1 filters and cursor (dry-run first, capped by
-    `ARCHIVED_BQ_MAX_GB`), maps `text` to the description or abstract per `text_source`, keeps
-    `has_abstract` from the table, and returns records of the same shape and links. No claims
-    stage. Unset: the public two-stage fetch, unchanged. `source_state.last_fetch.table` is
-    `cache` or `public`.
+    `ARCHIVED_BQ_MAX_GB`) and builds the records from its `abstract` and `description` exactly
+    as the public path does: the same records, excerpts and links. No claims stage (a patent with
+    neither text gets no excerpt). A table built by older code (a `text` column) is refused with
+    the rebuild step. Unset: the public two-stage fetch, unchanged. `source_state.last_fetch.table`
+    is `cache` or `public`.
 - **ciphers**: historical unsolved ciphers / encrypted documents. Real sources only
   (e.g. Wikipedia category/list pages via the MediaWiki API, public cipher archives).
   Code signals: has_wikipedia, prize_usd if a documented prize exists, length.
