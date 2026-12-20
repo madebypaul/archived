@@ -62,18 +62,35 @@ a{color:inherit;text-decoration:none}
 .per{padding:26px 0 7px;font-size:12px;letter-spacing:2px;color:var(--fg);border-bottom:1px solid var(--faint);font-weight:normal}
 .hmore{padding:22px 0 0 88px}
 
-/* controls: the same frame and rows as the history page. What gets used every time is always there
-   (search, three switches, the topics); the rest waits behind "more", which says what is set inside.
-   Under the frame, one plain status line: the count, what ranks the board, "N set · reset". */
+/* controls: one line for what gets used every time (search, two switches, "more"), one line of
+   topics; the rest waits behind "more". Under the frame, one plain line: the count, and reset. */
 .ctl{font-size:13px;line-height:22px}
-.ctl .key{color:var(--faint)}
-.ctl .ln>.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:0 20px}  /* switches and topics share columns */
-#q{flex:0 1 44ch;margin-top:3px;margin-bottom:2px}
-#b-rare{text-align:left;color:var(--dim)}
+.ctl .top1{display:flex;align-items:center;flex-wrap:wrap;gap:6px 24px;padding:6px 0 8px}
+#q{flex:1 1 24ch;max-width:44ch}
+#b-rare{margin-left:auto;font-size:12px;color:var(--dim)}
+#b-rare.on{color:var(--mid)}
 #b-rare:hover,#b-rare:focus-visible{color:var(--fg)}
-#s-rare{font-size:12px;color:var(--dim)}
-#s-rare.on{color:var(--fg)}
+/* "more": one plain line like the topics; each group is a dim word and its control */
+.ctl .more{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;padding:8px 0 2px}
+.ctl .more .chips{column-gap:14px}
+.ctl .more .tb.yr{width:calc(6ch + 12px)}
+.ctl .more .tb.usd{width:calc(6ch + 10px)}
+.ctl .more[hidden]{display:none}
+.ctl .grp{position:relative;display:flex;align-items:center;gap:0 10px;white-space:nowrap}
+.ctl .grp>.h{color:var(--dim);font-size:12px}
+.ctl .grp>.h.on{color:var(--fg)}
+/* the years and budget hint: a note under the field while it is being typed in, so nothing moves */
+.ctl .grp .say{position:absolute;left:0;top:calc(100% + 6px);z-index:2;padding:0 8px;background:var(--bg);border:1px solid var(--faint);font-size:12px;color:var(--mid);pointer-events:none}
+.ctl .grp .say:not(.f){display:none}
 .ctl .say.f{color:var(--fg)}
+/* topics and levels: plain words; the picked ones bright and underlined, like the views above */
+.ctl .chips{display:flex;flex-wrap:wrap;align-items:center;gap:2px 20px;min-width:0}
+.chip{position:relative;color:var(--mid);cursor:pointer;white-space:nowrap}
+.chip input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}
+.chip.zero span{color:var(--faint)}
+.chip:hover span{color:var(--fg)}
+.chip input:checked + span{color:var(--fg);text-decoration:underline 1px;text-underline-offset:5px}
+.chip input:focus-visible + span{outline:1px solid var(--fg);outline-offset:2px}
 /* a tick box, its name, and how many it holds */
 .ck{display:flex;align-items:center;gap:9px;color:var(--mid);cursor:pointer;white-space:nowrap}
 .ck i{font-style:normal;color:var(--dim);margin-left:-2px;font-size:12px}
@@ -98,18 +115,17 @@ a{color:inherit;text-decoration:none}
 .ctl .rng{display:flex;align-items:center;gap:4px;height:22px;color:var(--mid)}
 .ctl .u{flex:none;width:1ch}
 .ctl .dash{margin:0 3px}
-/* category: a plain select in a row of its own, there only while exactly one topic is ticked */
-.sw{position:relative;display:block;max-width:100%}
+/* selects: sort, and category (there only while exactly one topic is picked) */
+.sw{position:relative;display:inline-block;max-width:100%}
 .sw select.tb{appearance:none;-webkit-appearance:none;max-width:100%;padding-right:3ch;cursor:pointer;border-color:var(--dim)}
 .sw select.tb.on{border-color:var(--mid)}
 .sw::after{content:"\25BE";position:absolute;right:7px;top:0;color:var(--mid);pointer-events:none}
 .sw option{background:var(--bg);color:var(--fg)}
-/* the status line under the frame: what matches, what ranks it, what is set */
+/* the line under the frame: what matches, and reset while anything is set */
 .ctl .sum{display:flex;justify-content:space-between;gap:24px;margin-top:10px;font-size:12px;line-height:20px;color:var(--dim);white-space:nowrap}
 .ctl .sum .mt{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .ctl .sum b{font-weight:normal;color:var(--fg)}
 .ctl .stat{flex:none}
-.ctl .stat.on #n{color:var(--mid)}
 #reset{color:var(--fg);text-decoration:underline 1px;text-underline-offset:3px}
 #reset:hover{text-decoration-thickness:2px}
 #reset:focus-visible{outline:1px solid var(--fg);outline-offset:2px}
@@ -172,7 +188,7 @@ a{color:inherit;text-decoration:none}
 }
 @media (max-width:600px){
   .ctl .ln{grid-template-columns:minmax(0,1fr)}
-  .ctl .ln>.cells{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px}
+  #b-rare{margin-left:0}
 }
 
 /* project page */
@@ -241,23 +257,22 @@ a{color:inherit;text-decoration:none}
 
 <form class="ctl" id="ctl" autocomplete="off" aria-label="rank and filter">
   <fieldset class="box"><legend>filter</legend>
-    <div class="ln"><label class="h" id="k-q" for="q">search <span class="key" title="press / anywhere to jump here">/</span></label><div><input class="tb" id="q" type="search" maxlength="200" placeholder="fog mesh" autocomplete="off" spellcheck="false" aria-label="search title, why, summary, excerpt and id; each word must appear" title="matches title, why, summary, excerpt and id; each word must appear"></div></div>
-    <div class="ln"><span class="h" id="k-show">show</span><div class="cells" role="group" aria-labelledby="k-show">
-      <label class="ck" id="k-lap"><input type="checkbox" name="laptop" value="laptop" id="f-lap"><span>laptop only</span><i></i></label>
-      <label class="ck" id="k-hunt"><input type="checkbox" name="hunt" value="hunt" id="f-hunt"><span>only the hunt</span></label>
+    <div class="top1">
+      <input class="tb" id="q" type="search" maxlength="200" placeholder="search" autocomplete="off" spellcheck="false" aria-label="search title, why, summary, excerpt and id; each word must appear" title="matches title, why, summary, excerpt and id; each word must appear · press / anywhere to jump here">
+      <label class="ck" id="k-lap"><input type="checkbox" name="laptop" value="laptop" id="f-lap"><span>laptop only</span></label>
+      <label class="ck" id="k-hunt"><input type="checkbox" name="hunt" value="hunt" id="f-hunt"><span>hunt only</span></label>
       <label class="ck" id="k-star"><input type="checkbox" name="star" value="starred" id="f-star"><span>starred only</span></label>
-    </div></div>
-    <div class="ln"><span class="h"><span id="k-src">topics</span><button class="lk all" type="button" data-all="src"></button></span><div class="cells" data-g="src" role="group" aria-labelledby="k-src"></div></div>
-    <div class="ln" id="w-cat" hidden><label class="h" for="f-cat">category</label><div><span class="sw"><select class="tb" id="f-cat"></select></span></div></div>
-    <div class="ln"><button class="h" id="b-rare" type="button" aria-expanded="false" aria-controls="g-rare">▸ more</button><div><span id="s-rare"></span></div></div>
-    <div id="g-rare" hidden>
-      <div class="ln"><span class="h" id="k-rank">rank by</span><div id="g-rank" data-g="rank" role="group" aria-labelledby="k-rank"><span class="say" id="h-rank">none = best overall</span></div></div>
-      <div class="ln"><span class="h"><span id="k-lvl">level</span><button class="lk all" type="button" data-all="lvl"></button></span><div data-g="lvl" role="group" aria-labelledby="k-lvl"></div></div>
-      <div class="ln"><span class="h" id="k-yrs">years</span><div><span class="rng" data-g="yrs" role="group" aria-labelledby="k-yrs"><input class="tb yr" id="y-from" data-i="0" placeholder="from" inputmode="numeric" autocomplete="off" aria-label="from year, negative = BCE" aria-describedby="s-yrs"><span class="dash">–</span><input class="tb yr" id="y-to" data-i="1" placeholder="to" inputmode="numeric" autocomplete="off" aria-label="to year, negative = BCE" aria-describedby="s-yrs"></span><span class="say" id="s-yrs" aria-live="polite">-500 = 500 BC</span></div></div>
-      <div class="ln"><span class="h" id="k-bud" title="a budget bound hides projects whose cost is unknown">budget</span><div><span class="rng" data-g="bud" role="group" aria-labelledby="k-bud"><span class="u">$</span><input class="tb usd" id="b-min" data-i="0" placeholder="min" inputmode="numeric" autocomplete="off" aria-label="budget min in US dollars, empty = no minimum" aria-describedby="s-bud"><span class="dash">–</span><span class="u">$</span><input class="tb usd" id="b-max" data-i="1" placeholder="max" inputmode="numeric" autocomplete="off" aria-label="budget max in US dollars, empty = no maximum" aria-describedby="s-bud"></span><span class="say" id="s-bud" aria-live="polite"></span></div></div>
+      <button id="b-rare" type="button" aria-expanded="false" aria-controls="g-rare">▸ more</button>
+    </div>
+    <div class="chips" data-g="src" role="group" aria-label="topics"><label class="chip"><input type="checkbox" name="src" value="*"><span>all</span></label><span class="sw" id="w-cat" hidden><select class="tb" id="f-cat" aria-label="category"></select></span></div>
+    <div id="g-rare" class="more" hidden>
+      <span class="grp"><label class="h" id="k-rank" for="f-rank">sort</label><span class="sw" id="g-rank"><select class="tb" id="f-rank"></select></span></span>
+      <span class="grp"><span class="h" id="k-lvl">level</span><span class="chips" data-g="lvl" role="group" aria-labelledby="k-lvl"><label class="chip"><input type="checkbox" name="lvl" value="*"><span>any</span></label></span></span>
+      <span class="grp"><span class="h" id="k-yrs">years</span><span class="rng" data-g="yrs" role="group" aria-labelledby="k-yrs"><input class="tb yr" id="y-from" data-i="0" placeholder="from" inputmode="numeric" autocomplete="off" aria-label="from year, negative = BCE" aria-describedby="s-yrs"><span class="dash">–</span><input class="tb yr" id="y-to" data-i="1" placeholder="to" inputmode="numeric" autocomplete="off" aria-label="to year, negative = BCE" aria-describedby="s-yrs"></span><span class="say" id="s-yrs" aria-live="polite">-500 = 500 BC</span></span>
+      <span class="grp"><span class="h" id="k-bud" title="a budget bound hides projects whose cost is unknown">budget</span><span class="rng" data-g="bud" role="group" aria-labelledby="k-bud"><span class="u">$</span><input class="tb usd" id="b-min" data-i="0" placeholder="min" inputmode="numeric" autocomplete="off" aria-label="budget min in US dollars, empty = no minimum" aria-describedby="s-bud"><span class="dash">–</span><span class="u">$</span><input class="tb usd" id="b-max" data-i="1" placeholder="max" inputmode="numeric" autocomplete="off" aria-label="budget max in US dollars, empty = no maximum" aria-describedby="s-bud"></span><span class="say" id="s-bud" aria-live="polite"></span></span>
     </div>
   </fieldset>
-  <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span><span id="hid" hidden> · <span id="hid-n"></span> · <button id="past" class="lk" type="button">show them</button></span> · <span id="rk">ranked best overall</span></p><div class="stat" id="stat"><span id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div></div>
+  <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span><span id="hid" hidden> · <span id="hid-n"></span><span id="past-w" hidden> · <button id="past" class="lk" type="button">show them</button></span></span></p><div class="stat" id="stat"><button id="reset" type="button" hidden>reset</button></div></div>
 </form>
 
 <div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>SOURCE</span><span>LEVEL</span><span>COST</span><span>PAYOFF</span></div>
@@ -273,7 +288,7 @@ a{color:inherit;text-decoration:none}
   <div class="ln"><span class="h"><span id="k-hs">topics</span><button class="lk all" type="button" id="h-all"></button></span><div id="h-src" role="group" aria-labelledby="k-hs"></div></div>
   <div class="ln"><span class="h" id="k-hy">years</span><div role="group" aria-labelledby="k-hy"><span class="hy"><input class="tb yr" id="h-from" placeholder="from" maxlength="9" autocomplete="off" spellcheck="false" aria-label="from year; 500 BC or -500 both work" aria-describedby="h-say"><span>–</span><input class="tb yr" id="h-to" placeholder="to" maxlength="9" autocomplete="off" spellcheck="false" aria-label="to year; 500 BC or -500 both work" aria-describedby="h-say"></span><span class="say" id="h-say" aria-live="polite"></span></div></div>
   <div class="ln"><span class="h" id="k-he">jump to</span><div id="h-era" role="group" aria-labelledby="k-he"></div></div>
-  <div class="ln"><label class="h" for="hq">search</label><div><input class="tb" id="hq" type="search" maxlength="200" placeholder="electric lamp" autocomplete="off" spellcheck="false" aria-label="search titles and descriptions; each word must appear"><label class="ck" id="k-hh" title="only the finds worth chasing: worth winning, movable with today's tools, not crowded"><input type="checkbox" id="h-hunt"><span>only the hunt</span></label></div></div>
+  <div class="ln"><label class="h" for="hq">search</label><div><input class="tb" id="hq" type="search" maxlength="200" placeholder="electric lamp" autocomplete="off" spellcheck="false" aria-label="search titles and descriptions; each word must appear"><label class="ck" id="k-hh" title="only the finds worth chasing: worth winning, movable with today's tools, not crowded"><input type="checkbox" id="h-hunt"><span>hunt only</span></label></div></div>
 </fieldset>
 <p id="hsum" aria-live="polite"></p>
 <div class="hh"><span>YEAR</span><span>RECORD</span><span>SOURCE</span><span>SCORE</span></div>
@@ -939,7 +954,7 @@ a{color:inherit;text-decoration:none}
   "use strict";
   /* Every string from the API is untrusted: DOM is built with createElement/textContent only,
      links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
-  var STORE = "archived.filters.v2";  /* v2: the boxes say what is shown, so it keeps the unticked ones */
+  var STORE = "archived.filters.v3";  /* v3: topics and levels are picks, none picked = all */
   var SOURCE_NAMES = {math: "math", physics: "physics", medicine: "medical", ciphers: "ciphers", prizes: "prizes",
     patents: "patents", astronomy: "astronomy", languages: "lost languages"};
   var STATUS_TABS = [["new", "new"], ["working", "working"], ["solved", "solved"], ["skip", "skipped"], ["dead", "dead"]];
@@ -951,7 +966,7 @@ a{color:inherit;text-decoration:none}
   var RANK_TITLES = {money: "prize money, or a market to sell into", recognition: "public credit for a win, with proof",
     patent: "something new you could own", cheapest: "least money to try it",
     impact: "tangible benefit: energy, water, food, knowledge"};  /* models.RANK_BOOSTS, in words */
-  var GROUPS = ["rank", "src", "lvl"];
+  var GROUPS = ["src", "lvl"];
   var NEEDS_TITLES = {laptop: "code, data, scans and reading: nothing to build or buy",
     "hands-on": "something to build, film or collect, at home or outside",
     lab: "a real lab, clinic or special equipment"};
@@ -1067,14 +1082,12 @@ a{color:inherit;text-decoration:none}
 
   /* ----------------------------------------------------------------- state */
   function bound(v) { return v === "" ? null : Number(v); }
-  /* S.sources / S.difficulty hold the ticked boxes. All ticked = no filter, so a row with an unknown
-     value still shows; none ticked = nothing shows (the ranker reads [] as "any": see matching()). */
-  function isAll(list, all) { return list.length === all.length; }
+  /* S.sources / S.difficulty hold the picked topics and levels. None picked = all of them, so a row
+     with an unknown value still shows (the ranker reads [] as "any"). */
   function oneSource() { return S.sources.length === 1 ? S.sources[0] : ""; }
   function filters() {
     var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
-    return {sources: isAll(S.sources, W.sources) ? [] : S.sources, years: [yv(S.years[0]), yv(S.years[1])],
-      difficulty: isAll(S.difficulty, W.difficulty) ? [] : S.difficulty,
+    return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
       budget_min: bound(S.budgetMin), budget_max: bound(S.budgetMax),
       category: oneSource() ? S.category : null, search: S.search,
       include_hidden: S.showHidden, starred_only: S.starredOnly};
@@ -1084,8 +1097,7 @@ a{color:inherit;text-decoration:none}
   function save() {
     try {
       localStorage.setItem(STORE, JSON.stringify({opts: S.opts, years: S.years, hunt: S.hunt,
-        noSources: W.sources.filter(function (x) { return S.sources.indexOf(x) < 0; }),  /* a source added later starts ticked */
-        noLevels: W.difficulty.filter(function (x) { return S.difficulty.indexOf(x) < 0; }),
+        sources: S.sources, levels: S.difficulty,
         laptop: S.laptop, rare: S.rare, budgetMin: S.budgetMin, budgetMax: S.budgetMax, category: S.category,
         search: S.search, showHidden: S.showHidden, starredOnly: S.starredOnly}));
     } catch (e) { /* storage off: filters just don't persist */ }
@@ -1093,17 +1105,17 @@ a{color:inherit;text-decoration:none}
   function canon(list, all) { /* W's own order, no duplicates, nothing unknown */
     return Array.isArray(list) ? all.filter(function (x) { return list.indexOf(x) >= 0; }) : [];
   }
-  function without(all, off) { return all.filter(function (x) { return !Array.isArray(off) || off.indexOf(x) < 0; }); }
+  function picked(list, all) { var v = canon(list, all); return v.length === all.length ? [] : v; }  /* every one = all */
   function restore() {
     var d = null;
-    S.sources = W.sources.slice();
-    S.difficulty = W.difficulty.slice();
-    try { d = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { d = null; }
+    S.sources = [];
+    S.difficulty = [];
+    try { localStorage.removeItem("archived.filters.v2"); d = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { d = null; }
     if (!d || typeof d !== "object") return;
     var digits = function (v) { return typeof v === "string" && /^\d{0,5}$/.test(v) ? v : ""; };
-    S.opts = canon(d.opts, RANK_OPTS);
-    S.sources = without(W.sources, d.noSources);
-    S.difficulty = without(W.difficulty, d.noLevels);
+    S.opts = canon(d.opts, RANK_OPTS).slice(0, 1);
+    S.sources = picked(d.sources, W.sources);
+    S.difficulty = picked(d.levels, W.difficulty);
     S.hunt = d.hunt !== false;
     S.laptop = d.laptop === true;
     S.rare = d.rare === true;
@@ -1161,15 +1173,10 @@ a{color:inherit;text-decoration:none}
     if (S.laptop) rows = rows.filter(function (r) { return r.needs === "laptop"; });
     return hunting() ? rows.filter(BoardView.inHunt) : rows;
   }
-  /* the first list of boxes with nothing ticked, as the page names it; "" = none */
-  function unticked(but) {
-    var g = ["src", "lvl"].filter(function (x) { return x !== but && groupAll(x).length && !groupOn(x).length; })[0];
-    return g ? {src: "topic", lvl: "level"}[g] : "";
-  }
   /* a search also says what it finds past the filters, so a project is never "not there" by a box */
   function foundAll() { return S.search.trim() ? BoardView.fold(R.rank(S.all, [], {search: S.search, include_hidden: S.showHidden})).length : 0; }
   function openAll() {  /* keeps the search and what ranks the board */
-    S.sources = W.sources.slice(); S.difficulty = W.difficulty.slice(); S.laptop = false;
+    S.sources = []; S.difficulty = []; S.laptop = false;
     S.years = ["", ""]; S.budgetMin = ""; S.budgetMax = ""; S.category = null; S.starredOnly = false;
     budgetChanged();
     changed();
@@ -1177,31 +1184,31 @@ a{color:inherit;text-decoration:none}
   }
   /* the board: every row that matches, near-copies folded behind the best one, numbered as shown */
   function folded() {
-    return unticked() ? [] : BoardView.fold(matching(filters(), S.opts), S.open);
+    return BoardView.fold(matching(filters(), S.opts), S.open);
   }
   function ranked() { return folded().filter(function (x) { return !x.alike; }).map(function (x) { return x.row; }); }
 
   /* ----------------------------------------------------------------- controls */
-  function groupAll(g) { return g === "rank" ? RANK_OPTS : g === "src" ? W.sources : W.difficulty; }
-  function groupOn(g) { return g === "rank" ? S.opts : g === "src" ? S.sources : S.difficulty; }
+  function groupAll(g) { return g === "src" ? W.sources : W.difficulty; }
+  function groupOn(g) { return g === "src" ? S.sources : S.difficulty; }
   function setGroup(g, v) {
-    if (g === "rank") S.opts = v;
-    else if (g === "src") { S.sources = v; S.category = null; }
+    if (v.length === groupAll(g).length) v = [];  /* every one picked = all */
+    if (g === "src") { S.sources = v; S.category = null; }
     else S.difficulty = v;
   }
   function groupLabel(g, v) { return g === "src" || g === "hsrc" ? (SOURCE_NAMES[v] || v) : v; }
   function grp(g) { return $("ctl").querySelector('[data-g="' + g + '"]'); }
-  function boxes(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".ck input")); }
+  function boxes(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".chip input:not([value='*'])")); }
+  function anyBox(g) { return grp(g).querySelector("input[value='*']"); }  /* "all" / "any" */
   function fields(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".tb")); }
-  function checkbox(g, v) {
-    var l = el("label", "ck"), b = el("input");
+  function checkbox(g, v) {  /* history: a tick box and its count; ranked: a plain word */
+    var l = el("label", g === "hsrc" ? "ck" : "chip"), b = el("input");
     b.type = "checkbox";
     b.name = g;
     b.value = v;
     l.appendChild(b);
     l.appendChild(el("span", null, groupLabel(g, v)));
-    if (g === "rank") { if (RANK_TITLES[v]) l.title = RANK_TITLES[v]; }
-    else l.appendChild(el("i"));  /* facet count, filled by renderFacets */
+    if (g === "hsrc") l.appendChild(el("i"));  /* count, filled by the history */
     return l;
   }
   var built = false;
@@ -1209,8 +1216,17 @@ a{color:inherit;text-decoration:none}
     if (built) return;
     built = true;
     GROUPS.forEach(function (g) {
-      var host = grp(g), help = host.querySelector(".say");  /* rank: before its help text; the others: at the end */
-      groupAll(g).forEach(function (v) { host.insertBefore(checkbox(g, v), help); });
+      var host = grp(g), at = g === "src" ? $("w-cat") : null;  /* topics: before the category select */
+      groupAll(g).forEach(function (v) { host.insertBefore(checkbox(g, v), at); });
+    });
+    var sel = $("f-rank"), best = el("option", null, "best overall");
+    best.value = "";
+    sel.appendChild(best);
+    RANK_OPTS.forEach(function (v) {
+      var o = el("option", null, groupLabel("rank", v));
+      o.value = v;
+      if (RANK_TITLES[v]) o.title = RANK_TITLES[v];
+      sel.appendChild(o);
     });
   }
   function categoriesFor(src) {
@@ -1236,7 +1252,7 @@ a{color:inherit;text-decoration:none}
     sel.classList.toggle("on", cats.length > 0 && !!S.category);
   }
   function nSet() { /* everything in the form, search included: reset clears all of it */
-    return [S.opts.length, !isAll(S.sources, W.sources), S.years[0] || S.years[1], !isAll(S.difficulty, W.difficulty), S.laptop,
+    return [S.opts.length, S.sources.length, S.years[0] || S.years[1], S.difficulty.length, S.laptop,
       S.budgetMin || S.budgetMax, oneSource() && S.category, S.search.trim(), S.starredOnly, !S.hunt].filter(Boolean).length;
   }
   function fieldValue(g, i) { return g === "yrs" ? S.years[i] : (i ? S.budgetMax : S.budgetMin); }
@@ -1290,7 +1306,6 @@ a{color:inherit;text-decoration:none}
   /* facet counts: each option counted with every OTHER filter applied (Discogs, Steam) */
   function tally(g, field) {
     var f = filters(), out = {};
-    if (unticked(g)) return out;
     if (g === "src") { f.sources = []; f.category = null; }
     else if (g === "lvl") f.difficulty = [];
     BoardView.fold(matching(f, [])).forEach(function (x) { out[x.row[field]] = (out[x.row[field]] || 0) + 1; });
@@ -1309,18 +1324,18 @@ a{color:inherit;text-decoration:none}
       var t = tally(x[0], x[1]), every = on ? as("hunt", false, function () { return tally(x[0], x[1]); }) : t;
       boxes(x[0]).forEach(function (b) {
         var c = t[b.value] || 0, rest = (every[b.value] || 0) - c;
-        b.parentNode.querySelector("i").textContent = comma(c);
         b.parentNode.classList.toggle("zero", c === 0);  /* greyed, never hidden (mc) */
-        b.parentNode.title = rest > 0 ? comma(rest) + " more hidden by the hunt" : "";
+        b.parentNode.title = comma(c) + " match" + (rest > 0 ? " · " + comma(rest) + " more hidden by the hunt" : "");
       });
     });
     var n = ranked().length, box = $("cnt"), lap = as("laptop", true, ranked).length;
-    $("k-lap").querySelector("i").textContent = comma(lap);
-    $("k-lap").classList.toggle("zero", lap === 0);
+    $("k-lap").title = NEEDS_TITLES.laptop + " · " + comma(lap) + " match";
+    $("k-lap").classList.toggle("zero", lap === 0 && !S.laptop);
     var all = BoardView.fold(R.rank(S.all, [], {include_hidden: S.showHidden})).length;
     var found = foundAll(), hid = found ? found - n : on ? as("hunt", false, ranked).length - n : 0;
     $("hid").hidden = hid <= 0;
     $("hid-n").textContent = comma(hid) + (found ? " more outside your filters" : " hidden by the hunt");
+    $("past-w").hidden = !found;  /* the hunt has its own switch above */
     box.replaceChildren();
     if (n === all) box.textContent = "all " + comma(all) + " match";
     else {
@@ -1329,30 +1344,22 @@ a{color:inherit;text-decoration:none}
     }
   }
   function rareSet() {  /* what is set behind "more", in words: nothing there works out of sight */
-    return [S.opts.length ? "by " + S.opts.join(" + ") : "",
-      isAll(S.difficulty, W.difficulty) ? "" : S.difficulty.join(", ") || "no level",
+    return [S.opts.length ? "by " + S.opts[0] : "", S.difficulty.join(", "),
       S.years[0] || S.years[1] ? yearSay() : "", budgetSay()].filter(Boolean);
   }
   function renderControls() {
     GROUPS.forEach(function (g) {
       var on = groupOn(g);
       boxes(g).forEach(function (b) { b.checked = on.indexOf(b.value) >= 0; });
+      anyBox(g).checked = on.length === 0;
     });
+    var rank = $("f-rank");
+    rank.value = S.opts[0] || "";
+    rank.classList.toggle("on", S.opts.length > 0);
+    rank.title = S.opts.length ? RANK_TITLES[S.opts[0]] || "" : W.explain || "";
     $("k-rank").classList.toggle("on", S.opts.length > 0);
-    var rk = $("rk");  /* the status line names what ranks the board */
-    rk.replaceChildren();
-    if (S.opts.length) {
-      rk.appendChild(document.createTextNode("ranked by "));
-      rk.appendChild(el("b", null, S.opts.map(function (v) { return groupLabel("rank", v); }).join(" + ")));
-    } else rk.textContent = "ranked best overall";
-    rk.title = W.explain || "";
+    $("k-lvl").classList.toggle("on", S.difficulty.length > 0);
     document.querySelector(".hdr span:nth-child(2)").title = W.explain || "";
-    [["src", S.sources, W.sources], ["lvl", S.difficulty, W.difficulty]].forEach(function (x) {
-      var b = $("ctl").querySelector('[data-all="' + x[0] + '"]'), every = isAll(x[1], x[2]);
-      $("k-" + x[0]).parentNode.classList.toggle("on", !every);
-      b.textContent = every ? "none" : "all";
-      b.title = every ? "untick them all, then tick the ones you want" : "tick them all";
-    });
     ["yrs", "bud"].forEach(function (g) {
       var any = false;
       fields(g).forEach(function (f) {
@@ -1365,28 +1372,24 @@ a{color:inherit;text-decoration:none}
     renderSay();
     renderCats();
     if ($("q").value !== S.search) $("q").value = S.search;
-    $("k-q").classList.toggle("on", S.search.trim() !== "");
     $("f-lap").checked = S.laptop;
-    $("k-lap").title = NEEDS_TITLES.laptop;
     $("f-star").checked = S.starredOnly;
     $("f-hunt").checked = S.hunt;
-    $("k-hunt").title = "worth winning (money, credit or use at " + BoardView.HUNT.worth + " or more; patents on money alone), " +
-      "not crowded, however hard. Untick to see the rest. Search and starred only reach everything.";
+    $("k-hunt").title = "worth winning (money, credit or use at " + BoardView.HUNT.worth + "+; patents on money alone), " +
+      "not crowded, however hard. Search and starred reach everything.";
     renderFacets();
-    var n = nSet();
-    var inside = rareSet();
+    var n = nSet(), inside = rareSet(), shut = !S.rare && inside.length > 0;
     $("g-rare").hidden = !S.rare;
-    $("b-rare").textContent = S.rare ? "▾ more" : "▸ more";
+    $("b-rare").textContent = (S.rare ? "▾" : "▸") + " more" + (shut ? " · " + inside.length : "");
+    $("b-rare").classList.toggle("on", shut);
+    $("b-rare").title = inside.length ? inside.join(" · ") : "sort, level, years, budget";
     $("b-rare").setAttribute("aria-expanded", String(S.rare));
-    $("s-rare").textContent = S.rare ? "" : inside.join(" · ") || "rank by · level · years · budget";
-    $("s-rare").classList.toggle("on", inside.length > 0);
-    $("n").textContent = n ? n + " set" : "nothing set";
-    $("stat").classList.toggle("on", n > 0);
-    $("rs").hidden = n === 0;
+    $("reset").hidden = n === 0;
+    $("reset").title = n + " set · clear " + (n === 1 ? "it" : "them all");
   }
   function resetFrame() {
     var had = document.activeElement === $("reset");
-    S.opts = []; S.sources = W.sources.slice(); S.years = ["", ""]; S.difficulty = W.difficulty.slice(); S.laptop = false; S.budgetMin = ""; S.budgetMax = ""; S.category = null;
+    S.opts = []; S.sources = []; S.years = ["", ""]; S.difficulty = []; S.laptop = false; S.budgetMin = ""; S.budgetMax = ""; S.category = null;
     S.search = ""; S.starredOnly = false; S.hunt = true; S.open = {};
     budgetChanged();
     changed();
@@ -1397,20 +1400,15 @@ a{color:inherit;text-decoration:none}
     ctl.addEventListener("submit", function (e) { e.preventDefault(); });  /* no submit: everything applies as you type */
     ctl.addEventListener("change", function (e) {
       var b = e.target;
+      if (b.id === "f-rank") { S.opts = b.value ? [b.value] : []; changed(); return; }
       if (b.id === "f-cat") { S.category = b.value || null; changed(); return; }
       if (b.id === "f-lap") { S.laptop = b.checked; changed(); return; }
       if (b.id === "f-star") { S.starredOnly = b.checked; changed(); return; }
       if (b.id === "f-hunt") { S.hunt = b.checked; changed(); return; }
-      if (!b.closest || !b.closest(".ck")) return;
+      if (!b.closest || !b.closest(".chip")) return;
       var g = b.name, on = groupOn(g);
+      if (b.value === "*") { setGroup(g, []); changed(); return; }  /* "all" / "any": clears the picks */
       var next = groupAll(g).filter(function (x) { return x === b.value ? b.checked : on.indexOf(x) >= 0; });
-      setGroup(g, next);
-      changed();
-    });
-    ctl.addEventListener("click", function (e) {
-      var g = e.target && e.target.dataset ? e.target.dataset.all : null;
-      if (g !== "src" && g !== "lvl") return;
-      var all = groupAll(g), next = isAll(groupOn(g), all) ? [] : all.slice();
       setGroup(g, next);
       changed();
     });
@@ -1494,7 +1492,7 @@ a{color:inherit;text-decoration:none}
     });
     $("reset").addEventListener("click", resetFrame);
     $("b-rare").addEventListener("click", function () { S.rare = !S.rare; save(); renderControls(); });
-    $("past").addEventListener("click", function () { if (foundAll()) { openAll(); return; } S.hunt = false; changed(); $("f-hunt").focus(); });
+    $("past").addEventListener("click", openAll);
     $("q").addEventListener("input", function () { S.search = $("q").value.slice(0, 200); changed(); });
     $("q").addEventListener("keydown", function (e) {  /* esc = clear and leave, enter = leave */
       if (e.key === "Escape") { e.preventDefault(); S.search = ""; $("q").value = ""; changed(); $("q").blur(); }
@@ -1600,8 +1598,8 @@ a{color:inherit;text-decoration:none}
       }
       return box;
     }
-    var empty = unticked(), past = foundAll();
-    box.appendChild(el("b", null, empty ? "no " + empty + " is ticked, so nothing shows" : past ? "nothing inside your filters" : "no project matches these filters"));
+    var past = foundAll();
+    box.appendChild(el("b", null, past ? "nothing inside your filters" : "no project matches these filters"));
     var line = el("div");
     if (past) {
       var show = el("button", null, "show the " + (past === 1 ? "one" : comma(past)) + " outside them");
@@ -1609,7 +1607,7 @@ a{color:inherit;text-decoration:none}
       show.addEventListener("click", openAll);
       line.appendChild(show);
     }
-    if (!empty && hunting()) {
+    if (hunting()) {
       var rest = el("button", null, "look past the hunt");
       rest.type = "button";
       rest.addEventListener("click", function () { S.hunt = false; changed(); $("f-hunt").focus(); });
