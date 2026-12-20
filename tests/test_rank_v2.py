@@ -468,3 +468,12 @@ def test_a_picked_option_multiplies_so_a_project_that_cannot_pay_sinks():
     two = ranking.score_row(pays, ["money", "recognition"])
     assert two < ranking.score_row(pays, ["money"])
     assert ranking.SCORE_EXPLAIN.startswith("score = value × achievability × each rank-by you pick")
+
+
+def test_queue_order_survives_an_unreadable_priority():
+    from archived import db
+    rows = [{"id": 1, "source_id": "a", "bucket": "b", "priority": "junk"},
+            {"id": 2, "source_id": "b", "bucket": "b", "priority": 5},
+            {"id": 3, "source_id": "c", "bucket": "b", "priority": float("nan")}]
+    out = db.queue_order(rows)
+    assert out[0] == 2 and sorted(out) == [1, 2, 3]

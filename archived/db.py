@@ -420,6 +420,15 @@ def _stable_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _priority(value: Any) -> float:
+    """A queue priority as a number; anything unreadable counts as 0 (never a crash)."""
+    try:
+        f = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return f if math.isfinite(f) else 0.0
+
+
 def queue_order(rows: list[dict[str, Any]]) -> list[int]:
     """Project ids of ONE source's waiting rows in the order they should be scored.
 
@@ -433,7 +442,7 @@ def queue_order(rows: list[dict[str, Any]]) -> list[int]:
         buckets.setdefault(r["bucket"] if r.get("bucket") else "", []).append(r)
     for key, items in buckets.items():
         if key:
-            items.sort(key=lambda r: (-(r.get("priority") or 0), _stable_hash(str(r["source_id"])), r["id"]))
+            items.sort(key=lambda r: (-_priority(r.get("priority")), _stable_hash(str(r["source_id"])), r["id"]))
         else:
             items.sort(key=lambda r: r["id"])
     queues = [buckets[k] for k in sorted(buckets)]
