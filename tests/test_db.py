@@ -17,7 +17,7 @@ SPEC_BOARD_KEYS = {
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary", "category",
     "solvable_now", "proof", "payout", "market", "ownable", "recognition", "impact", "crowded", "achievable", "cost_usd",
     "difficulty", "payoff", "why_it_died", "what_changed", "why_line", "first_test",
-    "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note", "starred",
+    "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note", "starred", "needs",
 }
 
 
