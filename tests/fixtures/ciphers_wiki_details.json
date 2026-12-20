@@ -1,0 +1,745 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "redirects": [
+   {
+    "from": "Tamam Shud case",
+    "to": "Somerton Man"
+   },
+   {
+    "from": "D-Day carrier pigeon cipher",
+    "to": "National Pigeon Service",
+    "tofragment": "Pigeon NURP 40 TW 194"
+   },
+   {
+    "from": "Banpo symbols",
+    "to": "Neolithic symbols in China",
+    "tofragment": "Banpo and Jiangzhai"
+   }
+  ],
+  "pages": [
+   {
+    "pageid": 45845,
+    "ns": 0,
+    "title": "Voynich manuscript",
+    "extract": "The Voynich manuscript (, VOY-nitch) is an illustrated codex, hand-written in an undeciphered script referred to as \"Voynichese\". Carbon dating and stylistic analyses indicate it may have been composed in the early 15th century (1404–1438) by someone in or from the area around modern-day Southern Germany, Switzerland and Northern Italy (at the time all part of the Holy Roman Empire). However, scholars currently lack the translation and context required to either properly entertain or eliminate any of the possibilities regarding its origin, authorship and purpose. Hypotheses range from a script for a natural language or constructed language, an unreadable code, cipher, or other form of cryptography, or perhaps a hoax, reference work (i.e. folkloric index or compendium), glossolalia, or work of fiction (e.g. science fantasy or mythopoeia, metafiction, and speculative fiction).\nThe first confirmed owner was Georg Baresch, a 17th-century alchemist from Prague. The manuscript is named after Wilfrid Voynich, a Polish book dealer who purchased it in 1912. The manuscript consists of around 240 pages, but there is evidence that some of the pages are missing. The text is written from left to right, and some pages are foldable sheets of varying sizes. Most of the pages have fantastical illustrations and diagrams, some crudely coloured, with sections of the manuscript showing people, unidentified plants and astrological symbols. Since 1969, it has been held in Yale University's Beinecke Rare Book and Manuscript Library. In 2020, Yale University published the entire manuscript online in its digital library.\nThe Voynich manuscript has been studied by both professional and amateur cryptographers, including American and British codebreakers from both World War I and World War II. Codebreakers Prescott Currier, William Friedman, Elizebeth Friedman, and John Tiltman were unsuccessful. The manuscript has never been demonstrably deciphered, and none of the proposed hypotheses have been independently verified. The mystery of its meaning and origin has excited speculation and provoked study.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:27:41Z",
+    "lastrevid": 1391125110,
+    "length": 156023,
+    "fullurl": "https://en.wikipedia.org/wiki/Voynich_manuscript",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Voynich_manuscript&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Voynich_manuscript",
+    "pageprops": {
+     "wikibase_item": "Q179492"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:15th-century manuscripts"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of cryptography"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Manuscripts written in undeciphered writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Scientific illuminated manuscripts"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered historical codes and ciphers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Works of unknown authorship"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Yale University Library"
+     }
+    ]
+   },
+   {
+    "pageid": 51330,
+    "ns": 0,
+    "title": "Babington Plot",
+    "extract": "The Babington Plot was a plan in 1586 to assassinate Queen Elizabeth I, a Protestant, and put Mary, Queen of Scots, her Catholic cousin, on the English throne. It led to Mary's execution, a result of a letter sent by Mary (who had been imprisoned for 19 years since 1568 in England at the behest of Elizabeth) in which she consented to the assassination of Elizabeth.\nThe long-term goal of the plot was the invasion of England by the Spanish forces of King Philip II and the Catholic League in France, leading to the restoration of the old religion. The plot was discovered by Elizabeth's spymaster Sir Francis Walsingham and used to entrap Mary for the purpose of removing her as a claimant to the English throne.\nThe chief conspirators were Anthony Babington and John Ballard. Babington, a young recusant, was recruited by Ballard, a Jesuit priest who hoped to rescue the Scottish queen. Working for Walsingham were double agents Robert Poley and Gilbert Gifford, as well as Thomas Phelippes, a spy agent and cryptanalyst, and the Puritan spy Maliverey Catilyn. The turbulent Catholic deacon Gifford had been in Walsingham's service since the end of 1585 or the beginning of 1586. Gifford obtained a letter of introduction to Queen Mary from a confidant and spy for her, Thomas Morgan. Walsingham then placed double agent Gifford and spy decipherer Phelippes inside Chartley Castle, where Queen Mary was imprisoned. Gifford organised the Walsingham plan to place Babington's and Queen Mary's encrypted communications into a beer barrel cork which were then intercepted by Phelippes, decoded and sent to Walsingham.\nOn 7 July 1586, the only Babington letter that was sent to Mary was decoded by Phelippes. Mary responded in code on 17 July 1586 ordering the would-be rescuers to assassinate Queen Elizabeth. The response letter also included deciphered phrases indicating her desire to be rescued: \"The affairs being thus prepared\" and \"I may suddenly be transported out of this place\". At the Fotheringay trial in October 1586, Elizabeth's Lord High Treasurer William Cecil – Lord Burghley – and Walsingham used the letter against Mary, who refused to admit that she was guilty. However, Mary was betrayed by her secretaries Claude Nau and Gilbert Curle, who confessed under pressure that the letter was mainly truthful.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:27:02Z",
+    "lastrevid": 1386686575,
+    "length": 32734,
+    "fullurl": "https://en.wikipedia.org/wiki/Babington_Plot",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Babington_Plot&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Babington_Plot",
+    "pageprops": {
+     "wikibase_item": "Q787963"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:1586 in Christianity"
+     },
+     {
+      "ns": 14,
+      "title": "Category:1586 in England"
+     },
+     {
+      "ns": 14,
+      "title": "Category:1586 in Scotland"
+     },
+     {
+      "ns": 14,
+      "title": "Category:16th-century anti-Protestantism"
+     },
+     {
+      "ns": 14,
+      "title": "Category:16th-century coups d'état"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Attempted coups d'état in Europe"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Babington Plot"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Elizabeth I"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Espionage scandals and incidents"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of Catholicism in England"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of Catholicism in Scotland"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of cryptography"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Mary, Queen of Scots"
+     }
+    ]
+   },
+   {
+    "pageid": 20955696,
+    "ns": 0,
+    "title": "National Pigeon Service",
+    "extract": "The National Pigeon Service (NPS) was a volunteer civilian organisation formed in Britain in 1938 as result of representations made to the Committee of Imperial Defence and the British Government by Major W. H. Osman.\nDuring 1939-45 over 200,000 young pigeons were given to the services by the British pigeon breeders of the NPS.\nThe birds were used by the Royal Air Force and the Army and Intelligence Services, Special Section of the Army Pigeon Service (which was formed in World War I by Lt. Col. A. H. Osman). During three and a half years of World War II, 16,554 war pigeons were parachuted onto the continent. One of these was Commando, a red chequer cock bird that became a recipient of the Dickin Medal. Many other NPS pigeons also received the Dickin Medal.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:46:05Z",
+    "lastrevid": 1386293569,
+    "length": 8046,
+    "fullurl": "https://en.wikipedia.org/wiki/National_Pigeon_Service",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=National_Pigeon_Service&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/National_Pigeon_Service",
+    "pageprops": {
+     "wikibase_item": "Q6974919"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Birds in the United Kingdom"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Domestic pigeons"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Homing pigeon"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Military animals of World War II"
+     }
+    ]
+   },
+   {
+    "pageid": 48515141,
+    "ns": 0,
+    "title": "Henry Debosnys",
+    "extract": "Henry Delactnack Debosnys (c. 1836 – April 27, 1883) was a man who was hanged for murder of his third wife, Elizabeth Wells. His true background remains unknown. Debosnys had two previous wives who died under suspicious circumstances. During his incarceration in the Adirondack Mountains, he wrote poems, prose, and cryptograms in different languages. He left behind enciphered documents that have never been decrypted.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-19T02:31:35Z",
+    "lastrevid": 1378777798,
+    "length": 8959,
+    "fullurl": "https://en.wikipedia.org/wiki/Henry_Debosnys",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Henry_Debosnys&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Henry_Debosnys",
+    "pageprops": {
+     "wikibase_item": "Q21441770"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:1830s births"
+     },
+     {
+      "ns": 14,
+      "title": "Category:1883 deaths"
+     },
+     {
+      "ns": 14,
+      "title": "Category:19th-century American murderers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:American male criminals"
+     },
+     {
+      "ns": 14,
+      "title": "Category:American people executed for murder"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Executed suspected serial killers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Foreign nationals executed in the United States"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Male murderers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:People convicted of murder by New York (state)"
+     },
+     {
+      "ns": 14,
+      "title": "Category:People executed by New York (state) by hanging"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Perpetrators of uxoricide"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Portuguese emigrants to the United States"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Portuguese people convicted of murder"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Portuguese people executed abroad"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered historical codes and ciphers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Uxoricides in the United States"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Violence against women in New York (state)"
+     }
+    ]
+   },
+   {
+    "pageid": 10177677,
+    "ns": 0,
+    "title": "Somerton Man",
+    "extract": "The Somerton Man is an unidentified man whose body was found on 1 December 1948 on the beach at Somerton Park, a suburb of Adelaide, South Australia. The case is also known by the Persian phrase tamám shud (تمام شد), meaning \"It is over\" or \"It is finished\", which was printed on a scrap of paper found months later in the fob pocket of the man's trousers. The scrap had been torn from the final page of a copy of Rubáiyát of Omar Khayyám, a poetry book.\nFollowing a public appeal by police, the book from which the page had been torn was located. On the inside back cover, detectives could read indentations left from previous handwriting: a local telephone number, another unidentified number, and text that resembled a coded message. The text has not been deciphered or interpreted in a way that satisfies authorities on the case.\nSince the early stages of the police investigation, the case has been considered \"one of Australia's most profound mysteries\". There has been intense speculation ever since regarding the identity of the victim, the cause of his death, and the events leading up to it. Public interest in the case remains significant for several reasons: the death occurred at a time of heightened international tensions following the beginning of the Cold War; the apparent involvement of a secret code; the possible use of an undetectable poison; and the inability or unwillingness of authorities to identify the dead man.\nOn 26 July 2022, University of Adelaide professor Derek Abbott, in association with genealogist Colleen M. Fitzpatrick, claimed the man was Carl \"Charles\" Webb, an electrical engineer and instrument maker born in 1905, based on genetic genealogy from DNA of the man's hair. South Australia Police and Forensic Science South Australia have not verified the result, although they were hopeful of being able to do so.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-19T02:30:01Z",
+    "lastrevid": 1391894470,
+    "length": 112933,
+    "fullurl": "https://en.wikipedia.org/wiki/Somerton_Man",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Somerton_Man&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Somerton_Man",
+    "pageprops": {
+     "wikibase_item": "Q923144"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:1940s in Adelaide"
+     },
+     {
+      "ns": 14,
+      "title": "Category:1948 deaths"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Australian folklore"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Crime in Adelaide"
+     },
+     {
+      "ns": 14,
+      "title": "Category:December 1948 in Australia"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered historical codes and ciphers"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Unidentified decedents"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Unsolved deaths in Australia"
+     }
+    ]
+   },
+   {
+    "pageid": 41190833,
+    "ns": 0,
+    "title": "Cicada 3301",
+    "extract": "Cicada 3301 is the name given to three sets of puzzles posted online under the name \"3301\" between 2012 and 2014. The first puzzle started on January 4, 2012, on 4chan, and ran for nearly a month. A second round began on January 4, 2013, and a third round was posted on Twitter on January 4, 2014. The third puzzle remains unsolved. The stated intent was to recruit \"intelligent individuals\" by presenting a series of puzzles to be solved. A new clue was posted on Twitter on January 5, 2016. Cicada 3301 posted their last verified OpenPGP-signed message in April 2017, denying the validity of any unsigned puzzle.\n\nThe puzzles focused heavily on data security, cryptography, steganography, and Internet anonymity. It has been called \"the most elaborate and mysterious puzzle of the Internet age\", and is listed as one of the \"top 5 eeriest, unsolved mysteries of the Internet\" by The Washington Post, and much speculation exists as to its function. Many have speculated that the puzzles are a recruitment tool for the NSA, CIA, MI6, Mossad, a \"Masonic conspiracy\", or a cyber mercenary group. Others have stated Cicada 3301 is an alternate reality game, although no company or individual has attempted to monetize it.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-19T12:13:15Z",
+    "lastrevid": 1386297830,
+    "length": 21614,
+    "fullurl": "https://en.wikipedia.org/wiki/Cicada_3301",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Cicada_3301&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Cicada_3301",
+    "pageprops": {
+     "wikibase_item": "Q5119329"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Alternate reality games"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Foreign policy and strategy think tanks"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Internet mysteries"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Multidisciplinary research institutes"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Organizations established in 2012"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Puzzle hunts"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Secret societies"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Works of unknown authorship"
+     }
+    ]
+   },
+   {
+    "pageid": 62214624,
+    "ns": 0,
+    "title": "The Secret (treasure hunt)",
+    "extract": "The Secret is a treasure hunt created by Byron Preiss. The hunt involves a search for twelve treasure boxes, the clues to which were provided in a book written by Preiss in 1982, also called The Secret. These boxes were buried at secret locations in cities across the United States and Canada that symbolically represent events and peoples that played significant roles in North American history. Anyone who uncovered one of the treasure boxes was entitled to exchange it with Preiss for a precious gem.\nPreiss died in a car accident in 2005. His estate assumed the responsibility of honoring the terms of the treasure hunt. As of 2026, only three of the twelve boxes have been found. Preiss kept no record of the treasure boxes' exact locations before his death, leaving it a possibility that the remaining boxes may never be recovered.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-05T22:47:25Z",
+    "lastrevid": 1389823928,
+    "length": 17586,
+    "fullurl": "https://en.wikipedia.org/wiki/The_Secret_(treasure_hunt)",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=The_Secret_(treasure_hunt)&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/The_Secret_(treasure_hunt)",
+    "pageprops": {
+     "wikibase_item": "Q85808391"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:1982 books"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Outdoor locating games"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Puzzle books"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Puzzle competitions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Puzzle hunts"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered historical codes and ciphers"
+     }
+    ]
+   },
+   {
+    "pageid": 73192,
+    "ns": 0,
+    "title": "Codex Seraphinianus",
+    "extract": "The Codex Seraphinianus is a 1981 Italian surrealist picture book which formats itself to be an \"encyclopedia\" of a non existent unorthodoxed world, created by Italian artist, architect and industrial designer Luigi Serafini between 1976 and 1978 and first published in 1981. It has approximately 360 pages (depending on edition) and is written in an imaginary writing system.\nOriginally published in Italy, it has been released in several countries.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:27:08Z",
+    "lastrevid": 1390201024,
+    "length": 14218,
+    "fullurl": "https://en.wikipedia.org/wiki/Codex_Seraphinianus",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Codex_Seraphinianus&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Codex_Seraphinianus",
+    "pageprops": {
+     "wikibase_item": "Q549500"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:1981 books"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Artists' books"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Encyclopedias of fictional worlds"
+     },
+     {
+      "ns": 14,
+      "title": "Category:False documents"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Fantastic art"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Fictional languages"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Manuscripts written in undeciphered writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Surrealist works"
+     }
+    ]
+   },
+   {
+    "pageid": 1197809,
+    "ns": 0,
+    "title": "Indus script",
+    "extract": "The Indus script, also known as the Harappan script and the Indus Valley script, is a corpus of symbols produced by the Indus Valley Civilisation. Most inscriptions containing these symbols are extremely short, making it difficult to judge whether or not they constituted a writing system used to record the Harappan language or languages which are presumed to have been spoken. Despite many attempts, the script has not yet been deciphered. There is no known bilingual inscription to help decipher the script, which shows no significant changes over time. However, there appear to be variations in what might be termed syntax depending upon location.\nThe first publication of a seal with Harappan symbols dates to 1875, in a drawing by Alexander Cunningham. By 1992, an estimated 4,000 inscribed objects had been discovered, some as far afield as Mesopotamia due to existing Indus–Mesopotamia relations, with over 400 distinct signs represented across known inscriptions.\nSome scholars, such as G. R. Hunter, S. R. Rao, John Newberry, and Krishna Rao have argued that the Brahmi script has some connection with the Indus system. Raymond Allchin has somewhat cautiously supported the possibility of the Brahmi script being influenced by the Indus script, but this connection has not been proven. Another possibility for the continuity of the Indus tradition is in the megalithic graffiti symbols of southern and central India and Sri Lanka, which probably do not constitute a linguistic script, but may have some overlap with the Indus symbol inventory. Linguists such as Iravatham Mahadevan, Kamil Zvelebil, and Asko Parpola have argued that the script had a relation to a Dravidian language.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:30:49Z",
+    "lastrevid": 1391329275,
+    "length": 70210,
+    "fullurl": "https://en.wikipedia.org/wiki/Indus_script",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Indus_script&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Indus_script",
+    "pageprops": {
+     "wikibase_item": "Q601388"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Bronze Age writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Indian inventions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Indus Valley Civilisation"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Inventions of the Indus Valley Civilisation"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Proto-writing"
+     }
+    ]
+   },
+   {
+    "pageid": 10825752,
+    "ns": 0,
+    "title": "Neolithic symbols in China",
+    "extract": "Beginning in the latter half of the 20th century, artifacts bearing markings dating to the Neolithic period have been unearthed at several archeological sites in China, mostly in the Yellow River valley. These symbols, collectively called Táo Wén (陶文 'pottery scripts'), have been compared to the oracle bone script — the earliest known forms of Chinese characters, first attested in the late 13th century BCE — and have been cited by some as evidence that Chinese writing has existed in some form for over six millennia. However, the Neolithic symbols have only been found in small numbers, and do not appear to go beyond pictorial techniques, as is required to obtain a true writing system representing spoken language.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-10T07:14:17Z",
+    "lastrevid": 1365313642,
+    "length": 27625,
+    "fullurl": "https://en.wikipedia.org/wiki/Neolithic_symbols_in_China",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Neolithic_symbols_in_China&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Neolithic_symbols_in_China",
+    "pageprops": {
+     "wikibase_item": "Q18669097"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Chinese inscriptions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Neolithic China"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Proto-writing"
+     }
+    ]
+   },
+   {
+    "pageid": 30873666,
+    "ns": 0,
+    "title": "Shugborough inscription",
+    "extract": "The Shugborough Inscription is a sequence of letters – O U O S V A V V, between the letters D M on a lower plane – carved on the 18th-century Shepherd's Monument in the grounds of Shugborough Hall in Staffordshire, England, below a mirror image of Nicolas Poussin's painting the Shepherds of Arcadia. It has never been satisfactorily explained, and has been called one of the world's top uncracked ciphertexts.\nIn 1982, the authors of the pseudohistorical The Holy Blood and the Holy Grail suggested that Poussin was a member of the Priory of Sion, and that his Shepherds of Arcadia contained hidden meanings of great esoteric significance. The book makes a passing reference to the Shepherd's monument and the inscription, but offers no solution. In 2003, Dan Brown copied many elements of The Holy Blood and the Holy Grail in his bestselling novel The Da Vinci Code, but made no mention of the Shugborough inscription. However, the book led to renewed interest in The Holy Blood and the Holy Grail. In 2004, Richard Kemp, the then general manager of the Shugborough Estate, launched a promotional campaign with the Bletchley Park Museum and two former Bletchley Park employees, Shiela Lawn and Oliver Lawn. The promotion of the event included repeated references to the idea that there could be a connection between the monument and the Holy Grail, based on the brief reference made to the monument in the pseudohistorical The Holy Blood and the Holy Grail. Despite the fact that organisers of the event had their own favoured theories, no conclusive answer emerged.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-17T19:06:11Z",
+    "lastrevid": 1392104405,
+    "length": 14785,
+    "fullurl": "https://en.wikipedia.org/wiki/Shugborough_inscription",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Shugborough_inscription&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Shugborough_inscription",
+    "pageprops": {
+     "wikibase_item": "Q7504674"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:18th-century inscriptions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Alleged tombs of Jesus"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of cryptography"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Inscriptions of disputed origin"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Latin inscriptions in the United Kingdom"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Modern Latin inscriptions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Tourist attractions in Staffordshire"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered historical codes and ciphers"
+     }
+    ]
+   },
+   {
+    "pageid": 17989,
+    "ns": 0,
+    "title": "Linear A",
+    "extract": "Linear A is a writing system that was used by the Minoans of Crete from 1800 BC to 1450 BC. Linear A was the primary script used in palace and religious writings of the Minoan civilization. It was adapted into Linear B, which was used by the Mycenaeans to write an early form of Greek. Since its modern rediscovery in 1900, no texts in the script have yet been deciphered. Archaeologist Sir Arthur Evans named the script \"Linear\" because its characters consisted simply of lines inscribed in clay, in contrast to the more pictographic characters in Cretan hieroglyphs – likewise undeciphered – that were used during the same period.\nLinear A belongs to a group of scripts that evolved independently of the Egyptian and Mesopotamian systems. During the second millennium BC, there were four major branches of this group: Linear A, Linear B, Cypro-Minoan, and Cretan hieroglyphic. In the 1950s, Linear B was deciphered and its underlying language was found to be Mycenaean Greek. Linear A shares many glyphs and alloglyphs with Linear B, and the syllabic glyphs are thought to notate similar syllabic values, but none of the proposed readings lead to a language that scholars can understand.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-18T19:26:52Z",
+    "lastrevid": 1389484746,
+    "length": 88001,
+    "fullurl": "https://en.wikipedia.org/wiki/Linear_A",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Linear_A&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Linear_A",
+    "pageprops": {
+     "wikibase_item": "Q30972"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:15th-century BC disestablishments"
+     },
+     {
+      "ns": 14,
+      "title": "Category:18th-century BC establishments"
+     },
+     {
+      "ns": 14,
+      "title": "Category:2nd-millennium BC introductions"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Aegean languages in the Bronze Age"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Bronze Age writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Eteocretan language"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Linear A"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Obsolete writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Syllabary writing systems"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Undeciphered writing systems"
+     }
+    ]
+   },
+   {
+    "pageid": 3609410,
+    "ns": 0,
+    "title": "Jiroft culture",
+    "extract": "The Jiroft culture, also known as the Intercultural style or the Halilrud style, is an early Bronze Age (3rd millennium BC) archaeological culture, located in the territory of present-day Sistan and Baluchestan and Kermān provinces of Iran.\nThe proposed type site is Konar Sandal, near Jiroft in the Halil River area. Other significant sites associated with the culture include Shahr-e Sukhteh (Burnt City), Tepe Bampur, Espiedej (fa), Shahdad, Tal-i-Iblis and Tepe Yahya.\nThe grouping of these sites as an \"independent Bronze Age civilization with its own architecture and language\", intermediate between Elam to the west and the Indus Valley Civilization to the east, was first proposed by Yusef Majidzadeh, head of the archaeological excavation team in Jiroft (south central Iran). The hypothesis is based on a collection of artifacts that have been formally excavated and recovered from looters by Iranian authorities; accepted by many to have derived from the Jiroft area (as reported by online Iranian news services, beginning in 2001).",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-13T07:37:30Z",
+    "lastrevid": 1388814613,
+    "length": 12428,
+    "fullurl": "https://en.wikipedia.org/wiki/Jiroft_culture",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Jiroft_culture&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Jiroft_culture",
+    "pageprops": {
+     "wikibase_item": "Q1149433"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Archaeological cultures of the Near East"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Archaeology of Iran"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Buildings and structures on the Iran National Heritage List"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of Kerman province"
+     },
+     {
+      "ns": 14,
+      "title": "Category:History of Sistan and Baluchestan province"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Jiroft culture"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Prehistoric Iran"
+     }
+    ]
+   },
+   {
+    "pageid": 7859951,
+    "ns": 0,
+    "title": "Khitan large script",
+    "extract": "The Khitan large script (Chinese: 契丹大字, Qìdān dàzì) was one of two writing systems used for the now-extinct Khitan language (the other was the Khitan small script). It was used during the 10th–12th centuries by the Khitan people, who had created the Liao Empire in north-eastern China. In addition to the large script, the Khitans simultaneously also used a functionally independent writing system known as the Khitan small script. Both Khitan scripts continued to be in use to some extent by the Jurchen people for several decades after the fall of the Liao dynasty, until the Jurchens fully switched to a script of their own. Examples of the scripts appeared most often on epitaphs and monuments, although other fragments sometimes surface.",
+    "contentmodel": "wikitext",
+    "pagelanguage": "en",
+    "pagelanguagehtmlcode": "en",
+    "pagelanguagedir": "ltr",
+    "touched": "2026-12-12T06:15:48Z",
+    "lastrevid": 1384399817,
+    "length": 14764,
+    "fullurl": "https://en.wikipedia.org/wiki/Khitan_large_script",
+    "editurl": "https://en.wikipedia.org/w/index.php?title=Khitan_large_script&action=edit",
+    "canonicalurl": "https://en.wikipedia.org/wiki/Khitan_large_script",
+    "pageprops": {
+     "wikibase_item": "Q6401797"
+    },
+    "categories": [
+     {
+      "ns": 14,
+      "title": "Category:Khitan scripts"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Khitans"
+     },
+     {
+      "ns": 14,
+      "title": "Category:Obsolete writing systems"
+     }
+    ]
+   }
+  ]
+ }
+}
