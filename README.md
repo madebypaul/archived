@@ -163,6 +163,13 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 - Exit codes: 0 ok, 1 error (a run that reports an error, a malformed import file, a
   source unavailable), 2 bad usage, 3 missing part/package.
 
+## Icon
+
+The mark is a 1px frame with a block cursor, on a 16x16 pixel grid in `archived/icon.py`.
+That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web/archived.ico`
+(16 to 256 px; served at `/favicon.ico`). For a Windows desktop shortcut, point its icon at
+`archived\web\archived.ico`. After changing the grid, run `python -m archived.icon`.
+
 ## Scoring pipeline
 
 - **Stage 0, code (free):** the source's `prefilter` plus a global physics gate

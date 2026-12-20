@@ -64,6 +64,7 @@ log = logging.getLogger("archived.server")
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
 INDEX_PATH = WEB_DIR / "index.html"
+ICO_PATH = WEB_DIR / "archived.ico"
 PIPELINE_MODULE = "archived.pipeline"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
 MAX_FIND_LIMIT = 1000
@@ -352,6 +353,14 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
         except FileNotFoundError:
             raise HTTPException(500, "archived/web/index.html is missing") from None
         return HTMLResponse(html, headers={"Content-Security-Policy": _csp_for(html)})
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon() -> Response:
+        try:
+            data = ICO_PATH.read_bytes()
+        except FileNotFoundError:
+            raise HTTPException(404, "no icon") from None
+        return Response(data, media_type="image/x-icon")
 
     @app.get("/api/board")
     def api_board(include_hidden: bool = Query(False), starred_only: bool = Query(False),
