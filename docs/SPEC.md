@@ -366,7 +366,10 @@ with the exact setup step.
   erdosproblems.com lists problems with prize amounts and years). Respect each
   site's terms. Code signals: prize_usd, year_posed, has_wikipedia.
 - **math**: open Erdős problems without a prize, from the dataset prizes uses. Finite-computation
-  ones first, then the least discussed; famous conjectures are left out.
+  ones first, then the least discussed; famous conjectures are left out. Then the Kourovka Notebook
+  (`sources/kourovka.py`, one arXiv page): every problem it does not mark as solved, oldest first, with the
+  year of its issue. A problem with an AI answer nobody has confirmed is stored but not scored. Once all
+  are in, the page is read again after 30 days.
 - **old reports** (`sources/oldreports.py`, inside physics and astronomy): OSTI.gov abstracts from 1940 to
   1975. One sentence must say something went unexplained, about nature, and not be a puzzle the same
   report solves. Requests go one at a time.
