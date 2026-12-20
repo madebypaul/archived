@@ -2,7 +2,7 @@
  "about": "Open cash prizes for long-standing problems, each checked on its official page on verified_on. Facts come only from the pages listed in verified_url / also_verified (quotes kept verbatim). status: open = no accepted solution and no pending public claim; claimed = a published or formalized solution claim is pending (dropped by the prefilter, kept in the database). year_posed is null when no fetched page states a single year. prize_usd is null when the prize is not in USD.",
  "verified_on": "2026-12-20",
  "not_included": [
-  "Beal Prize (AMS): ams.org robots.txt disallows AI agents (Claude-User), so it was not fetched or verified in this run.",
+  "Beal Prize (AMS): ams.org robots.txt disallows AI agents, so it was not fetched or verified in this run.",
   "Kremer human-powered aircraft prizes (aerosociety.com): robots.txt disallows all agents but Googlebot/Bingbot.",
   "Wolfram Rule 30 Prizes (rule30prize.org): verified open ($10,000 each for 3 problems) but announced in 2019, so not a long-standing prize problem; add by import if wanted.",
   "Erdős problem prizes: loaded live from the erdosproblems database, not seeded here.",

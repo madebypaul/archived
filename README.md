@@ -1,13 +1,16 @@
 # archived
 
 A private, local index of old problems that modern tools may now solve: expired
-patents, unsolved historical ciphers, open prize problems, a century of sky plates.
+patents, unsolved historical ciphers, open prize problems, unexplained physics, open medical
+questions and a century of sky plates.
 
 - It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
-- It **does not solve** anything. Solving happens in a normal Claude Code session,
-  started from a SOLVE brief (`archived brief ID`).
-- Vision and what comes next: [docs/ROADMAP.md](docs/ROADMAP.md). Rules for Claude sessions:
-  [CLAUDE.md](CLAUDE.md).
+- It **does not solve** anything. Solving happens separately, started from a SOLVE
+  brief (`archived brief ID`).
+- It has two ways in: the **board** (what is worth trying, best first) and the **history**
+  view (every record kept, scored or not, oldest first, by century and decade).
+- Vision and what comes next: [docs/ROADMAP.md](docs/ROADMAP.md). Project rules:
+  [docs/RULES.md](docs/RULES.md).
 - Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference: the approved
   mockups [docs/mockup.html](docs/mockup.html) (board and filter) and
   [docs/mockup-detail.html](docs/mockup-detail.html) (project page); their rows are fake
@@ -20,6 +23,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - `findings/ stays private until any provisional patent is filed. Old patents are
   public; your improvement is the secret.` (printed at every CLI start)
 - Nothing is deleted: junk stays in the DB with a `drop_reason`; old scorecards stay.
+- `archived backup` and `archived export` write local files only; neither uploads anything.
 - Requests send only `User-Agent: archived/0.1 (personal research index)`. No
   personal details go into any request.
 - Scraped text is untrusted data: escaped in the UI, never executed, and the scorer
@@ -30,40 +34,41 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - Python 3.11+.
 - `pip install -r requirements.txt` (or `pip install -e ".[dev,parquet,bigquery]"`).
 - Run it as `archived ...` (after `pip install -e .`) or `python3 -m archived ...`.
-- Tests: `pytest` (no network; about 500 tests, a few seconds).
+- Tests: `pytest` (no network; about 670 tests).
 
 ## .env
 
 - `cp .env.example .env`, then fill in what you use. Every value is optional.
 - Real environment variables win over `.env`.
-- Main keys: `ARCHIVED_SCORER`, `ARCHIVED_SCORE_MODEL` (default `claude-haiku-5-5`),
-  `ARCHIVED_VERIFY_MODEL` (default `claude-haiku-5-5`), `ANTHROPIC_API_KEY`,
+- Main keys: `ARCHIVED_SCORER`, `ARCHIVED_SCORE_MODEL` and `ARCHIVED_VERIFY_MODEL`
+  (default: the small, cheap model named in `archived/pipeline/provider.py`), the API key,
   `OLLAMA_URL` / `OLLAMA_MODEL`, `GOOGLE_CLOUD_PROJECT`, `ARCHIVED_BQ_MAX_GB`,
   `ARCHIVED_BQ_CACHE_TABLE` (see "One-time BigQuery cache"), `ARCHIVED_FINDINGS_DIR`
   (default `./findings`).
 - Tuning keys (commented in `.env.example`): `ARCHIVED_SCORE_EFFORT` (low),
-  `ARCHIVED_VERIFY_EFFORT` (medium), `ARCHIVED_CLAUDE_BIN`, `ARCHIVED_BATCH`
+  `ARCHIVED_VERIFY_EFFORT` (medium), `ARCHIVED_CLI_BIN`, `ARCHIVED_BATCH`
   (auto|off), `ARCHIVED_BATCH_MAX_WAIT` (3600 s), `ARCHIVED_PATENT_CATEGORIES`,
   `ARCHIVED_WIKI_MIN_INTERVAL` (6.5 s), `ARCHIVED_DECODE_MIN_INTERVAL` (3 s),
-  `ARCHIVED_VERIFY_MAX_TURNS` (5, claude-cli verify), `ARCHIVED_VERIFY_MAX_USD`
-  (1.00 per record, claude-cli verify), `DASCHLAB_API_KEY`.
+  `ARCHIVED_VERIFY_MAX_TURNS` (5, `cli` verify), `ARCHIVED_VERIFY_MAX_USD`
+  (1.00 per record, `cli` verify), `DASCHLAB_API_KEY`.
 
 ## Scorer setup (`ARCHIVED_SCORER`)
 
 | backend | what it uses | setup |
 |---|---|---|
-| `claude-cli` | your **Claude subscription** through the `claude` CLI (`claude -p --model claude-haiku-5-5 --output-format json`, all tools off, nothing saved) | install Claude Code and log in once (`claude`); set `ARCHIVED_CLAUDE_BIN` if it is not on PATH or in `~/.local/bin` |
-| `anthropic` | the official `anthropic` SDK (2.23.0 or newer); Message Batches for runs over 100 records | run `ant auth login`, or set `ANTHROPIC_API_KEY` |
+| `cli` | a subscription, through the service's command-line tool (all its tools off, nothing saved) | install the tool and log in once; set `ARCHIVED_CLI_BIN` if it is not on PATH or in `~/.local/bin` |
+| `api` | the service's SDK; batches for runs over 100 records | set the API key |
 | `ollama` | a local model at `OLLAMA_URL` (`/api/chat`, JSON schema) | optional: `ollama pull llama3.1:8b` |
 | `none` | code-only cards from code signals, conservative defaults | nothing; the board works with no AI |
 
-- Unset = auto: `anthropic` if a key is set, else `claude-cli` if `claude` is on
-  PATH, else `none`.
+- Unset = auto: `api` if a key is set, else `cli` if the command is found, else `none`.
+- `archived/pipeline/provider.py` is the one file that names the service: its command, default
+  model, key variables and package. The names `ARCHIVED_SCORER` used before still work.
 - Ollama is also the optional stage-1 junk check: it runs whenever `OLLAMA_URL`
   answers, only for borderline records.
-- `archived verify` needs web search: `anthropic` or `claude-cli` only.
+- `archived verify` needs web search: `api` or `cli` only.
 - Every model call counts toward `--max-calls` (default 25 per run, all stages).
-  A `claude-cli` verify is one agent session per record: each of its turns counts.
+  A `cli` verify is one session per record: each of its turns counts.
   The session gets `--max-turns` (at most `ARCHIVED_VERIFY_MAX_TURNS`, never more than
   the calls left) and `--max-budget-usd`; turns it did not use are given back.
 
@@ -74,7 +79,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
   `GOOGLE_CLOUD_PROJECT=<project-id>` in `.env`. Queries bill to it (1 TB/month free).
 - `gcloud auth application-default login` (or point `GOOGLE_APPLICATION_CREDENTIALS`
   at a service-account key).
-- Table: `patents-public-data.patents.publications`, US utility grants 1880-1995.
+- Table: `patents-public-data.patents.publications`, US utility grants 1870-1995.
 - Every query is dry-run first; `ARCHIVED_BQ_MAX_GB` (default 900) caps one whole
   fetch, and each job carries `maximum_bytes_billed`.
 - Cost warning: stage 2 reads `description_localized`, and BigQuery bills whole
@@ -87,7 +92,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 
 Every FIND MORE on the public table reads `description_localized`, which BigQuery bills
 as a whole column. The cache pays that once: one `CREATE OR REPLACE TABLE ... AS SELECT`
-copies the patents source's scope (US, kind A, granted 1880-1995) into a small table in
+copies the patents source's scope (US, kind A, granted 1870-1995) into a small table in
 your own project, and later fetches read only that table.
 
 - Cost: the build is billed once at BigQuery on-demand prices, $6.25 per TiB scanned (the
@@ -133,6 +138,8 @@ archived import --source S FILE [--max-calls 25]                  local bulk fil
 archived score [--source S] [--max-calls 25]                       score records with no current card
 archived score --top N [--rank-by ...] [filters] [--max-calls 25]  re-score only the top N rows that lack `achievable`
 archived retitle --source patents      recompute derived patent titles and queue keys (code only)
+archived backup [--to FOLDER]          a dated copy of the whole private database (notes and scores too)
+archived export [--to FOLDER] [--scores]  the public record as JSON + CSV, no notes or stars
 archived compact-db                    shrink dropped rows to a few fields, VACUUM (code only)
 archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
 archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
@@ -148,9 +155,10 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
                              [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
 ```
 
-- `--source` takes `patents`, `ciphers`, `prizes`, `skyplates` (or `sky plates`).
-  On `top`/`verify` it can repeat or be a comma list. Without it, `find-more` splits
-  `--limit` across all sources and skips the unreachable ones.
+- `--source` takes `patents`, `ciphers`, `prizes`, `physics`, `medical`, `skyplates` (or
+  `sky plates`). The medical source is stored as `medicine`; both names work. On `top`/`verify` it can repeat or be a comma list. Without it, `find-more`
+  splits `--limit` across all sources but sky plates and skips the unreachable ones. Sky plates
+  come only when named, and the board shows them only when ticked.
 - `--rank-by`: `overall`, `money`, `patent`, `recognition`, `cheapest`, `impact` (any mix).
 - `--years`: `1800-1950`, `1900-`, `--years=-1950` (up to 1950), `1900`;
   BCE as `500BCE-1950` or `--years=-500..1950`.
@@ -172,6 +180,25 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 (16 to 256 px; served at `/favicon.ico`). For a Windows desktop shortcut, point its icon at
 `archived\web\archived.ico`. After changing the grid, run `python -m archived.icon`.
 
+## History view
+
+- The `history` link on the board opens every record kept, scored or not, oldest first, in
+  centuries and decades, with a count for each source. Search, source and years narrow it.
+- `GET /api/history?source=&from=&to=&undated=0&q=&offset=0&limit=200` serves it, and
+  `GET /api/project/{id}` serves one record. Read only: no model calls, no network.
+
+## Backup and export
+
+- Everything is in one file, `findings/archived.db`. `archived backup` copies it safely while
+  the app runs, to `findings/backups/` or to the folder `--to` names (a USB drive, say). It
+  refuses a OneDrive folder.
+- `archived export` writes what a public site could be built from: title, year, category, link
+  and excerpt of every kept record, as JSON and CSV. Notes, stars and statuses are never in it.
+  Scores are left out unless you add `--scores`: they are the leads, so keep that file private.
+- A public site must credit its sources: Wikipedia excerpts are CC BY-SA 4.0 (link the article
+  and the licence, share alike); the historic patent claims dataset is CC BY 4.0. Check the
+  terms of every other source first.
+
 ## Scoring pipeline
 
 - **Stage 0, code (free):** the source's `prefilter` plus a global physics gate
@@ -190,8 +217,8 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
   `None` in a signal means unknown (the code-only scorer says "unknown", never false or 0).
   Source guidance is constant per kind of record; record values reach the model only as
   escaped data blocks.
-- **Stage 3, verify:** `archived verify --top 10` has a Haiku agent (effort medium) with web search
-  re-check crowded, recognition, prize reality, prior art and difficulty. It writes a
+- **Stage 3, verify:** `archived verify --top 10` has the model (effort medium) use web search
+  to re-check crowded, recognition, prize reality, prior art and difficulty. It writes a
   new `verified` card and keeps only URLs the search actually returned. It never
   touches a record's link.
 - Nothing re-runs: records dedupe on `(source, source_id)`; stage 2 skips records whose
@@ -279,6 +306,8 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 | patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates), or one query on the optional compact cache (`archived patents build-cache`, `ARCHIVED_BQ_CACHE_TABLE`). **Not yet run against real BigQuery** (neither the fetch nor the cache build): the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
 | ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Rows the list marks Solved are skipped before they count toward `--limit`; a page naming no cipher, code or script is dropped. Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
 | prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 19-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards, XPRIZE Healthspan and Quantum Applications, Discovered Materials, Hutter Prize, ARC-AGI-3, Vesuvius Challenge); `import` YAML/JSON/JSONL/CSV/Parquet |
+| physics | works: Wikipedia categories (unsolved problems in physics and astronomy, ghost lights, unidentified sounds, anomalous weather). Pages about people, places, instruments and solved cases are dropped. | no | 17-entry verified seed (`physics_seed.json`); `fetch` falls back to it when offline |
+| medical | works: a picked list of major diseases without a reliable cure (cancers, brain, infections, immune system, ME/CFS), plus Wikipedia categories (illnesses and syndromes of unknown cause, unsolved problems in biology and neuroscience, abandoned drugs). Desk research only, not medical advice: anything that would need testing on people is scored as out of reach. | no | 13-entry verified seed (`medicine_seed.json`); `fetch` falls back to it when offline |
 | skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
 
 ## Known limits
@@ -286,8 +315,8 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 - Ranking multiplies by `achievable`, but cards scored before that field existed use
   `solvable_now` instead, which scores "the blocker is gone" rather than "one person can win";
   run `archived score --top N` to give the rows that matter a real `achievable`.
-- The anthropic backend, `verify` (both backends) and Ollama have only been tested
-  with mocks; `claude-cli` scoring has been run live.
+- The `api` backend, `verify` (both backends) and Ollama have only been tested
+  with mocks; `cli` scoring has been run live.
 - `import_file` loads a whole file into memory; split multi-GB bulk files first.
 - Approximate dates ("18th century", "1400s", "c. 3100 BCE") are stored as their first
   year with `extra.year_approx`; the board shows `~1700` (hover: the source's wording),

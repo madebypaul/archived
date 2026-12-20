@@ -1,0 +1,272 @@
+{
+ "note": "Offline fallback for the medicine source. Every excerpt is an exact substring of the linked page on the day in verified_on.",
+ "license": "Wikipedia text, CC BY-SA 4.0",
+ "records": [
+  {
+   "source_id": "enwiki:18776822",
+   "title": "Dancing plague of 1518",
+   "year": 1518,
+   "link": "https://en.wikipedia.org/wiki/Dancing_plague_of_1518",
+   "category": "old outbreak",
+   "excerpt": "The dancing plague of 1518, or dance epidemic of 1518 (French: Épidémie dansante de 1518; German: Straßburger Tanzwut), was a case of dancing mania that occurred in Strasbourg, Alsace (modern-day France), in the Holy Roman Empire from July 1518 to September 1518. Somewhere between 50 and 400 people took to dancing for weeks. Several theories have been proposed to explain the phenomenon, the most popular being stress-induced mass hysteria, suggested by John Waller.",
+   "verified_url": "https://en.wikipedia.org/wiki/Dancing_plague_of_1518",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 18776822,
+    "page_title": "Dancing plague of 1518",
+    "has_wikipedia": true,
+    "wikidata_id": "Q3295141",
+    "year_text": "Dancing plague of 1518",
+    "year_approx": false,
+    "open_text": "There is controversy concerning the number of deaths, but the total is unknown."
+   }
+  },
+  {
+   "source_id": "enwiki:956462",
+   "title": "Sweating sickness",
+   "year": 1485,
+   "link": "https://en.wikipedia.org/wiki/Sweating_sickness",
+   "category": "old outbreak",
+   "excerpt": "Sweating sickness, also known as the sweats, English sweating sickness, English sweat or sudor anglicus in Latin, was a mysterious and contagious disease that struck England and later continental Europe in a series of epidemics beginning in 1485. Other major outbreaks of the English sweating sickness occurred in 1508, 1517, and 1528, with the last outbreak in 1551, after which the disease apparently vanished.",
+   "verified_url": "https://en.wikipedia.org/wiki/Sweating_sickness",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 956462,
+    "page_title": "Sweating sickness",
+    "has_wikipedia": true,
+    "wikidata_id": "Q920766",
+    "year_text": "category: 1485 in England",
+    "year_approx": false,
+    "open_text": "Sweating sickness, also known as the sweats, English sweating sickness, English sweat or sudor anglicus in Latin, was a mysterious and contagious disease that struck England and later continental Europe in a series of epidemics beginning in 1485."
+   }
+  },
+  {
+   "source_id": "enwiki:365012",
+   "title": "Encephalitis lethargica",
+   "year": 1917,
+   "link": "https://en.wikipedia.org/wiki/Encephalitis_lethargica",
+   "category": "unknown cause",
+   "excerpt": "Encephalitis lethargica (EL) is an atypical form of encephalitis. Also known as \"von Economo Encephalitis\", \"sleeping sickness\" or \"sleepy sickness\" (distinct from tsetse fly–transmitted sleeping sickness), it was first described in 1917 by neurologist Constantin von Economo and pathologist Jean-René Cruchet. The disease attacks the brain, leaving some victims in a statue-like condition, speechless and motionless.",
+   "verified_url": "https://en.wikipedia.org/wiki/Encephalitis_lethargica",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 365012,
+    "page_title": "Encephalitis lethargica",
+    "has_wikipedia": true,
+    "wikidata_id": "Q1369020",
+    "year_text": "first described in 1917",
+    "year_approx": false,
+    "open_text": "The exact number of people infected is unknown, but it is estimated that more than one million people contracted the disease during the epidemic, which directly caused more than 500,000 deaths."
+   }
+  },
+  {
+   "source_id": "enwiki:30830020",
+   "title": "Picardy sweat",
+   "year": 1700,
+   "link": "https://en.wikipedia.org/wiki/Picardy_sweat",
+   "category": "old outbreak",
+   "excerpt": "The Picardy sweat was an infectious disease of unknown cause and one of the only diseases that resemble the English sweating sickness. Both diseases are considered possible examples of hantavirus infections. The Picardy sweat is also known as the miliary fever, suette des Picards in French, and picard'scher Schweiß, picard'sches Schweissfieber, or Frieselfieber in German.",
+   "verified_url": "https://en.wikipedia.org/wiki/Picardy_sweat",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 30830020,
+    "page_title": "Picardy sweat",
+    "has_wikipedia": true,
+    "wikidata_id": "Q119660",
+    "year_text": "category: 18th-century disasters in France",
+    "year_approx": true,
+    "open_text": "The Picardy sweat was an infectious disease of unknown cause and one of the only diseases that resemble the English sweating sickness."
+   }
+  },
+  {
+   "source_id": "enwiki:8387592",
+   "title": "Nodding disease",
+   "year": 1962,
+   "link": "https://en.wikipedia.org/wiki/Nodding_disease",
+   "category": "unknown cause",
+   "excerpt": "Nodding disease, also known as nodding syndrome, is a mentally and physically disabling disease that affects children aged 3 and above, continuing into adulthood. It was first described in 1962 in secluded mountainous regions of Tanzania, with sporadic outbreaks in the decades since in South Sudan, Uganda, and again in Sudan with its largest outbreak from 2016 to present. Since 2019 cases have been identified in the Democratic Republic of the Congo, Central African Republic and Cameroon.",
+   "verified_url": "https://en.wikipedia.org/wiki/Nodding_disease",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 8387592,
+    "page_title": "Nodding disease",
+    "has_wikipedia": true,
+    "wikidata_id": "Q895930",
+    "year_text": "first described in 1962",
+    "year_approx": false,
+    "open_text": "Its cause is unknown, and no cure yet exists."
+   }
+  },
+  {
+   "source_id": "enwiki:1038491",
+   "title": "Kawasaki disease",
+   "year": 1967,
+   "link": "https://en.wikipedia.org/wiki/Kawasaki_disease",
+   "category": "unknown cause",
+   "excerpt": "Kawasaki disease (also known as mucocutaneous lymph node syndrome) is a syndrome of unknown cause that results in a fever and mainly affects children under 5 years of age. It is a form of vasculitis, in which medium-sized blood vessels become inflamed throughout the body. The fever typically lasts for more than five days and is not affected by antipyretics. Other common symptoms include large lymph nodes in the neck, a rash in the genital area, lips, palms, or soles of the feet, and red eyes.",
+   "verified_url": "https://en.wikipedia.org/wiki/Kawasaki_disease",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 1038491,
+    "page_title": "Kawasaki disease",
+    "has_wikipedia": true,
+    "wikidata_id": "Q265936",
+    "year_text": "first described it in 1967",
+    "year_approx": false,
+    "open_text": "Kawasaki disease (also known as mucocutaneous lymph node syndrome) is a syndrome of unknown cause that results in a fever and mainly affects children under 5 years of age."
+   }
+  },
+  {
+   "source_id": "enwiki:287299",
+   "title": "Sarcoidosis",
+   "year": 1877,
+   "link": "https://en.wikipedia.org/wiki/Sarcoidosis",
+   "category": "unknown cause",
+   "excerpt": "Sarcoidosis, also known as Besnier–Boeck–Schaumann disease, is a non-infectious granulomatous disease involving abnormal collections of inflammatory cells that form lumps known as granulomata. The disease usually begins in the lungs, skin, or lymph nodes. Less commonly affected are the eyes, liver, heart, and brain, though any organ can be affected. The signs and symptoms depend on the organ involved. Often, no symptoms or only mild symptoms are seen.",
+   "verified_url": "https://en.wikipedia.org/wiki/Sarcoidosis",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 287299,
+    "page_title": "Sarcoidosis",
+    "has_wikipedia": true,
+    "wikidata_id": "Q193894",
+    "year_text": "first described in 1877",
+    "year_approx": false,
+    "open_text": "The cause of sarcoidosis is unknown."
+   }
+  },
+  {
+   "source_id": "enwiki:6944771",
+   "title": "Brainerd diarrhea",
+   "year": 1983,
+   "link": "https://en.wikipedia.org/wiki/Brainerd_diarrhea",
+   "category": "unknown cause",
+   "excerpt": "Brainerd diarrhea is a sudden-onset watery, explosive diarrhea that lasts for months and does not respond to antibiotics; the cause of Brainerd diarrhea is unknown. Brainerd diarrhea was first described in Brainerd, Minnesota in 1983. It has been associated with the consumption of raw milk and untreated water. Of the ten outbreaks reported since 1983, nine have been in the U.S. The characteristics of each outbreak have been similar to that caused by an infectious agent.",
+   "verified_url": "https://en.wikipedia.org/wiki/Brainerd_diarrhea",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 6944771,
+    "page_title": "Brainerd diarrhea",
+    "has_wikipedia": true,
+    "wikidata_id": "Q4955885",
+    "year_text": "first described in Brainerd, Minnesota in 1983",
+    "year_approx": false,
+    "open_text": "Brainerd diarrhea is a sudden-onset watery, explosive diarrhea that lasts for months and does not respond to antibiotics; the cause of Brainerd diarrhea is unknown."
+   }
+  },
+  {
+   "source_id": "enwiki:41707924",
+   "title": "Alabama rot",
+   "year": 1980,
+   "link": "https://en.wikipedia.org/wiki/Alabama_rot",
+   "category": "unknown cause",
+   "excerpt": "Alabama rot, Greenetrack disease, or cutaneous and renal glomerular vasculopathy (CRGV) is an often fatal condition in dogs. It was first identified in the US in the 1980s in greyhounds. The high number of affected dogs at the Greenetrack Racing Park, Alabama, led to the initial pseudonyms of Greenetrack Disease and Alabama Rot. The initial symptoms are skin lesions on the legs, chest and abdomen followed by renal involvement. In November 2012 the first cases were suspected in the UK.",
+   "verified_url": "https://en.wikipedia.org/wiki/Alabama_rot",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Idiopathic diseases",
+    "pageid": 41707924,
+    "page_title": "Alabama rot",
+    "has_wikipedia": true,
+    "wikidata_id": "Q16826773",
+    "year_text": "1980s",
+    "year_approx": true
+   }
+  },
+  {
+   "source_id": "enwiki:50603",
+   "title": "Multiple sclerosis",
+   "year": 1868,
+   "link": "https://en.wikipedia.org/wiki/Multiple_sclerosis",
+   "category": "unknown cause",
+   "excerpt": "Multiple sclerosis (MS) is a chronic and neurodegenerative autoimmune disease in which the immune system attacks myelin, the insulating cover of nerve cells, causing damage to the central nervous system. This impairs the nervous system's ability to transmit signals. Symptoms include double vision, vision loss, eye pain, muscle weakness, and loss of coordination, as well as cognitive impairments such as problems with memory. MS may be a rare complication of an Epstein-Barr virus (EBV) infection.",
+   "verified_url": "https://en.wikipedia.org/wiki/Multiple_sclerosis",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 50603,
+    "page_title": "Multiple sclerosis",
+    "has_wikipedia": true,
+    "wikidata_id": "Q8277",
+    "year_text": "first described in 1868",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:69754802",
+   "title": "Acetoxolutamide",
+   "year": 2000,
+   "link": "https://en.wikipedia.org/wiki/Acetoxolutamide",
+   "category": "shelved drug",
+   "excerpt": "Acetoxolutamide is a nonsteroidal androgen and selective androgen receptor modulator (SARM) which was described in 2000 and was never developed or marketed for medical use. It was derived from structural modification of the nonsteroidal antiandrogen bicalutamide and the nonsteroidal SARM acetothiolutamide. Acetoxolutamide shows greatly improved pharmacokinetic properties and anabolic and androgenic potency relative to acetothiolutamide in animals.",
+   "verified_url": "https://en.wikipedia.org/wiki/Acetoxolutamide",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Abandoned drugs",
+    "pageid": 69754802,
+    "page_title": "Acetoxolutamide",
+    "has_wikipedia": true,
+    "wikidata_id": "Q82251773",
+    "year_text": "was described in 2000",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:50961961",
+   "title": "Plague of 664",
+   "year": 664,
+   "link": "https://en.wikipedia.org/wiki/Plague_of_664",
+   "category": "old outbreak",
+   "excerpt": "The plague of 664 was an epidemic that affected Great Britain and Ireland in 664 AD, during the first recorded plague pandemic. It was the first recorded epidemic in English history, and coincided with a solar eclipse. It was considered by later sources as \"The Yellow Plague of 664\" and said to have lasted for twenty or twenty-five years, causing widespread mortality, social disruption, and abandonment of religious faith.",
+   "verified_url": "https://en.wikipedia.org/wiki/Plague_of_664",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Ailments of unknown cause",
+    "pageid": 50961961,
+    "page_title": "Plague of 664",
+    "has_wikipedia": true,
+    "wikidata_id": "Q25345777",
+    "year_text": "Plague of 664",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:941613",
+   "title": "Binding problem",
+   "year": null,
+   "link": "https://en.wikipedia.org/wiki/Binding_problem",
+   "category": "brain",
+   "excerpt": "The unity of consciousness and (cognitive) binding problem is the problem of how objects, background, and abstract or emotional features are combined into a single experience. The binding problem refers to the overall encoding of our brain circuits for the combination of decisions, actions, and perception. It is considered a \"problem\" because no complete model exists.",
+   "verified_url": "https://en.wikipedia.org/wiki/Binding_problem",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in neuroscience",
+    "pageid": 941613,
+    "page_title": "Binding problem",
+    "has_wikipedia": true,
+    "wikidata_id": "Q863678"
+   }
+  }
+ ]
+}

@@ -1,12 +1,12 @@
-# archived: notes for Claude
+# archived: project rules
 
-archived (archived.dev) is a private, local leaderboard of old problems that modern AI and
-cheap tools may now solve: expired patents, unsolved ciphers, open prizes, sky plates.
+archived (archived.dev) is a private, local leaderboard of old problems that modern
+cheap tools may now solve: expired patents, unsolved ciphers, open prizes, physics, medical, sky plates.
 It finds, scores, ranks and tracks. **It never solves anything.** Solving happens later, in a
-separate Claude Code session started from a SOLVE brief (`archived brief ID`).
+separate session started from a SOLVE brief (`archived brief ID`).
 
-Read these first: [docs/ROADMAP.md](docs/ROADMAP.md) (vision and what's next), [docs/SPEC.md](docs/SPEC.md)
-(design and contracts, wins on details) and [README.md](README.md) (setup, CLI, scoring, ranking math).
+Read these first: [ROADMAP.md](ROADMAP.md) (vision and what's next), [SPEC.md](SPEC.md)
+(design and contracts, wins on details) and [README.md](../README.md) (setup, CLI, scoring, ranking math).
 
 ## Rules that never bend
 
@@ -33,10 +33,10 @@ Read these first: [docs/ROADMAP.md](docs/ROADMAP.md) (vision and what's next), [
 
 ## Cost: the user pays for every call, so keep it small
 
-- **Haiku only** for indexing, scoring and verify (`claude-haiku-5-5`: score at low effort,
-  verify at medium). Never index or score with Opus or Sonnet.
+- **The small model only** for indexing, scoring and verify (`DEFAULT_MODEL` in
+  `archived/pipeline/provider.py`: score at low effort, verify at medium). Never a bigger one.
 - **Always pass `--max-calls`.** Before any paid run, say the cap and the rough cost
-  (about $0.002 per Haiku call), e.g. "up to 20 calls, about 4 cents".
+  (about $0.002 per call), e.g. "up to 20 calls, about 4 cents".
 - **Don't re-score the board.** Re-score only what matters: `archived score --top 10`.
   Spending cents to re-score low-ranked rows is waste.
 - **No big parallel agent fan-outs or multi-agent workflows** for this project. One agent
@@ -65,7 +65,7 @@ The user's words: "the project means nothing if it's not achievable." So:
 - Python 3.11+, FastAPI on `127.0.0.1:8787`, SQLite (WAL) in `findings/archived.db`, and one
   single-file vanilla JS page (`archived/web/index.html`, with a strict hash CSP and no
   external scripts or styles).
-- Tests: `python -m pytest -q` (about 630 tests, ~20 s). Node parity and Playwright UI
+- Tests: `python -m pytest -q` (about 670 tests). Node parity and Playwright UI
   tests skip themselves if node or playwright is missing. Keep the suite green: the app runs
   straight off `main`.
 - Icon: `archived/icon.py` holds the 16x16 grid. After changing it, run `python -m archived.icon`.
@@ -78,12 +78,11 @@ The user's words: "the project means nothing if it's not achievable." So:
 
 - The project is at `%USERPROFILE%\archived`, with a `.venv`. Run commands as
   `.venv\Scripts\archived ...`.
-- The scorer is `claude-cli` (the user's Claude login through `claude -p`, on Haiku).
+- The scorer is `cli` (the user's own subscription, on the small model).
 - The desktop shortcut runs `archived-app.vbs`, which does `git pull --ff-only`, starts the
   server hidden, and opens an Edge `--app` window. Its icon is `archived\web\archived.ico`.
   So whatever is on `main` is what the user sees on the next launch.
-- The local database is the user's own. The old cloud session's database was never copied
-  over, and must not be.
+- The local database is the user's own, and the only copy besides `archived backup`.
 
 ## How the user likes to work
 

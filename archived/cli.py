@@ -11,6 +11,8 @@
                  [--category C] [--search TEXT] [--all] [--starred]
     archived brief ID
     archived export-starred
+    archived backup [--to FOLDER]                (full private copy of the database)
+    archived export [--to FOLDER] [--scores]     (public fields as JSON + CSV, for a website)
     archived serve [--port 8787]
     archived status ID STATUS [--note TEXT]      (extra: new/skipped/working/solved/dead;
                                                  "starred" = `star ID`, the status stays)
@@ -226,7 +228,7 @@ def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None
                    help="comma list of: overall, money, patent, recognition, cheapest, impact")
     if with_source:
         p.add_argument("--source", action="append", default=None, metavar="S",
-                       help="patents, ciphers, prizes, skyplates (comma list or repeat)")
+                       help="patents, ciphers, prizes, physics, medical, skyplates (comma list or repeat)")
     p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
     p.add_argument("--difficulty", default=None, metavar="LEVELS",
                    help="comma list of: easy, medium, hard, extreme")
@@ -245,10 +247,14 @@ def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None
 
 def _rank_inputs(args: argparse.Namespace) -> tuple[list[str], dict]:
     from archived import ranking
+    from archived.models import BY_NAME_ONLY, SOURCES
 
     options = ranking.normalize_options(args.rank_by)
+    sources = args.source
+    if not (sources or args.starred_only or args.search):  # same default as the page
+        sources = [s for s in SOURCES if s not in BY_NAME_ONLY]
     filters = ranking.make_filters(
-        sources=args.source, years=args.years, difficulty=args.difficulty, budget_min=args.budget_min,
+        sources=sources, years=args.years, difficulty=args.difficulty, budget_min=args.budget_min,
         budget_max=args.budget_max, category=args.category, search=args.search,
         include_hidden=args.include_hidden, starred_only=args.starred_only,
     )
@@ -472,6 +478,28 @@ def cmd_export_starred(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _size(path) -> str:
+    return f"{path.stat().st_size / 1e6:,.1f} MB"
+
+
+def cmd_backup(args: argparse.Namespace) -> int:
+    from archived import backup
+
+    path = backup.backup(args.to)
+    _out(f"wrote {path} ({_size(path)}): everything, notes and scores included, so keep it private")
+    return EXIT_OK
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    from archived import backup
+
+    files, n = backup.export(args.to, scores=args.scores)
+    _out(f"{n:,} records, " + ("with scores (private)" if args.scores else "public fields only"))
+    for path in files:
+        _out(f"wrote {path} ({_size(path)})")
+    return EXIT_OK
+
+
 def cmd_status(args: argparse.Namespace) -> int:
     from archived import db
     from archived.models import STAR_STATUS_ALIAS
@@ -608,6 +636,15 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("export-starred", help="write findings/starred.md")
     p.set_defaults(func=cmd_export_starred)
+
+    p = sub.add_parser("backup", help="copy the whole database to findings/backups (private)")
+    p.add_argument("--to", metavar="FOLDER", help="another folder, such as a USB drive; never one that syncs")
+    p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("export", help="write findings/export/archive.json and .csv: what a website would use")
+    p.add_argument("--to", metavar="FOLDER", help="another folder; never one that syncs")
+    p.add_argument("--scores", action="store_true", help="include the private scorecards")
+    p.set_defaults(func=cmd_export)
 
     p = sub.add_parser("serve", help="the leaderboard UI on 127.0.0.1")
     p.add_argument("--port", type=_port, default=config.DEFAULT_PORT)

@@ -52,6 +52,7 @@ from typing import Any
 
 from archived.models import (
     BASE_WEIGHTS,
+    BY_NAME_ONLY,
     CONDITIONAL_BOOSTS,
     DIFFICULTY,
     HIDDEN_STATUSES,
@@ -557,6 +558,7 @@ def weights_payload(categories: Mapping[str, Iterable[str]] | None = None) -> di
         "options": list(RANK_OPTIONS),
         "difficulty": list(DIFFICULTY),
         "sources": list(SOURCES),
+        "by_name_only": list(BY_NAME_ONLY),
         "source_labels": dict(SOURCE_LABELS),
         "categories": {k: list(v) for k, v in categories.items()},
         "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "at_1usd": CHEAPNESS_AT_1USD,

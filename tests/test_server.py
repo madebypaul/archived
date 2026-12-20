@@ -1406,7 +1406,7 @@ def test_copy_text_copies_the_brief(ui):
     assert acts[1][:2] == ["BUTTON", "copy text"]
     assert ui["clip"] == ui["brief"] and ui["clip"].startswith("#")
     html = page_html()
-    assert "copy text" in html and "copy for claude" not in html.lower()
+    assert "copy text" in html and "copy for" not in html.lower()
 
 
 def test_scraped_html_stays_text_on_board_and_project_page(ui):

@@ -1,4 +1,4 @@
-"""Scorer backends (all mocked: no network, no real `claude -p`), validation and the rubric."""
+"""Scorer backends (all mocked: no network, no real scorer command), validation and the rubric."""
 
 from __future__ import annotations
 
@@ -19,8 +19,8 @@ from archived.pipeline.validate import InvalidOutput, validate_junk, validate_sc
 
 @pytest.fixture(autouse=True)
 def clean_env(tmp_path, monkeypatch):
-    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", "OLLAMA_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                 "ARCHIVED_CLAUDE_BIN", "ARCHIVED_SCORE_MODEL", "ARCHIVED_VERIFY_MODEL", "ARCHIVED_SCORE_EFFORT"):
+    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", "OLLAMA_MODEL", *S.provider.KEY_VARS,
+                 *S.provider.COMMAND_VARS, "ARCHIVED_SCORE_MODEL", "ARCHIVED_VERIFY_MODEL", "ARCHIVED_SCORE_EFFORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
 
@@ -187,7 +187,7 @@ def test_validate_verify_keeps_only_found_urls():
     assert set(VERIFY_SCHEMA["required"]) == set(VERIFY_SCHEMA["properties"])
 
 
-# ----------------------------------------------------------------------------- anthropic
+# ----------------------------------------------------------------------------- api
 
 
 class Msgs:
@@ -206,32 +206,32 @@ class Msgs:
 def msg(text=None, stop="end_turn", content=None, **kw):
     blocks = content if content is not None else [SimpleNamespace(type="thinking", thinking=""),
                                                    SimpleNamespace(type="text", text=text)]
-    return SimpleNamespace(stop_reason=stop, content=blocks, model="claude-haiku-5-5",
+    return SimpleNamespace(stop_reason=stop, content=blocks, model=S.DEFAULT_SCORE_MODEL,
                            usage=SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0), **kw)
 
 
-def test_anthropic_request_shape_and_parse():
+def test_api_request_shape_and_parse():
     m = Msgs([msg(json.dumps(good()))])
-    b = S.AnthropicBackend(client=SimpleNamespace(messages=m))
+    b = S.ApiBackend(client=SimpleNamespace(messages=m))
     reply = b.complete_json("SYS", "USER", SCORE_SCHEMA)
     kw = m.calls[0]
-    assert kw["model"] == "claude-haiku-5-5"
+    assert kw["model"] == S.DEFAULT_SCORE_MODEL
     assert kw["output_config"] == {"effort": "low", "format": {"type": "json_schema", "schema": SCORE_SCHEMA}}
     assert kw["system"][0]["cache_control"] == {"type": "ephemeral"} and kw["system"][0]["text"] == "SYS"
     assert kw["messages"] == [{"role": "user", "content": "USER"}]
     assert not {"temperature", "top_p", "top_k", "thinking"} & set(kw)
     assert validate_scorecard(reply.data)["payoff"] == "prize"
-    assert reply.model == "claude-haiku-5-5" and reply.meta["usage"]["input_tokens"] == 10
+    assert reply.model == S.DEFAULT_SCORE_MODEL and reply.meta["usage"]["input_tokens"] == 10
 
 
-def test_anthropic_model_from_env(monkeypatch):
-    monkeypatch.setenv("ARCHIVED_SCORE_MODEL", "claude-haiku-5-5-test")
-    assert S.AnthropicBackend(client=object()).model == "claude-haiku-5-5-test"
+def test_api_model_from_env(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_SCORE_MODEL", "another-model")
+    assert S.ApiBackend(client=object()).model == "another-model"
 
 
-def test_anthropic_refusal_and_cutoff():
+def test_api_refusal_and_cutoff():
     refusal = msg(content=[], stop="refusal", stop_details=SimpleNamespace(category="cyber"))
-    b = S.AnthropicBackend(client=SimpleNamespace(messages=Msgs([refusal, msg("{", stop="max_tokens")])))
+    b = S.ApiBackend(client=SimpleNamespace(messages=Msgs([refusal, msg("{", stop="max_tokens")])))
     with pytest.raises(S.Refused) as exc:
         b.complete_json("s", "u", SCORE_SCHEMA)
     assert exc.value.category == "cyber"
@@ -239,21 +239,21 @@ def test_anthropic_refusal_and_cutoff():
         b.complete_json("s", "u", SCORE_SCHEMA)
 
 
-def test_anthropic_errors_are_mapped():
-    import anthropic
+def test_api_errors_are_mapped():
+    sdk = S.provider.sdk()
     import httpx2
 
-    req = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
-    auth = anthropic.AuthenticationError("bad key", response=httpx2.Response(401, request=req), body=None)
-    net = anthropic.APIConnectionError(request=req)
-    b = S.AnthropicBackend(client=SimpleNamespace(messages=Msgs([auth, net])))
-    with pytest.raises(S.ScorerUnavailable, match="ANTHROPIC_API_KEY"):
+    req = httpx2.Request("POST", "https://api.example.com/v1/messages")
+    auth = sdk.AuthenticationError("bad key", response=httpx2.Response(401, request=req), body=None)
+    net = sdk.APIConnectionError(request=req)
+    b = S.ApiBackend(client=SimpleNamespace(messages=Msgs([auth, net])))
+    with pytest.raises(S.ScorerUnavailable, match=S.provider.KEY_VARS[0]):
         b.complete_json("s", "u", SCORE_SCHEMA)
     with pytest.raises(S.ScorerError, match="network"):
         b.complete_json("s", "u", SCORE_SCHEMA)
 
 
-# ----------------------------------------------------------------------------- claude CLI
+# ----------------------------------------------------------------------------- command line
 
 
 class Runner:
@@ -272,15 +272,15 @@ def _flag(cmd, name):
     return cmd[cmd.index(name) + 1]
 
 
-def test_claude_cli_command_and_structured_output():
+def test_cli_command_and_structured_output():
     out = json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "",
                       "structured_output": good(), "total_cost_usd": 0.001})
     run = Runner(stdout=out)
-    b = S.ClaudeCliBackend(model="claude-haiku-5-5", binary="/usr/bin/claude-test", runner=run)
+    b = S.CliBackend(model=S.DEFAULT_SCORE_MODEL, binary="/usr/bin/cli-test", runner=run)
     reply = b.complete_json("RUBRIC", "-- record starting with a dash", SCORE_SCHEMA)
     cmd, kw = run.calls[0]
-    assert cmd[:2] == ["/usr/bin/claude-test", "-p"]
-    assert _flag(cmd, "--model") == "claude-haiku-5-5" and _flag(cmd, "--output-format") == "json"
+    assert cmd[:2] == ["/usr/bin/cli-test", "-p"]
+    assert _flag(cmd, "--model") == S.DEFAULT_SCORE_MODEL and _flag(cmd, "--output-format") == "json"
     assert json.loads(_flag(cmd, "--json-schema")) == SCORE_SCHEMA
     assert _flag(cmd, "--system-prompt") == "RUBRIC" and _flag(cmd, "--tools") == ""
     assert _flag(cmd, "--effort") == "low" and "--no-session-persistence" in cmd
@@ -289,10 +289,17 @@ def test_claude_cli_command_and_structured_output():
     assert reply.meta["total_cost_usd"] == 0.001
 
 
-def test_claude_cli_result_text_fallback():
+def test_cli_talks_utf8_whatever_the_windows_code_page():
+    run = Runner(stdout=json.dumps({"is_error": False, "result": "", "structured_output": good()}))
+    S.CliBackend(binary="cli-test", runner=run).complete_json("s", "Đ → ṭ 𐤀", SCORE_SCHEMA)
+    kw = run.calls[0][1]
+    assert kw["input"] == "Đ → ṭ 𐤀" and kw["encoding"] == "utf-8" and kw["errors"] == "replace"
+
+
+def test_cli_result_text_fallback():
     out = json.dumps({"type": "result", "subtype": "success", "is_error": False,
                       "result": "```json\n" + json.dumps(good()) + "\n```"})
-    b = S.ClaudeCliBackend(binary="claude-test", runner=Runner(stdout=out))
+    b = S.CliBackend(binary="cli-test", runner=Runner(stdout=out))
     assert validate_scorecard(b.complete_json("s", "u", SCORE_SCHEMA).data)["proof"] == 40
 
 
@@ -300,34 +307,36 @@ def test_claude_cli_result_text_fallback():
     (Runner(stdout=json.dumps({"is_error": True, "result": "Not logged in"})), S.ScorerError),
     (Runner(stdout="garbage"), S.ScorerError),
     (Runner(returncode=1, stderr="boom"), S.ScorerError),
-    (Runner(exc=subprocess.TimeoutExpired("claude", 1)), S.ScorerError),
-    (Runner(exc=FileNotFoundError("claude")), S.ScorerUnavailable),
+    (Runner(exc=subprocess.TimeoutExpired("cli", 1)), S.ScorerError),
+    (Runner(exc=FileNotFoundError("cli")), S.ScorerUnavailable),
 ])
-def test_claude_cli_failures(runner, err):
+def test_cli_failures(runner, err):
     with pytest.raises(err):
-        S.ClaudeCliBackend(binary="claude-test", runner=runner).complete_json("s", "u", SCORE_SCHEMA)
+        S.CliBackend(binary="cli-test", runner=runner).complete_json("s", "u", SCORE_SCHEMA)
 
 
-def test_claude_cli_missing_binary(monkeypatch):
+def test_cli_missing_binary(monkeypatch):
     monkeypatch.setattr(S.shutil, "which", lambda name: None)
     with pytest.raises(S.ScorerUnavailable, match="not on PATH"):
-        S.ClaudeCliBackend(runner=Runner()).complete_json("s", "u", SCORE_SCHEMA)
+        S.CliBackend(runner=Runner()).complete_json("s", "u", SCORE_SCHEMA)
 
 
-def test_claude_cli_verify_collects_urls_from_tool_results():
+def test_cli_verify_collects_urls_from_tool_results():
     events = [
         {"type": "system", "subtype": "init"},
         {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "WebSearch", "input": {}}]}},
         {"type": "user", "message": {"content": [{"type": "tool_result", "content": [
-            {"type": "text", "text": 'Links: [{"title":"A","url":"https://example.org/found"}]'}]}]}},
+            {"type": "text", "text": 'Links: [{"title":"A","url":"https://example.org/found"}]\n'
+                                     'https://example.org/line.\n\nNext https://example.org/caf\u00e9\n'}]}]}},
         {"type": "result", "subtype": "success", "is_error": False, "structured_output": {"ok": 1}},
     ]
     run = Runner(stdout="\n".join(json.dumps(e) for e in events))
-    b = S.ClaudeCliBackend(binary="claude-test", runner=run)
-    data, urls, meta = b.verify_json("SYS", "USER", VERIFY_SCHEMA, "claude-sonnet-5-5")
+    b = S.CliBackend(binary="cli-test", runner=run)
+    data, urls, meta = b.verify_json("SYS", "USER", VERIFY_SCHEMA, "another-model")
     cmd, _ = run.calls[0]
-    assert data == {"ok": 1} and urls == ["https://example.org/found"]
-    assert _flag(cmd, "--model") == "claude-sonnet-5-5" and _flag(cmd, "--tools") == "WebSearch"
+    assert data == {"ok": 1} and urls == [
+        "https://example.org/found", "https://example.org/line", "https://example.org/caf\u00e9"]
+    assert _flag(cmd, "--model") == "another-model" and _flag(cmd, "--tools") == "WebSearch"
     assert _flag(cmd, "--allowedTools") == "WebSearch" and _flag(cmd, "--output-format") == "stream-json"
 
 
@@ -386,33 +395,34 @@ def test_junk_checker_needs_ollama_url(monkeypatch):
 def test_scorer_selection(monkeypatch):
     monkeypatch.setattr(S.shutil, "which", lambda name: None)
     assert S.scorer_name() == "none" and S.get_scorer() is None
-    monkeypatch.setattr(S.shutil, "which", lambda name: "/usr/bin/claude-test")
-    assert S.scorer_name() == "claude-cli"
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-not-a-key")
-    assert S.scorer_name() == "anthropic"
-    for value, name in (("anthropic", "anthropic"), ("claude-cli", "claude-cli"), ("ollama", "ollama"),
-                        ("none", "none"), ("CLAUDE", "claude-cli")):
+    monkeypatch.setattr(S.shutil, "which", lambda name: "/usr/bin/cli-test")
+    assert S.scorer_name() == "cli"
+    monkeypatch.setenv(S.provider.KEY_VARS[0], "test-not-a-key")
+    assert S.scorer_name() == "api"
+    for value, name in (("api", "api"), ("cli", "cli"), ("ollama", "ollama"), ("none", "none"), ("CLI", "cli"),
+                        *S.provider.OLD_NAMES.items()):  # an .env written before the rename keeps working
         monkeypatch.setenv("ARCHIVED_SCORER", value)
         assert S.scorer_name() == name
     assert isinstance(S.get_scorer("ollama"), S.OllamaBackend)
-    assert isinstance(S.get_verifier("anthropic"), S.AnthropicVerifier)
+    assert isinstance(S.get_verifier("api"), S.ApiVerifier)
     assert S.get_verifier("ollama") is None and S.get_verifier("none") is None
     monkeypatch.setenv("ARCHIVED_SCORER", "gpt")
     with pytest.raises(ValueError, match="ARCHIVED_SCORER"):
         S.scorer_name()
 
 
-def test_claude_found_in_the_installer_folder_when_not_on_path(tmp_path, monkeypatch):
+def test_cli_found_in_the_installer_folder_when_not_on_path(tmp_path, monkeypatch):
     monkeypatch.setattr(S.shutil, "which", lambda name: None)
-    monkeypatch.setattr(S, "CLAUDE_INSTALL_DIR", str(tmp_path))
-    assert S.claude_bin() is None and S.scorer_name() == "none"
-    exe = tmp_path / ("claude.exe" if S.os.name == "nt" else "claude")
+    monkeypatch.setattr(S, "CLI_INSTALL_DIR", str(tmp_path))
+    assert S.cli_bin() is None and S.scorer_name() == "none"
+    exe = tmp_path / (S.provider.COMMAND + (".exe" if S.os.name == "nt" else ""))
     exe.write_text("")
-    assert S.claude_bin() == str(exe) and S.scorer_name() == "claude-cli"
-    monkeypatch.setattr(S.shutil, "which", lambda name: "/usr/bin/claude-test")  # PATH wins
-    assert S.claude_bin() == "/usr/bin/claude-test"
-    monkeypatch.setenv("ARCHIVED_CLAUDE_BIN", "/opt/claude-test")  # the explicit setting wins
-    assert S.claude_bin() == "/opt/claude-test"
+    assert S.cli_bin() == str(exe) and S.scorer_name() == "cli"
+    monkeypatch.setattr(S.shutil, "which", lambda name: "/usr/bin/cli-test")  # PATH wins
+    assert S.cli_bin() == "/usr/bin/cli-test"
+    for name in reversed(S.provider.COMMAND_VARS):  # an explicit setting wins, the new name over the old one
+        monkeypatch.setenv(name, f"/opt/{name}")
+        assert S.cli_bin() == f"/opt/{name}"
     monkeypatch.setenv("ARCHIVED_SCORER", "none")
     assert S.scorer_name() == "none"
 
@@ -431,18 +441,18 @@ def test_code_scorecard_is_conservative_and_valid():
 
 
 def _sdk_client(replies, bodies):
-    import anthropic
+    sdk = S.provider.sdk()
     import httpx2
 
     def handler(request):
         bodies.append((dict(request.headers), json.loads(request.content)))
         return httpx2.Response(200, json=replies.pop(0))
 
-    return anthropic.Anthropic(api_key="test-not-a-key", max_retries=0,
-                               http_client=anthropic.DefaultHttpxClient(transport=httpx2.MockTransport(handler)))
+    return S.provider.new_client(api_key="test-not-a-key", max_retries=0,
+                               http_client=sdk.DefaultHttpxClient(transport=httpx2.MockTransport(handler)))
 
 
-def _message(content, stop="end_turn", model="claude-haiku-5-5"):
+def _message(content, stop="end_turn", model=S.DEFAULT_SCORE_MODEL):
     return {"id": "msg_test", "type": "message", "role": "assistant", "model": model, "content": content,
             "stop_reason": stop, "stop_sequence": None, "usage": {"input_tokens": 1, "output_tokens": 1}}
 
@@ -457,22 +467,22 @@ def test_sdk_bindings_serialize_as_documented():
                   {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_test",
                    "content": [{"type": "web_search_result", "url": "https://example.org/found", "title": "t",
                                 "encrypted_content": "x", "page_age": None}]}],
-                 stop="pause_turn", model="claude-haiku-5-5"),
+                 stop="pause_turn", model=S.DEFAULT_SCORE_MODEL),
         _message([{"type": "tool_use", "id": "toolu_test", "name": VERIFY_TOOL_NAME, "input": {"crowded": 1}}],
-                 stop="tool_use", model="claude-haiku-5-5"),
+                 stop="tool_use", model=S.DEFAULT_SCORE_MODEL),
     ]
     client = _sdk_client(replies, bodies)
-    reply = S.AnthropicBackend(client=client).complete_json("SYS", "USER", SCORE_SCHEMA)
+    reply = S.ApiBackend(client=client).complete_json("SYS", "USER", SCORE_SCHEMA)
     assert validate_scorecard(reply.data)["proof"] == 40
     _, body = bodies[0]
     assert set(body) == {"model", "max_tokens", "system", "messages", "output_config"}
     assert body["output_config"]["format"]["type"] == "json_schema" and body["output_config"]["effort"] == "low"
 
-    data, urls, meta = S.AnthropicVerifier(client=client).verify("SYS", "USER", VERIFY_TOOL, lambda: True)
+    data, urls, meta = S.ApiVerifier(client=client).verify("SYS", "USER", VERIFY_TOOL, lambda: True)
     assert data == {"crowded": 1} and urls == ["https://example.org/found"] and meta["requests"] == 2
     for headers, body in bodies[1:]:
-        assert "server-side-fallback-2026-07-01" in headers["anthropic-beta"]
-        assert body["fallbacks"] == "default" and body["model"] == "claude-haiku-5-5"
+        assert "server-side-fallback-2026-07-01" in next(v for k, v in headers.items() if k.endswith("-beta"))
+        assert body["fallbacks"] == "default" and body["model"] == S.DEFAULT_SCORE_MODEL
         assert [t.get("type", t.get("name")) for t in body["tools"]] == ["web_search_20260318", VERIFY_TOOL_NAME]
         assert not {"temperature", "top_p", "top_k", "tool_choice"} & set(body)
     resumed = bodies[2][1]["messages"]
@@ -480,7 +490,7 @@ def test_sdk_bindings_serialize_as_documented():
 
 
 def test_no_credentials_is_unavailable(monkeypatch):
-    import anthropic
+    sdk = S.provider.sdk()
 
     import httpx2
 
@@ -489,11 +499,11 @@ def test_no_credentials_is_unavailable(monkeypatch):
     transport = httpx2.MockTransport(lambda r: httpx2.Response(401, json={"type": "error", "error": {
         "type": "authentication_error", "message": "invalid x-api-key"}}))
     try:
-        client = anthropic.Anthropic(max_retries=0, http_client=anthropic.DefaultHttpxClient(transport=transport))
+        client = S.provider.new_client(max_retries=0, http_client=sdk.DefaultHttpxClient(transport=transport))
     except Exception:  # some SDK versions refuse at construction
         pytest.skip("SDK refuses to build a client without credentials")
-    b = S.AnthropicBackend(client=client)
-    with pytest.raises(S.ScorerUnavailable, match="ANTHROPIC_API_KEY"):
+    b = S.ApiBackend(client=client)
+    with pytest.raises(S.ScorerUnavailable, match=S.provider.KEY_VARS[0]):
         b.complete_json("s", "u", SCORE_SCHEMA)
 
 
@@ -501,12 +511,12 @@ def test_no_credentials_is_unavailable(monkeypatch):
 
 
 def test_old_sdk_without_output_config_is_unavailable_not_a_crash():
-    class OldMessages:  # what anthropic<2.23 does with the keyword it does not know
+    class OldMessages:  # what an SDK below MIN_SDK does with the keyword it does not know
         def create(self, **params):
             raise TypeError("Messages.create() got an unexpected keyword argument 'output_config'")
 
-    b = S.AnthropicBackend(client=SimpleNamespace(messages=OldMessages()))
-    with pytest.raises(S.ScorerUnavailable, match=r"too old.*anthropic>=2\.23\.0"):
+    b = S.ApiBackend(client=SimpleNamespace(messages=OldMessages()))
+    with pytest.raises(S.ScorerUnavailable, match=f"too old.*{S.provider.PACKAGE}>={S.provider.MIN_SDK}"):
         b.complete_json("s", "u", SCORE_SCHEMA)
 
 
@@ -515,7 +525,7 @@ def test_sdk_floor_matches_the_packaging():
 
     root = Path(S.__file__).resolve().parents[2]
     for name in ("pyproject.toml", "requirements.txt"):
-        assert f"anthropic>={S.MIN_ANTHROPIC_SDK}" in (root / name).read_text()
+        assert f"{S.provider.PACKAGE}>={S.provider.MIN_SDK}" in (root / name).read_text()
 
 
 def test_code_scorecard_treats_none_signals_as_unknown():
@@ -580,8 +590,8 @@ def test_scorecard_text_has_no_urls():
     assert card["reasons"]["payout"] == "per [link removed]"
 
 
-def test_claude_cli_verify_command_bounds_the_session():
-    b = S.ClaudeCliBackend(binary="/bin/fake-claude")
+def test_cli_verify_command_bounds_the_session():
+    b = S.CliBackend(binary="/bin/fake-cli")
     cmd = b.command("sys", {"type": "object"}, tools="WebSearch", output_format="stream-json",
                     max_turns=4, max_budget_usd=0.5)
     assert _flag(cmd, "--max-turns") == "4" and _flag(cmd, "--max-budget-usd") == "0.50"

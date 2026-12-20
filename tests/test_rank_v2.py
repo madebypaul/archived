@@ -22,8 +22,8 @@ V3 = "score-v3-2026-12-20"
 
 @pytest.fixture(autouse=True)
 def clean_env(tmp_path, monkeypatch):
-    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                 "ARCHIVED_CLAUDE_BIN", "ARCHIVED_BATCH", "ARCHIVED_VERIFY_MODEL", "ARCHIVED_SCORE_MODEL",
+    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", *S.provider.KEY_VARS,
+                 *S.provider.COMMAND_VARS, "ARCHIVED_BATCH", "ARCHIVED_VERIFY_MODEL", "ARCHIVED_SCORE_MODEL",
                  "ARCHIVED_VERIFY_EFFORT", "ARCHIVED_SCORE_EFFORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ARCHIVED_FINDINGS_DIR", str(tmp_path / "findings"))
@@ -443,16 +443,16 @@ def test_compact_db_and_retitle_commands(tmp_path, capsys):
     assert cli.main(["retitle", "--source", "ciphers"]) == cli.EXIT_USAGE
 
 
-# ------------------------------------------------------------------------- G: Haiku only
+# ------------------------------------------------------------------------- G: the small model only
 
 
-def test_indexing_defaults_are_haiku_only():
-    assert S.DEFAULT_SCORE_MODEL == S.DEFAULT_VERIFY_MODEL == "claude-haiku-5-5"
-    assert S.AnthropicBackend(client=object()).effort == "low"
-    assert S.AnthropicVerifier(client=object()).effort == "medium"
-    assert S.AnthropicVerifier(client=object()).model == "claude-haiku-5-5"
+def test_indexing_defaults_to_the_small_model():
+    assert S.DEFAULT_SCORE_MODEL == S.DEFAULT_VERIFY_MODEL == S.provider.DEFAULT_MODEL
+    assert S.ApiBackend(client=object()).effort == "low"
+    assert S.ApiVerifier(client=object()).effort == "medium"
+    assert S.ApiVerifier(client=object()).model == S.provider.DEFAULT_MODEL
     env = open(__import__("pathlib").Path(__file__).parent.parent / ".env.example", encoding="utf-8").read()
-    assert "ARCHIVED_VERIFY_MODEL=claude-haiku-5-5" in env and "sonnet" not in env.lower()
+    assert f"ARCHIVED_VERIFY_MODEL={S.provider.DEFAULT_MODEL}" in env
 
 
 def test_a_picked_option_multiplies_so_a_project_that_cannot_pay_sinks():

@@ -34,6 +34,11 @@ class Source(ABC):
     def prefilter(self, rec: RawRecord) -> tuple[bool, str]:
         """Stage 0, free code filter. Return (keep, reason). Dropped records stay in the DB."""
 
+    def outdated_drop(self, rec: RawRecord, drop_reason: str) -> bool:
+        """Was this stored record dropped by a rule that has since been relaxed? If so, seeing the
+        record again runs stage 0 on it once more. Default: drops are final."""
+        return False
+
     def code_signals(self, rec: RawRecord) -> dict[str, Any]:
         """Facts code can compute without an LLM (prize_usd, has_wikipedia, github_repos, ...)."""
         return {}
