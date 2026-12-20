@@ -67,4 +67,3 @@ def test_ico_holds_every_size_as_a_hard_edged_scale_of_the_grid():
         for y in range(want):
             for x in range(want):
                 assert px[y][x] == (icon.FG if icon.GRID[y // k][x // k] == "#" else icon.BG)
-
