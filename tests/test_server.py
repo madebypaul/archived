@@ -54,9 +54,9 @@ def findings(tmp_path, monkeypatch):
 
 def add_row(conn, i: int, *, source: str = "patents", title: str | None = None, year: int | None = 1930,
             cost: int | None = 140, category: str | None = None, excerpt: str = "fake excerpt",
-            why: str = "fake why line", evidence: dict | None = None, **scores) -> int:
+            why: str = "fake why line", evidence: dict | None = None, extra: dict | None = None, **scores) -> int:
     rec = RawRecord(source=source, source_id=f"FAKE-{i}", title=title or f"Fake row {i}", year=year,
-                    link=f"https://example.org/fake/{i}", excerpt=excerpt,
+                    link=f"https://example.org/fake/{i}", excerpt=excerpt, extra=extra or {},
                     category=category if category is not None else ("cooling" if source == "patents" else None))
     pid, _ = db.upsert_project(conn, rec)
     subs = {"solvable_now": 50, "proof": 50, "payout": 50, "ownable": 50, "recognition": 50,
@@ -152,9 +152,9 @@ def test_page_is_self_contained_and_never_parses_api_data_as_html():
     assert html.count("fetch(") == 1  # the api() wrapper; every call below passes a same-origin path
     for call in re.findall(r'\b(?:api|post)\((["\'])(.*?)\1', app):
         assert call[1].startswith("/api/"), call
-    assert "archived_" in html and "NEXT" in html and "FIND MORE (next 100)" in html
-    for col in ("#", "SCORE", "PROJECT", "YEAR", "SOURCE", "LEVEL", "WHY", "COST", "PAYOFF"):
-        assert f"<span>{col}</span>" in html
+    assert "archived_" in html and "NEXT" in html and ">FIND MORE<" in html
+    hdr = re.search(r'<div class="hdr">(.*?)</div>', html).group(1)
+    assert re.findall(r"<span>(.*?)</span>", hdr) == ["#", "SCORE", "PROJECT", "SOURCE", "LEVEL", "COST", "PAYOFF"]
 
 
 def test_requests_for_other_hosts_are_refused(findings):
@@ -624,71 +624,269 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
 # ----------------------------------------------------------------------------- browser render
 
 
-PLAYWRIGHT_SCRIPT = textwrap.dedent("""
+PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
     const { chromium } = require("playwright");
-    const [url, shot, detailShot] = process.argv.slice(2);
+    const [url, shot, detailShot, idsJson] = process.argv.slice(2);
+    const ids = JSON.parse(idsJson);
+    const origin = url.replace(/\/$/, "");
     (async () => {
       const browser = await chromium.launch();
-      const page = await browser.newPage({ viewport: { width: 1320, height: 1000 } });
-      const problems = [];
+      const context = await browser.newContext({ viewport: { width: 1320, height: 1000 } });
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+      const page = await context.newPage();
+      const problems = [], boardReqs = [];
       page.on("pageerror", e => problems.push("pageerror: " + e.message));
       page.on("console", m => { if (m.type() === "error") problems.push("console: " + m.text()); });
-      page.on("request", r => { if (!r.url().startsWith(url)) problems.push("external request: " + r.url()); });
+      page.on("request", r => {
+        if (!r.url().startsWith(url)) problems.push("external request: " + r.url());
+        if (r.url().includes("/api/board")) boardReqs.push(r.url().slice(origin.length));
+      });
+      const titles = () => page.$$eval("#rows .r", els => els.map(e => e.querySelector(".t").textContent));
+      const text = sel => page.textContent(sel);
+      const vis = sel => page.innerText(sel);
+      const out = {};
       await page.goto(url);
       await page.waitForSelector(".r.one");
-      const out = {};
       out.selfcheck = await page.evaluate(() => window.__archivedSelfCheck);
-      out.rows = await page.$$eval("#rows .r", els => els.map(e => e.querySelector(".t").textContent));
-      out.next = await page.textContent(".r.one .tag");
-      out.counts = await page.textContent("#counts");
-      out.pwned = await page.evaluate(() => window.__pwned === 1 || document.querySelectorAll("#rows img").length > 0);
-      // rank by money: instant re-rank in the browser
-      await page.click("#f-rank button:has-text('money')");
-      out.moneyRows = await page.$$eval("#rows .r", els => els.map(e => e.querySelector(".t").textContent));
-      // "/" focuses search; typing filters
+      out.rows = await titles();
+      out.next = await text(".r.one .tag");
+      out.counts = await text("#counts");
+      out.frame = await vis(".ctl .stat");
+      out.hrefs = await page.$$eval("#rows .r", els => els.map(e => [e.tagName, e.getAttribute("href"), e.dataset.id]));
+      out.rowSrc = await page.$$eval("#rows .r .src", els => els.map(e => [e.textContent, e.title]));
+      out.pwned = await page.evaluate(() => window.__pwned === 1 || document.querySelectorAll("#rows img, #rows script, #rows b").length > 0);
+      out.injectBoard = await page.$eval(`#rows .r[data-id="${ids.inject}"] .t`, e => [e.textContent, e.children.length]);
+
+      // dark only: no theme toggle, no light rules
+      out.theme = await page.evaluate(() => ({
+        toggle: !!document.querySelector("#theme, [aria-label*='light' i], [title*='light' i]"),
+        lightClass: document.documentElement.classList.contains("light"),
+        lightRules: Array.from(document.styleSheets).flatMap(s => Array.from(s.cssRules).map(r => r.cssText)).filter(t => /light/i.test(t)),
+        bg: getComputedStyle(document.documentElement).backgroundColor,
+        fg: getComputedStyle(document.body).color,
+      }));
+
+      // no box around any row: every side but the hairline separator under each row is empty,
+      // no outline / shadow / tint on rows, their cells, or anything between them and <body>
+      const boxes = () => page.evaluate(() => {
+        const bad = [], clear = "rgba(0, 0, 0, 0)";
+        const has = (cs, s) => parseFloat(cs["border" + s + "Width"]) > 0 && cs["border" + s + "Style"] !== "none";
+        const deco = (e, label, sides) => {
+          const cs = getComputedStyle(e);
+          sides.forEach(s => { if (has(cs, s)) bad.push(label + " border-" + s.toLowerCase()); });
+          if (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) bad.push(label + " outline");
+          if (cs.boxShadow !== "none") bad.push(label + " shadow");
+          return cs;
+        };
+        const rows = Array.from(document.querySelectorAll("#rows .r"));
+        rows.forEach(r => {
+          const cs = deco(r, "row " + r.dataset.id, ["Top", "Left", "Right"]);
+          if (cs.borderBottomWidth !== "1px" || cs.borderBottomColor !== "rgb(34, 34, 34)") bad.push("row " + r.dataset.id + " bottom " + cs.borderBottomWidth + " " + cs.borderBottomColor);
+          if (cs.backgroundColor !== clear && !r.matches(":hover")) bad.push("row " + r.dataset.id + " background " + cs.backgroundColor);
+          r.querySelectorAll("*").forEach(c => {
+            const x = deco(c, "row " + r.dataset.id + " " + c.className, ["Top", "Bottom", "Left", "Right"]);
+            if (x.backgroundColor !== clear) bad.push("row " + r.dataset.id + " " + c.className + " background " + x.backgroundColor);
+          });
+        });
+        for (let e = document.getElementById("rows"); e && e !== document.body; e = e.parentElement) {
+          const cs = deco(e, e.id || e.tagName, ["Top", "Bottom", "Left", "Right"]);
+          if (cs.backgroundColor !== clear) bad.push((e.id || e.tagName) + " background");
+        }
+        return {n: rows.length, bad};
+      });
+      out.boxes = await boxes();
+      await page.hover(".r.one .lv");
+      out.hover = await page.evaluate(() => {
+        const r = document.querySelector(".r.one"), cs = getComputedStyle(r), t = getComputedStyle(r.querySelector(".t"));
+        return {bg: cs.backgroundColor, sides: ["Top", "Left", "Right"].map(s => cs["border" + s + "Width"]),
+                outline: cs.outlineStyle, underline: t.textDecorationLine};
+      });
+      out.boxesHover = await boxes();
+      await page.mouse.move(0, 0);
+
+      // rank by money: instant re-rank in the browser; the hint goes, the frame counts it
+      out.hintBefore = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
+      await page.click(".opts.rank .o:has-text('money')");
+      out.moneyRows = await titles();
+      out.hintAfter = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
+      out.frameMoney = await vis(".ctl .stat");
+      out.optionX = await page.evaluate(() => ["rank", "src", "lvl"].map(g =>
+        Array.from(document.querySelectorAll(`.ctl [data-g="${g}"] .o`)).map(b => b.getBoundingClientRect().left)));
+      out.projectX = await page.$eval(".hdr span:nth-child(3)", e => e.getBoundingClientRect().left);
+
+      // "/" focuses search, typing filters, esc clears it
       await page.keyboard.press("/");
       out.focused = await page.evaluate(() => document.activeElement.id);
       await page.keyboard.type("night");
-      out.searchRows = await page.$$eval("#rows .r", els => els.length);
-      await page.fill("#q", "");
-      await page.dispatchEvent("#q", "input");
-      // one source -> category line appears
-      await page.click("#f-source button:has-text('patents')");
+      out.searchRows = (await titles()).length;
+      out.searchHas = await page.$eval("#srch", e => e.classList.contains("has"));
+      await page.keyboard.press("Escape");
+      out.afterEsc = [await page.inputValue("#q"), (await titles()).length,
+                      await page.evaluate(() => document.activeElement === document.body)];
+
+      // one source: the category row shows; every source picked = none picked
+      await page.click(".ctl [data-g='src'] .o:has-text('patents')");
       out.catVisible = await page.isVisible("#f-cat");
-      out.patentRows = await page.$$eval("#rows .r .w:nth-child(5)", els => els.map(e => e.textContent));
-      await page.click("#f-source button:has-text('all')");
+      out.patentRows = await page.$$eval("#rows .r .src", els => els.map(e => e.textContent.split(" · ")[0]));
+      for (const s of ["ciphers", "prizes", "sky plates"]) await page.click(`.ctl [data-g='src'] .o:has-text('${s}')`);
+      out.allSources = [await page.$$eval(".ctl [data-g='src'] .o.on", els => els.length), (await titles()).length];
       out.catHidden = !(await page.isVisible("#f-cat"));
-      // expand the injection row: everything is text, links are http(s) only
-      await page.click("#rows .r:has-text('<img')");
-      await page.waitForSelector(".d");
-      out.detail = await page.textContent(".d");
-      out.links = await page.$$eval(".d a", els => els.map(a => a.href));
-      out.pwned2 = await page.evaluate(() => window.__pwned === 1 || document.querySelectorAll("#rows img, #rows script").length > 0);
-      await page.click("#rows .r:has-text('<img')");
-      // star the NEXT row, then reload: status and filters persist
-      await page.click(".r.one");
-      await page.click(".d .sb button:has-text('star')");
-      await page.waitForSelector(".d .sb button.on");
-      await page.fill(".d textarea.note", "fake note from the browser test");
-      await page.click("#q");
-      await page.waitForSelector(".d .saved:has-text('saved')");
+
+      // keyboard: one tab stop per group, arrows move, up/down keep the column
+      await page.focus(".opts.rank .o:has-text('money')");
+      const act = () => page.evaluate(() => [document.activeElement.textContent, document.activeElement.parentNode.dataset.g]);
+      out.kbd = [];
+      for (const k of ["ArrowRight", "ArrowDown", "ArrowDown", "End", "ArrowRight", "Home", "ArrowUp"]) {
+        await page.keyboard.press(k);
+        out.kbd.push(await act());
+      }
+      out.tabStops = await page.$$eval(".ctl .o", els => els.filter(e => e.tabIndex === 0).map(e => e.parentNode.dataset.g));
+
+      // years: raw while editing, the board's notation at rest; esc = undo
+      await page.click("#y-from");
+      await page.keyboard.type("-500");
+      out.yearEditing = await page.inputValue("#y-from");
+      out.help = await text("#help");
+      await page.keyboard.press("Enter");
+      out.yearShown = await page.inputValue("#y-from");
+      out.helpHidden = await page.isHidden("#help");
+      await page.click("#y-from");
+      await page.keyboard.press("Control+A");
+      await page.keyboard.type("1990");
+      await page.keyboard.press("Escape");
+      out.yearUndo = await page.inputValue("#y-from");
+      out.frameYear = await vis(".ctl .stat");
+
+      // budget: max typed -> the board is fetched with budget_max (min stays out of the query)
+      const before = boardReqs.length;
+      await page.click("#b-max");
+      out.budgetEditing = await page.inputValue("#b-max");
+      await page.keyboard.type("500");
+      await page.waitForRequest(r => r.url().includes("budget_max=500"));
+      await page.waitForTimeout(100);
+      out.budgetReqs = boardReqs.slice(before);
+      out.budgetRows = await titles();
+      await page.keyboard.press("Tab");
+      await page.click("#b-min");
+      await page.keyboard.type("100");
+      await page.waitForRequest(r => r.url().includes("budget_min=100"));
+      await page.keyboard.press("Tab");
+      await page.waitForTimeout(100);
+      out.budgetBoth = boardReqs.slice(-1)[0];
+      out.budgetShown = [await page.inputValue("#b-min"), await page.inputValue("#b-max")];
+      // a saved bound is sent on load too
+      const mark1 = boardReqs.length;
       await page.reload();
       await page.waitForSelector(".r.one");
-      out.moneyStillOn = await page.$eval("#f-rank button:has-text('money')", b => b.classList.contains("on"));
+      await page.waitForTimeout(150);
+      out.reloadWithBudget = boardReqs.slice(mark1);
+      // reset clears the frame (budget too) and keeps the search
+      await page.fill("#q", "fake");
+      await page.click("#reset");
+      out.afterReset = [await vis(".ctl .stat"), await page.inputValue("#q"), await page.inputValue("#b-max"),
+                        await page.$$eval(".ctl .o.on", els => els.length)];
+      await page.fill("#q", "");
+      await page.waitForTimeout(350);
+      const mark2 = boardReqs.length;
+      await page.reload();
+      await page.waitForSelector(".r.one");
+      await page.waitForTimeout(150);
+      out.reloadNoBudget = boardReqs.slice(mark2);
+
+      // whole-row click (on the PAYOFF cell, nowhere near the title) opens the project page
+      await page.setViewportSize({ width: 1320, height: 420 });
+      await page.click(".opts.rank .o:has-text('impact')");
+      await page.evaluate(() => window.scrollTo(0, 260));
+      const scrolled = await page.evaluate(() => window.scrollY);
+      const second = await page.$eval("#rows .r:nth-child(2)", e => [e.dataset.id, e.querySelector(".t").textContent]);
+      await page.click("#rows .r:nth-child(2) .pay");
+      await page.waitForSelector("#d-title");
+      out.click = {hash: await page.evaluate(() => location.hash), title: await text("#d-title"), want: second,
+                   boardHidden: await page.isHidden("#board"), ctx: await text("#detail .back .ctx")};
+      await page.click("#detail .back a");
+      await page.waitForSelector("#board:not([hidden])");
+      out.back = {hash: await page.evaluate(() => location.hash), scroll: await page.evaluate(() => window.scrollY), want: scrolled,
+                  impactOn: await page.$eval(".opts.rank .o:has-text('impact')", b => b.classList.contains("on")),
+                  focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
+      await page.setViewportSize({ width: 1320, height: 1000 });
+      await page.click(".opts.rank .o:has-text('impact')");
+      // Enter on a focused row opens it; Esc comes back
+      await page.focus("#rows .r:nth-child(3)");
+      const third = await page.$eval("#rows .r:nth-child(3) .t", e => e.textContent);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#d-title");
+      out.enter = [await text("#d-title"), third];
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#board:not([hidden])");
+      out.escBack = await page.evaluate(() => location.hash);
+
+      // the project page of the HTML-injection row: no summary, so WHAT IT IS is the excerpt
+      await page.evaluate(id => { location.hash = "#/p/" + id; }, ids.inject);
+      await page.waitForSelector("#d-title");
+      out.injectDetail = await page.evaluate(() => {
+        const secs = Array.from(document.querySelectorAll("#detail section")).map(s => [s.querySelector("h2").textContent, s.textContent]);
+        return {title: document.getElementById("d-title").textContent, secs, all: document.getElementById("detail").textContent,
+                html: document.querySelectorAll("#detail img, #detail script, #detail b").length,
+                links: Array.from(document.querySelectorAll("#detail a")).map(a => a.href)};
+      });
+      out.pwned2 = await page.evaluate(() => window.__pwned === 1);
+      // a card with a plain summary shows it, and the excerpt only under SOURCE
+      await page.evaluate(id => { location.hash = "#/p/" + id; }, ids.summary);
+      await page.waitForSelector("#d-title");
+      out.summaryDetail = await page.$$eval("#detail section", ss => ss.map(s => [s.querySelector("h2").textContent, s.textContent]));
+      out.bars = await page.$$eval("#detail .bars .l", els => els.map(e => e.textContent));
+      out.barValues = await page.$$eval("#detail .bars .v", els => els.map(e => e.textContent));
+      out.meta = await text("#detail .meta");
+
+      // copy text: the SOLVE brief's markdown goes to the clipboard, with a short confirmation
+      out.actions = await page.$$eval("#detail .acts > *", els => els.map(e => [e.tagName, e.textContent, e.getAttribute("href")]));
+      await page.click("#copy");
+      await page.waitForSelector("#detail .acts .ok:has-text('copied')");
+      out.clip = await page.evaluate(() => navigator.clipboard.readText());
+      out.brief = await page.evaluate(id => fetch("/api/brief/" + id + "?format=json").then(r => r.json()).then(b => b.markdown), ids.summary);
+
+      // star the NEXT row from its project page + a note, then reload: status and filters persist
+      await page.evaluate(() => { location.hash = "#/"; });
+      await page.waitForSelector("#board:not([hidden])");
+      await page.click(".opts.rank .o:has-text('money')");
+      const top = await page.$eval(".r.one", e => e.dataset.id);
+      await page.click(".r.one");
+      await page.waitForSelector("#d-title");
+      out.statusTabs = await page.$$eval("#detail .st button", els => els.map(e => [e.textContent, e.classList.contains("on")]));
+      await page.click("#detail .st button:has-text('starred')");
+      await page.waitForSelector("#detail .st button.on:has-text('starred')");
+      await page.fill("#detail textarea.note", "fake note from the browser test");
+      await page.click("#detail h1");
+      await page.waitForSelector("#d-msg:has-text('saved')");
+      await page.screenshot({ path: detailShot, fullPage: true });
+      await page.reload();
+      await page.waitForSelector("#d-title");
+      out.reloadDetail = [await text("#d-title"), await page.inputValue("#detail textarea.note"),
+                          await page.$eval("#detail .st button.on", e => e.textContent)];
+      await page.click("#detail .back a");
+      await page.waitForSelector("#board:not([hidden]) .r.one");
+      out.backAfterReload = await page.evaluate(() => location.hash);
+      out.moneyStillOn = await page.$eval(".opts.rank .o:has-text('money')", b => b.classList.contains("on"));
       const board = await page.evaluate(() => fetch("/api/board").then(r => r.json()));
-      out.starred = board.filter(r => r.status === "starred").map(r => [r.title, r.note]);
-      out.foot = await page.textContent("#job");
+      out.starred = board.filter(r => r.status === "starred").map(r => [String(r.id), r.note]);
+      out.top = top;
+      out.foot = await text("#job");
+
+      // an unknown id: plain "not found", with the way back
+      await page.evaluate(() => { location.hash = "#/p/987654"; });
+      await page.waitForSelector("#detail .nf");
+      out.notFound = [await text("#detail"), await page.$eval("#detail .nf a", a => a.getAttribute("href"))];
+      await page.goto(url + "#/p/not-a-number");
+      await page.waitForSelector("#detail .nf:has-text('not found')");
+      out.notFound2 = await text("#detail");
+      await page.click("#detail .nf a");
+      await page.waitForSelector("#board:not([hidden]) .r.one");
+      out.notFoundBack = await page.evaluate(() => location.hash);
+
       // the screenshot: rank by money + recognition, like the mockup
-      await page.click("#f-rank button:has-text('recognition')");
+      await page.click(".opts.rank .o:has-text('recognition')");
       await page.mouse.move(0, 0);
       await page.screenshot({ path: shot, fullPage: true });
-      // light theme + an open row
-      await page.click("#theme");
-      out.light = await page.evaluate(() => document.documentElement.classList.contains("light")
-        && getComputedStyle(document.documentElement).backgroundColor === "rgb(230, 230, 230)");
-      await page.click("#rows .r:nth-child(2)");
-      await page.screenshot({ path: detailShot, fullPage: true });
-      await page.click("#theme");
       out.problems = problems;
       await browser.close();
       process.stdout.write(JSON.stringify(out));
@@ -703,11 +901,11 @@ def _playwright_ready() -> str | None:
     return None if probe.returncode == 0 else "the playwright node package is not installed"
 
 
-def screenshot_rows(conn) -> None:
-    """FAKE rows shaped like docs/mockup.html's sample rows (which are fake too)."""
+def screenshot_rows(conn) -> dict:
+    """FAKE rows shaped like the mockup's sample rows (which are fake too). Returns ids by role."""
     add_row(conn, 1, source="ciphers", title="1800s diplomatic letter", year=1834, cost=0, payoff="name it",
             difficulty="medium", why="famous, 100% provable", solvable_now=85, proof=100, payout=40,
-            ownable=70, recognition=95, impact=40, crowded=30)
+            ownable=70, recognition=95, impact=40, crowded=30, extra={"year_approx": True, "year_text": "1830s"})
     add_row(conn, 2, source="prizes", title="Open water-purity prize", year=1946, cost=300, payoff="prize",
             difficulty="medium", why="old problem, prize still open", solvable_now=75, proof=85, payout=90,
             ownable=50, recognition=80, impact=80, crowded=40)
@@ -717,24 +915,27 @@ def screenshot_rows(conn) -> None:
     add_row(conn, 4, source="skyplates", title="Vanishing star candidate", year=1925, cost=0, payoff="name it",
             difficulty="medium", why="new object = your name", solvable_now=70, proof=70, payout=0,
             ownable=80, recognition=75, impact=40, crowded=20)
-    add_row(conn, 5, title="Fog-catching mesh frame", year=1934, cost=90, category="water",
-            why="sim the mesh, print it", solvable_now=80, proof=70, payout=40, ownable=55, recognition=30,
-            impact=75, crowded=50, excerpt="A NIGHT and fog collecting frame (fake excerpt).")
+    fog = add_row(conn, 5, title="Fog-catching mesh frame", year=1934, cost=90, category="water",
+                  why="sim the mesh, print it", solvable_now=80, proof=70, payout=40, ownable=55, recognition=30,
+                  impact=75, crowded=50, market=65, payoff="sell",
+                  summary="Fake summary: a mesh that pulls drinking water out of fog. A weekend build tells you if it works.",
+                  excerpt="A NIGHT and fog collecting frame (fake excerpt).")
     add_row(conn, 6, title="Night-sky radiative panel", year=1936, cost=260, difficulty="medium",
             why="sellable kit, modest credit", solvable_now=75, proof=65, payout=50, ownable=40, recognition=25,
             impact=70, crowded=55, obvious_combination=True)
     add_row(conn, 7, title="Evaporative cooler", year=1914, cost=140, payoff="patent?",
             why="useful, low fame", solvable_now=60, proof=60, payout=30, ownable=45, recognition=10,
             impact=55, crowded=70)
-    add_row(conn, 8, source="prizes", title='<img src=x onerror="window.__pwned=1"> escaping check',
-            year=1900, cost=5000, difficulty="extreme", payoff="prize", why="<b>scraped text stays text</b>",
-            excerpt="<script>window.__pwned=1</script> javascript:alert(1) https://example.org/fake/evidence",
-            evidence={"verify": {"sources": [{"url": "https://example.org/fake/source", "supports": "fake"},
-                                             "javascript:alert(1)"],
-                                 "prior_art": "a model wrote https://example.org/fake/unverified"},
-                      "reasons": {"payout": "per https://example.org/fake/invented-reason"},
-                      "html": "<img src=x onerror=alert(1)>"},
-            solvable_now=10, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=80)
+    inject = add_row(conn, 8, source="prizes", title='<img src=x onerror="window.__pwned=1"> escaping check',
+                     year=1900, cost=5000, difficulty="extreme", payoff="prize", why="<b>scraped text stays text</b>",
+                     excerpt="<script>window.__pwned=1</script> javascript:alert(1) https://example.org/fake/evidence",
+                     evidence={"verify": {"sources": [{"url": "https://example.org/fake/source", "supports": "fake"},
+                                                      "javascript:alert(1)"],
+                                          "prior_art": "a model wrote https://example.org/fake/unverified"},
+                               "reasons": {"payout": "per https://example.org/fake/invented-reason"},
+                               "html": "<img src=x onerror=alert(1)>"},
+                     solvable_now=10, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=80)
+    return {"inject": inject, "summary": fog}
 
 
 def _free_port() -> int:
@@ -743,62 +944,192 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
-@pytest.mark.skipif(_playwright_ready() is not None, reason=str(_playwright_ready()))
-def test_page_renders_in_chromium(findings, tmp_path):
+@pytest.fixture(scope="module")
+def ui(tmp_path_factory):
+    """Drive the real page in chromium once (server + FAKE rows); the tests below check its parts."""
+    reason = _playwright_ready()
+    if reason:
+        pytest.skip(reason)
     import uvicorn
 
-    conn = db.connect()
-    screenshot_rows(conn)
-    conn.close()
-    shot = os.environ.get("ARCHIVED_UI_SHOT") or str(tmp_path / "ui.png")
-    detail = re.sub(r"(\.png)?$", "-detail.png", shot, count=1)
-    Path(shot).parent.mkdir(parents=True, exist_ok=True)
-    port = _free_port()
-    srv = uvicorn.Server(uvicorn.Config(server.create_app(), host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=srv.run, daemon=True)
-    thread.start()
-    try:
-        deadline = time.monotonic() + 10
-        while not srv.started and time.monotonic() < deadline:
-            time.sleep(0.05)
-        assert srv.started
-        script = tmp_path / "pw.js"
-        script.write_text(PLAYWRIGHT_SCRIPT, encoding="utf-8")
-        res = subprocess.run([NODE, str(script), f"http://127.0.0.1:{port}/", shot, detail],
-                             capture_output=True, text=True, timeout=120)
-        if res.returncode != 0 and "Executable doesn't exist" in res.stderr:
-            pytest.skip("playwright has no chromium build installed")
-        assert res.returncode == 0, res.stderr
-        out = json.loads(res.stdout)
-    finally:
-        srv.should_exit = True
-        thread.join(10)
+    tmp = tmp_path_factory.mktemp("ui")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("ARCHIVED_FINDINGS_DIR", str(tmp / "findings"))
+        mp.chdir(tmp)
+        conn = db.connect()
+        ids = screenshot_rows(conn)
+        rows = db.board(conn)
+        conn.close()
+        shot = os.environ.get("ARCHIVED_UI_SHOT") or str(tmp / "ui.png")
+        detail = re.sub(r"(\.png)?$", "-detail.png", shot, count=1)
+        Path(shot).parent.mkdir(parents=True, exist_ok=True)
+        port = _free_port()
+        srv = uvicorn.Server(uvicorn.Config(server.create_app(), host="127.0.0.1", port=port, log_level="warning"))
+        thread = threading.Thread(target=srv.run, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 10
+            while not srv.started and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert srv.started
+            script = tmp / "pw.js"
+            script.write_text(PLAYWRIGHT_SCRIPT, encoding="utf-8")
+            res = subprocess.run([NODE, str(script), f"http://127.0.0.1:{port}/", shot, detail, json.dumps(ids)],
+                                 capture_output=True, text=True, timeout=180)
+            if res.returncode != 0 and "Executable doesn't exist" in res.stderr:
+                pytest.skip("playwright has no chromium build installed")
+            assert res.returncode == 0, res.stderr
+            out = json.loads(res.stdout)
+        finally:
+            srv.should_exit = True
+            thread.join(10)
+    out["ids"] = {k: str(v) for k, v in ids.items()}
+    out["rows_py"] = rows
+    out["shot"] = shot
+    return out
 
-    assert out["problems"] == []  # no JS errors, no CSP violations, no external requests
-    assert out["selfcheck"]["ok"] and out["selfcheck"]["checked"] >= 30
-    assert out["next"] == "NEXT"
-    conn = db.connect()
-    expected = [r["title"] for r in ranking.rank(db.board(conn))]
-    expected_money = [r["title"] for r in ranking.rank(db.board(conn), ["money"])]
-    conn.close()
-    assert out["rows"] == expected and out["moneyRows"] == expected_money
-    assert out["counts"].startswith("8 scanned · 8 ranked · findings/ is private")
-    assert out["focused"] == "q" and out["searchRows"] == 2
-    assert out["catVisible"] and out["catHidden"]
-    assert set(out["patentRows"]) == {"PATENT"}
-    assert not out["pwned"] and not out["pwned2"]
-    assert "<img src=x onerror" in out["detail"] and "javascript:alert(1)" in out["detail"]
-    assert all(h.startswith(("https://", "http://")) for h in out["links"])
-    assert "https://example.org/fake/8" in out["links"]
+
+def _sections(pairs) -> dict:
+    return {name: body for name, body in pairs}
+
+
+def test_page_renders_in_chromium(ui):
+    assert ui["problems"] == []  # no JS errors, no CSP violations, no external requests
+    assert ui["selfcheck"]["ok"] and ui["selfcheck"]["checked"] >= 30
+    assert ui["next"] == "NEXT"
+    rows = ui["rows_py"]
+    assert ui["rows"] == [r["title"] for r in ranking.rank(rows)]
+    assert ui["moneyRows"] == [r["title"] for r in ranking.rank(rows, ["money"])]
+    assert ui["counts"].startswith("8 scanned · 8 ranked · findings/ is private")
+    assert ui["focused"] == "q" and ui["searchRows"] == 2 and ui["searchHas"]
+    assert ui["afterEsc"] == ["", 8, True]  # esc clears the search and leaves the field
+    assert ui["catVisible"] and ui["catHidden"]
+    assert set(ui["patentRows"]) == {"patent"}
+    assert ui["allSources"] == [0, 8]  # every source picked = none picked
+    # an approximate year reads "~1834", the source's own wording on hover
+    assert ["cipher · ~1834", "c. 1834 (approximate; the source says: 1830s)"] in ui["rowSrc"]
+    assert ui["moneyStillOn"]
+    assert ui["top"] == str(next(r["id"] for r in ranking.rank(rows, ["money"])))
+    assert ui["starred"] == [[ui["top"], "fake note from the browser test"]]
+    assert ui["reloadDetail"][1:] == ["fake note from the browser test", "starred"]
+    assert "1 starred" in ui["foot"]
+    assert Path(ui["shot"]).stat().st_size > 10_000
+
+
+def test_filter_frame_counts_keyboard_and_fields(ui):
+    assert ui["frame"] == "nothing set" and ui["frameMoney"] == "1 set · reset"
+    assert ui["hintBefore"] == "visible" and ui["hintAfter"] == "hidden"
+    # option words start on the PROJECT column and share one column grid across the groups
+    rank_x, src_x, lvl_x = ui["optionX"]
+    assert abs(rank_x[0] - ui["projectX"]) < 1
+    assert src_x == rank_x[:len(src_x)] and lvl_x == rank_x[:len(lvl_x)]
+    assert all(x - rank_x[0] == int(x - rank_x[0]) for x in rank_x)  # whole-pixel tracks: crisp 1px underlines
+    # one tab stop per group; arrows move, up/down keep the column, Home/End jump
+    assert ui["kbd"] == [["recognition", "rank"], ["ciphers", "src"], ["medium", "lvl"], ["extreme", "lvl"],
+                         ["easy", "lvl"], ["easy", "lvl"], ["patents", "src"]]
+    assert ui["tabStops"] == ["rank", "src", "lvl"]
+    assert ui["yearEditing"] == "-500" and ui["yearShown"] == "500BC" and ui["yearUndo"] == "500BC"
+    assert ui["help"].startswith("-500 = 500BC") and ui["helpHidden"]
+    assert ui["frameYear"] == "2 set · reset"
+    # reset clears the frame (rank and budget too) and keeps the search
+    assert ui["afterReset"] == ["nothing set", "fake", "", 0]
+
+
+def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
+    assert ui["budgetEditing"] == "$"  # the $ stays put while typing
+    assert ui["budgetReqs"] == ["/api/board?include_hidden=1&budget_max=500"]
+    assert ui["budgetBoth"] == "/api/board?include_hidden=1&budget_min=100&budget_max=500"
+    assert ui["budgetShown"] == ["$100", "$500"]
+    rows = ui["rows_py"]
+    want = [r["title"] for r in ranking.rank(rows, ["money"], {"budget_max": 500, "years": [-500, None]})]
+    assert ui["budgetRows"] == want and 0 < len(want) < 8
+    # a saved bound is sent on load; with both fields empty no budget param is sent at all
+    assert "/api/board?include_hidden=1&budget_min=100&budget_max=500" in ui["reloadWithBudget"]
+    assert ui["reloadNoBudget"] and all("budget" not in u for u in ui["reloadNoBudget"])
+
+
+def test_rows_open_the_project_page_on_click_and_enter(ui):
+    # every row is one real link to its project page (keyboard, screen reader, middle-click)
+    assert ui["hrefs"] and all(tag == "A" and href == f"#/p/{pid}" for tag, href, pid in ui["hrefs"])
+    click = ui["click"]
+    assert click["hash"] == f"#/p/{click['want'][0]}" and click["title"] == click["want"][1]
+    assert click["boardHidden"] and click["ctx"] == "#2 of 8 · impact"
+    # "← board" returns with the filters, the scroll position and focus on the row that was opened
+    back = ui["back"]
+    assert back["hash"] == "" and back["impactOn"] and abs(back["scroll"] - back["want"]) <= 1 and back["want"] > 0
+    assert back["focused"] == click["want"][0]
+    assert ui["enter"][0] == ui["enter"][1] and ui["escBack"] in ("", "#/")
+    assert ui["backAfterReload"] == "#/"
+
+
+def test_no_box_around_any_row(ui):
+    assert ui["boxes"]["n"] == 8 and ui["boxes"]["bad"] == []
+    assert ui["boxesHover"]["bad"] == []
+    hover = ui["hover"]  # hover: a faint background and the title underline, never a border
+    assert hover["sides"] == ["0px", "0px", "0px"] and hover["outline"] == "none"
+    assert hover["bg"] == "rgb(22, 22, 22)" and hover["underline"] == "underline"
+
+
+def test_dark_only_no_theme_toggle():
+    html = page_html()
+    style = re.search(r"<style>(.*?)</style>", html, re.S).group(1)
+    assert 'id="theme"' not in html and "html.light" not in html and "light" not in style
+    assert "archived.theme" not in html and "classList.toggle(\"light\"" not in html
+
+
+def test_dark_only_in_the_browser(ui):
+    theme = ui["theme"]
+    assert not theme["toggle"] and not theme["lightClass"] and theme["lightRules"] == []
+    assert theme["bg"] == "rgb(17, 17, 17)" and theme["fg"] == "rgb(230, 230, 230)"
+
+
+def test_project_page_falls_back_to_the_excerpt(ui):
+    inject = _sections(ui["injectDetail"]["secs"])
+    what = inject["what it is"]
+    assert what.startswith("what it isfrom the source<script>window.__pwned=1</script>")
+    # a card with a plain summary shows it; the excerpt then sits under SOURCE, labelled
+    plain = _sections(ui["summaryDetail"])
+    assert plain["what it is"] == ("what it isFake summary: a mesh that pulls drinking water out of fog. "
+                                   "A weekend build tells you if it works.")
+    assert "from the sourceA NIGHT and fog collecting frame (fake excerpt)." in plain["source"]
+    assert list(plain)[:6] == ["what it is", "why nobody did it", "first test", "scores", "source", "status"]
+    # every rank field is a bar: market (known here), "not crowded" = 100 - crowded, cheapness
+    assert ui["bars"] == ["solvable now", "proof", "payout", "market", "ownable", "recognition", "impact",
+                          "not crowded", "cheapness"]
+    assert ui["barValues"][3] == "65" and ui["barValues"][7] == "50" and ui["barValues"][8] == "100"
+    assert ui["meta"] == "patent · 1934 · easy · $90 to try · payoff: sell"
+    tabs = [t for t, _ in ui["statusTabs"]]
+    assert tabs == ["new", "starred", "working", "solved", "skip", "dead"]
+
+
+def test_copy_text_copies_the_brief(ui):
+    acts = ui["actions"]
+    assert acts[0][:2] == ["A", "SOLVE BRIEF"] and acts[0][2] == f"/api/brief/{ui['ids']['summary']}"
+    assert acts[1][:2] == ["BUTTON", "copy text"]
+    assert ui["clip"] == ui["brief"] and ui["clip"].startswith("#")
+    html = page_html()
+    assert "copy text" in html and "copy for claude" not in html.lower()
+
+
+def test_scraped_html_stays_text_on_board_and_project_page(ui):
+    assert not ui["pwned"] and not ui["pwned2"]
+    assert ui["injectBoard"] == ['<img src=x onerror="window.__pwned=1"> escaping check', 0]
+    d = ui["injectDetail"]
+    assert d["title"] == '<img src=x onerror="window.__pwned=1"> escaping check' and d["html"] == 0
+    assert "<img src=x onerror" in d["all"] and "javascript:alert(1)" in d["all"] and "<b>scraped text stays text</b>" in d["all"]
+    links = d["links"]
+    assert all(h.startswith(("https://", "http://")) for h in links)
+    assert "https://example.org/fake/8" in links
     # only verified sources become links; URLs a model wrote stay plain text
-    assert "https://example.org/fake/source" in out["links"]
-    assert not any("unverified" in h or "invented-reason" in h for h in out["links"])
-    assert "https://example.org/fake/unverified" in out["detail"]
-    assert any(h.startswith("https://patents.google.com/?q=") for h in out["links"])
-    assert any(h.startswith("https://github.com/search?q=") for h in out["links"])
-    assert any(h.startswith("https://scholar.google.com/scholar?q=") for h in out["links"])
-    assert out["moneyStillOn"]
-    assert out["starred"] == [[expected_money[0], "fake note from the browser test"]]
-    assert "1 starred" in out["foot"]
-    assert out["light"]
-    assert Path(shot).stat().st_size > 10_000
+    assert "https://example.org/fake/source" in links
+    assert not any("unverified" in h or "invented-reason" in h or h.startswith("javascript") for h in links)
+    assert "https://example.org/fake/unverified" in d["all"]
+    assert any(h.startswith("https://patents.google.com/?q=") for h in links)
+    assert any(h.startswith("https://github.com/search?q=") for h in links)
+    assert any(h.startswith("https://scholar.google.com/scholar?q=") for h in links)
+
+
+def test_unknown_project_id_shows_not_found(ui):
+    assert ui["notFound"] == ["not found · ← board", "#/"]
+    assert ui["notFound2"] == "not found · ← board"
+    assert ui["notFoundBack"] == "#/"

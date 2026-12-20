@@ -212,21 +212,34 @@ old `--budget` is refused with a usage error (exit 2) that names the new flags. 
   on `/api/brief/{id}`. Local-only guards: Host must be 127.0.0.1/localhost, no
   cross-site `/api/` requests, JSON-only same-origin POSTs, strict CSP.
 
-## UI (`web/index.html`): a leaderboard with a filter, nothing else
+## UI (`web/index.html`): a leaderboard with a filter, and a page per project
 
-Match `docs/mockup.html` (sample rows there are fake; the real page reads the API).
-- Monochrome, monospace, 1px borders, no gradients, no popups, lots of space.
-  Dark default `#111` / `#e6e6e6`; tiny moon toggle for light. Wordmark `archived_`.
-- Filter lines (text toggles): rank by (pick any) | source | years from-to |
-  difficulty (pick any) | budget (min / max, USD) | category (only when one source is picked).
-  Filters persist in localStorage. `/` focuses search.
-- Columns: # | SCORE | PROJECT | YEAR | SOURCE | LEVEL | WHY | COST | PAYOFF.
-- Row 1 boxed and tagged `NEXT`. Re-rank instantly in the browser on any change.
-- Click a row to expand: source id + link, excerpt, why it died + what changed,
-  physics risk, first test, prior-art links (Google Patents / GitHub / Scholar
-  searches built from the title), evidence, star / skip / working / solved / dead,
-  private note, SOLVE (brief).
-- Footer: `N scanned · N ranked · findings/ is private` and `FIND MORE (next 100)`.
+`docs/mockup.html` is the old v1 look; where it differs, this section wins.
+- Dark only (`#111` / `#e6e6e6` and greys), no light mode or theme toggle. Monospace,
+  1px lines, no rounded corners, shadows, gradients, colour accents, icons or emoji,
+  no popups. Buttons keep their 1px border. Wordmark `archived_`, search at top right.
+- Filter frame (the one outlined box on the page): rank by (pick any; none = best
+  overall) | source | years from / to | level (pick any) | budget $min / $max |
+  category (only when one source is picked). An empty budget field means no limit;
+  a bound hides unknown cost and is sent as `budget_min` / `budget_max`. Esc in a
+  field undoes the edit. The frame's bottom line says `nothing set` or `N set · reset`. Filters persist
+  in localStorage. `/` focuses search.
+- Columns: # | SCORE | PROJECT | SOURCE (`source · year`) | LEVEL | COST | PAYOFF.
+  Approximate years show as `~1700` with the source wording on hover.
+- No box, border or outline around any project row, row 1 included (it is larger and
+  tagged `NEXT`). Each row is one `<a href="#/p/ID">`: a click anywhere on it, or Enter,
+  opens the project page. Hover shows only a faint background and a title underline.
+  Re-rank instantly in the browser on any change.
+- Project page (`#/p/ID`, Esc or `← board` goes back to the same scroll spot): title,
+  meta line, big score; WHAT IT IS (the summary; when it is empty, the excerpt under a
+  dim `from the source` label; nothing is invented), WHY NOBODY DID IT, FIRST TEST,
+  SCORES (bars), SOURCE (record link, prior-art links: Google Patents / GitHub / Scholar
+  searches built from the title), STATUS (new / starred / working / solved / skip /
+  dead + private note), then `SOLVE BRIEF` and `copy text` (copies the brief markdown,
+  shows `copied`), then EVIDENCE. Links come only from verified sources, URL code
+  signals and the record's own link.
+- Footer: `N scanned · N ranked · findings/ is private`, `N unscored · score`,
+  `N starred · export`, and `FIND MORE` with job progress.
 - Escape every string from the API (no innerHTML with raw data).
 
 ## Sources
