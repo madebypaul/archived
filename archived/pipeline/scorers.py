@@ -1,4 +1,4 @@
-"""Scorer backends, selected by ARCHIVED_SCORER: anthropic | claude-cli | ollama | none.
+"""Scorer backends, selected by ARCHIVED_SCORER: api | cli | ollama | none.
 
 Every LLM backend exposes one method, `complete_json(system, user, schema)`, that
 returns a ModelReply whose `data` is the parsed JSON object (or raw text that
@@ -12,9 +12,9 @@ Errors:
   not retried on the same model.
 - ScorerError: this one call failed (bad output, timeout, 5xx). Retried once.
 
-ARCHIVED_SCORER unset = auto: anthropic if ANTHROPIC_API_KEY is set, else
-claude-cli if `claude` is on PATH or in ~/.local/bin (where its installer puts it),
-else none (code-only scorecards).
+ARCHIVED_SCORER unset = auto: api if an API key is set, else cli if its command is on
+PATH or in ~/.local/bin (where its installer puts it), else none (code-only scorecards).
+provider.py names the service both of them talk to.
 """
 
 from __future__ import annotations
@@ -33,22 +33,19 @@ from typing import Any, Callable
 
 from archived import config
 from archived.models import RawRecord
+from archived.pipeline import provider
 
 log = logging.getLogger("archived.pipeline")
 
-DEFAULT_SCORE_MODEL = "claude-haiku-5-5"
-DEFAULT_VERIFY_MODEL = "claude-haiku-5-5"  # indexing runs on Haiku only
+DEFAULT_SCORE_MODEL = DEFAULT_VERIFY_MODEL = provider.DEFAULT_MODEL
 DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
-BACKENDS = ("anthropic", "claude-cli", "ollama", "none")
-# Oldest anthropic SDK known to accept output_config (structured outputs, effort) and the
-# beta `fallbacks` parameter this module sends. Older SDKs reject them with a TypeError.
-MIN_ANTHROPIC_SDK = "2.23.0"
-# claude-cli verify: one `claude -p` agent session per record. Each turn is one model
-# request and counts as one call against --max-calls (AnthropicVerifier.max_steps = 5).
+BACKENDS = ("api", "cli", "ollama", "none")
+# cli verify: one command-line session per record. Each turn is one model request and
+# counts as one call against --max-calls (ApiVerifier.max_steps = 5).
 DEFAULT_VERIFY_MAX_TURNS = 5
 MIN_VERIFY_TURNS = 2  # at least one search and the final answer
-DEFAULT_VERIFY_MAX_USD = 1.0  # per-record spend cap passed to `claude -p --max-budget-usd`
+DEFAULT_VERIFY_MAX_USD = 1.0  # per-record spend cap passed as `--max-budget-usd`
 
 # Server-side refusal fallback (server-side, beta). "default" lets the API pick the
 # recommended fallback model per refusal category. Rejected by the Batches API.
@@ -159,13 +156,17 @@ def _refusal(resp: Any) -> Refused:
     return Refused(f"model declined (category: {category or 'unspecified'})", category)
 
 
-# ============================================================================ anthropic
+# ============================================================================ api
 
 
-class AnthropicBackend:
+_NO_SDK = f"the API package is not installed: pip install {provider.PACKAGE}"
+_SET_KEY = f"Set {provider.KEY_VARS[0]} in .env, or pick another ARCHIVED_SCORER."
+
+
+class ApiBackend:
     """Official SDK. Scoring: structured outputs (output_config.format, strict JSON schema)."""
 
-    name = "anthropic"
+    name = "api"
     stage = "llm"
 
     def __init__(self, model: str | None = None, client: Any = None, effort: str | None = None,
@@ -179,15 +180,11 @@ class AnthropicBackend:
     def client(self) -> Any:
         if self._client is None:
             try:
-                import anthropic
+                self._client = provider.new_client()
             except ModuleNotFoundError as exc:  # pragma: no cover - declared dependency
-                raise ScorerUnavailable("the anthropic package is not installed: pip install anthropic") from exc
-            try:
-                self._client = anthropic.Anthropic()
+                raise ScorerUnavailable(_NO_SDK) from exc
             except Exception as exc:
-                raise ScorerUnavailable(
-                    "could not create the Anthropic client. Set ANTHROPIC_API_KEY in .env "
-                    f"(or run `ant auth login`), or pick another ARCHIVED_SCORER. ({exc})") from exc
+                raise ScorerUnavailable(f"could not create the API client. {_SET_KEY} ({exc})") from exc
         return self._client
 
     def request_params(self, system: str, user: str, schema: dict) -> dict[str, Any]:
@@ -201,7 +198,7 @@ class AnthropicBackend:
 
     def complete_json(self, system: str, user: str, schema: dict) -> ModelReply:
         params = self.request_params(system, user, schema)
-        resp = _anthropic_call(lambda: self.client.messages.create(**params))
+        resp = _api_call(lambda: self.client.messages.create(**params))
         return self.parse_message(resp)
 
     def parse_message(self, resp: Any) -> ModelReply:
@@ -224,21 +221,17 @@ class AnthropicBackend:
 
     def batch_submit(self, items: list[tuple[str, str, str, dict]]) -> str:
         """items: (custom_id, system, user, schema). Returns the batch id."""
-        from anthropic.types.message_create_params import MessageCreateParamsNonStreaming
-        from anthropic.types.messages.batch_create_params import Request
-
-        requests = [Request(custom_id=cid, params=MessageCreateParamsNonStreaming(**self.request_params(s, u, sc)))
-                    for cid, s, u, sc in items]
-        batch = _anthropic_call(lambda: self.client.messages.batches.create(requests=requests))
+        requests = [provider.batch_request(cid, self.request_params(s, u, sc)) for cid, s, u, sc in items]
+        batch = _api_call(lambda: self.client.messages.batches.create(requests=requests))
         return batch.id
 
     def batch_ended(self, batch_id: str) -> bool:
-        batch = _anthropic_call(lambda: self.client.messages.batches.retrieve(batch_id))
+        batch = _api_call(lambda: self.client.messages.batches.retrieve(batch_id))
         return _get(batch, "processing_status") == "ended"
 
     def batch_results(self, batch_id: str) -> dict[str, ModelReply | Exception]:
         out: dict[str, ModelReply | Exception] = {}
-        for item in _anthropic_call(lambda: list(self.client.messages.batches.results(batch_id))):
+        for item in _api_call(lambda: list(self.client.messages.batches.results(batch_id))):
             cid = _get(item, "custom_id")
             result = _get(item, "result")
             rtype = _get(result, "type")
@@ -252,75 +245,73 @@ class AnthropicBackend:
         return out
 
 
-def _anthropic_call(fn: Callable[[], Any]) -> Any:
+def _api_call(fn: Callable[[], Any]) -> Any:
     """Map SDK exceptions onto the pipeline's error types."""
     try:
-        import anthropic
+        sdk = provider.sdk()
     except ModuleNotFoundError as exc:  # pragma: no cover
-        raise ScorerUnavailable("the anthropic package is not installed: pip install anthropic") from exc
+        raise ScorerUnavailable(_NO_SDK) from exc
     try:
         return fn()
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
+    except (sdk.AuthenticationError, sdk.PermissionDeniedError) as exc:
         raise ScorerUnavailable(
-            "Anthropic API rejected the credentials. Set ANTHROPIC_API_KEY in .env (or run "
-            f"`ant auth login`), or pick another ARCHIVED_SCORER. ({exc.__class__.__name__})") from exc
-    except anthropic.NotFoundError as exc:
+            f"the API rejected the credentials. {_SET_KEY} ({exc.__class__.__name__})") from exc
+    except sdk.NotFoundError as exc:
         raise ScorerUnavailable(f"model or endpoint not found: check ARCHIVED_SCORE_MODEL / "
                                 f"ARCHIVED_VERIFY_MODEL ({exc.__class__.__name__})") from exc
-    except anthropic.APIConnectionError as exc:
-        raise ScorerError(f"network error talking to the Anthropic API ({exc.__class__.__name__})") from exc
-    except anthropic.APIStatusError as exc:
-        raise ScorerError(f"Anthropic API error {exc.status_code}") from exc
-    except anthropic.APIError as exc:
-        raise ScorerError(f"Anthropic API error ({exc.__class__.__name__})") from exc
+    except sdk.APIConnectionError as exc:
+        raise ScorerError(f"network error talking to the API ({exc.__class__.__name__})") from exc
+    except sdk.APIStatusError as exc:
+        raise ScorerError(f"API error {exc.status_code}") from exc
+    except sdk.APIError as exc:
+        raise ScorerError(f"API error ({exc.__class__.__name__})") from exc
     except TypeError as exc:  # the SDK raises TypeError when it finds no credentials at all
         if "authentication" in str(exc).lower():
-            raise ScorerUnavailable(
-                "no Anthropic credentials: set ANTHROPIC_API_KEY in .env (or run `ant auth login`), "
-                "or pick another ARCHIVED_SCORER") from exc
+            raise ScorerUnavailable(f"no API credentials. {_SET_KEY}") from exc
         if "unexpected keyword argument" in str(exc):  # an SDK older than this module needs
-            version = getattr(anthropic, "__version__", "unknown")
+            version = getattr(sdk, "__version__", "unknown")
             raise ScorerUnavailable(
-                f"the installed anthropic SDK ({version}) is too old for this request "
+                f"the installed API package ({version}) is too old for this request "
                 f"({' '.join(str(exc).split())[:160]}). Upgrade it: pip install -U "
-                f"'anthropic>={MIN_ANTHROPIC_SDK}'") from exc
+                f"'{provider.PACKAGE}>={provider.MIN_SDK}'") from exc
         raise
 
 
-# ============================================================================ claude CLI
+# ============================================================================ cli
 
 
-# Where Claude Code's own installer puts the CLI. On Windows this folder may not be on
-# PATH, so `claude` can be installed and logged in and still not be found there.
-CLAUDE_INSTALL_DIR = os.path.join(os.path.expanduser("~"), ".local", "bin")
+# Where the command's own installer puts it. On Windows this folder may not be on PATH,
+# so it can be installed and logged in and still not be found there.
+CLI_INSTALL_DIR = os.path.join(os.path.expanduser("~"), ".local", "bin")
 
 
-def claude_bin() -> str | None:
-    """ARCHIVED_CLAUDE_BIN, else `claude` on PATH, else the installer's folder."""
-    return _env("ARCHIVED_CLAUDE_BIN") or shutil.which("claude") or _installed_claude()
+def cli_bin() -> str | None:
+    """ARCHIVED_CLI_BIN, else the command on PATH, else in the installer's folder."""
+    return next((v for v in map(_env, provider.COMMAND_VARS) if v), None) or shutil.which(provider.COMMAND) \
+        or _installed_cli()
 
 
-def _installed_claude() -> str | None:
-    path = os.path.join(CLAUDE_INSTALL_DIR, "claude.exe" if os.name == "nt" else "claude")
+def _installed_cli() -> str | None:
+    path = os.path.join(CLI_INSTALL_DIR, provider.COMMAND + (".exe" if os.name == "nt" else ""))
     return path if os.path.isfile(path) else None
 
 
-class ClaudeCliBackend:
-    """Shells out to `claude -p --model <model> --output-format json` (the user's subscription).
+class CliBackend:
+    """Shells out to `COMMAND -p --model <model> --output-format json` (the user's own login).
 
-    The rubric replaces Claude Code's system prompt, every tool is turned off, the
+    The rubric replaces the command's own system prompt, every tool is turned off, the
     session is not saved, and the record goes in on stdin (so text that starts with
     "-" can never be read as a flag). Output is validated strictly by the caller.
     """
 
-    name = "claude-cli"
+    name = "cli"
     stage = "llm"
 
     def __init__(self, model: str | None = None, binary: str | None = None,
                  runner: Callable[..., Any] = subprocess.run, effort: str | None = None,
                  timeout: float = 300.0):
         self.model = model or score_model()
-        self.binary = binary or claude_bin()
+        self.binary = binary or cli_bin()
         self.runner = runner
         self.effort = effort or _env("ARCHIVED_SCORE_EFFORT", "low") or "low"
         self.timeout = timeout
@@ -329,8 +320,8 @@ class ClaudeCliBackend:
                 output_format: str = "json", effort: str | None = None, max_turns: int | None = None,
                 max_budget_usd: float | None = None) -> list[str]:
         if not self.binary:
-            raise ScorerUnavailable("the `claude` CLI is not on PATH or in ~/.local/bin. Install Claude Code, set "
-                                    "ARCHIVED_CLAUDE_BIN, or pick another ARCHIVED_SCORER.")
+            raise ScorerUnavailable(f"the `{provider.COMMAND}` command is not on PATH or in ~/.local/bin. Install it, "
+                                    "set ARCHIVED_CLI_BIN, or pick another ARCHIVED_SCORER.")
         cmd = [self.binary, "-p", "--model", model or self.model, "--output-format", output_format,
                "--json-schema", json.dumps(schema, separators=(",", ":")),
                "--system-prompt", system, "--tools", tools, "--no-session-persistence",
@@ -347,45 +338,46 @@ class ClaudeCliBackend:
 
     def _run(self, cmd: list[str], user: str) -> str:
         try:
-            proc = self.runner(cmd, input=user, capture_output=True, text=True, timeout=self.timeout,
-                               cwd=tempfile.gettempdir())
+            # UTF-8 both ways: the Windows default code page cannot hold every record's text
+            proc = self.runner(cmd, input=user, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=self.timeout, cwd=tempfile.gettempdir())
         except FileNotFoundError as exc:
-            raise ScorerUnavailable(f"cannot run {cmd[0]!r}: not found. Install Claude Code or set "
-                                    "ARCHIVED_CLAUDE_BIN.") from exc
+            raise ScorerUnavailable(f"cannot run {cmd[0]!r}: not found. Install it or set "
+                                    "ARCHIVED_CLI_BIN.") from exc
         except subprocess.TimeoutExpired as exc:
-            raise ScorerError(f"claude -p timed out after {self.timeout:.0f}s") from exc
+            raise ScorerError(f"the scorer command timed out after {self.timeout:.0f}s") from exc
         if proc.returncode != 0:
             err = " ".join(str(proc.stderr or proc.stdout or "").split())[:300]
-            raise ScorerError(f"claude -p exited {proc.returncode}: {err}")
+            raise ScorerError(f"the scorer command exited {proc.returncode}: {err}")
         return proc.stdout or ""
 
     @staticmethod
     def _from_result(obj: dict) -> Any:
         if obj.get("is_error") or obj.get("subtype") not in (None, "success"):
             msg = " ".join(str(obj.get("result") or obj.get("subtype") or "error").split())[:300]
-            raise ScorerError(f"claude -p reported an error: {msg}")
+            raise ScorerError(f"the scorer command reported an error: {msg}")
         structured = obj.get("structured_output")
         if isinstance(structured, dict):
             return structured
         result = obj.get("result")
         if isinstance(result, (dict, str)):
             return result
-        raise ScorerError("claude -p returned no result")
+        raise ScorerError("the scorer command returned no result")
 
     def complete_json(self, system: str, user: str, schema: dict) -> ModelReply:
         out = self._run(self.command(system, schema), user)
         try:
             obj = json.loads(out)
         except ValueError as exc:
-            raise ScorerError("claude -p did not print JSON") from exc
+            raise ScorerError("the scorer command did not print JSON") from exc
         if not isinstance(obj, dict):
-            raise ScorerError("claude -p printed an unexpected JSON value")
+            raise ScorerError("the scorer command printed an unexpected JSON value")
         meta = {k: obj[k] for k in ("total_cost_usd", "duration_ms", "num_turns") if k in obj}
         return ModelReply(data=self._from_result(obj), model=self.model, meta=meta)
 
     def verify_json(self, system: str, user: str, schema: dict, model: str, *, max_turns: int | None = None,
                     max_budget_usd: float | None = None) -> tuple[Any, list[str], dict]:
-        """One `claude -p` agent run with WebSearch only. Returns (data, urls_seen_in_results, meta).
+        """One command run with web search only. Returns (data, urls_seen_in_results, meta).
 
         max_turns / max_budget_usd bound the session (`--max-turns`, `--max-budget-usd`)."""
         cmd = self.command(system, schema, model=model, tools="WebSearch", output_format="stream-json",
@@ -407,14 +399,15 @@ class ClaudeCliBackend:
             if ev.get("type") == "user":
                 for block in (_get(ev.get("message") or {}, "content") or []):
                     if isinstance(block, dict) and block.get("type") == "tool_result":
-                        for u in re.findall(r"https?://[^\s<>\"'`)\]}]+", json.dumps(block.get("content"))):
-                            u = u.rstrip(".,;\\")
+                        for u in re.findall(r"https?://[^\s\\<>\"'`)\]}]+",
+                                            json.dumps(block.get("content"), ensure_ascii=False)):
+                            u = u.rstrip(".,;")
                             if u not in urls:
                                 urls.append(u)
             elif ev.get("type") == "result":
                 final = ev
         if final is None:
-            raise ScorerError("claude -p produced no result event")
+            raise ScorerError("the scorer command produced no result event")
         meta = {k: final[k] for k in ("total_cost_usd", "duration_ms", "num_turns") if k in final}
         return self._from_result(final), urls, meta
 
@@ -597,13 +590,12 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
 def scorer_name() -> str:
     raw = (_env("ARCHIVED_SCORER", "auto") or "auto").strip().lower()
     if raw in ("", "auto"):
-        if _env("ANTHROPIC_API_KEY") or _env("ANTHROPIC_AUTH_TOKEN"):
-            return "anthropic"
-        if claude_bin():
-            return "claude-cli"
+        if any(map(_env, provider.KEY_VARS)):
+            return "api"
+        if cli_bin():
+            return "cli"
         return "none"
-    aliases = {"claude": "claude-cli", "cli": "claude-cli", "claude_cli": "claude-cli", "api": "anthropic",
-               "code": "none", "off": "none"}
+    aliases = {**provider.OLD_NAMES, "code": "none", "off": "none"}
     raw = aliases.get(raw, raw)
     if raw not in BACKENDS:
         raise ValueError(f"ARCHIVED_SCORER={raw!r} is not one of {', '.join(BACKENDS)} (or auto)")
@@ -613,10 +605,10 @@ def scorer_name() -> str:
 def get_scorer(name: str | None = None) -> Any:
     """The configured scorer backend, or None for the code-only scorer."""
     name = name or scorer_name()
-    if name == "anthropic":
-        return AnthropicBackend()
-    if name == "claude-cli":
-        return ClaudeCliBackend()
+    if name == "api":
+        return ApiBackend()
+    if name == "cli":
+        return CliBackend()
     if name == "ollama":
         return OllamaBackend()
     return None
@@ -630,13 +622,13 @@ def get_junk_checker() -> OllamaBackend | None:
     return backend if backend.available() else None
 
 
-# ============================================================================ verify (anthropic)
+# ============================================================================ verify (api)
 
 
-class AnthropicVerifier:
+class ApiVerifier:
     """The verify model + web search + strict submit tool, with the server-side refusal fallback."""
 
-    name = "anthropic"
+    name = "api"
     max_steps = 5  # requests per record: pause_turn resumes + one nudge
 
     def __init__(self, model: str | None = None, client: Any = None, effort: str | None = None,
@@ -644,7 +636,7 @@ class AnthropicVerifier:
         self.model = model or verify_model()
         self.effort = effort or _env("ARCHIVED_VERIFY_EFFORT", "medium") or "medium"
         self.max_tokens = max_tokens
-        self._backend = AnthropicBackend(model=self.model, client=client)
+        self._backend = ApiBackend(model=self.model, client=client)
 
     def verify(self, system: str, user: str, tool: dict, take_call: Callable[[], bool]) -> tuple[Any, list[str], dict]:
         """Returns (tool input, urls actually returned by the API, meta). take_call() reserves budget."""
@@ -658,7 +650,7 @@ class AnthropicVerifier:
             if not take_call():
                 raise BudgetExhausted("max-calls reached during verify")
             meta["requests"] += 1
-            resp = _anthropic_call(lambda: client.beta.messages.create(
+            resp = _api_call(lambda: client.beta.messages.create(
                 model=self.model,
                 max_tokens=self.max_tokens,
                 betas=[FALLBACK_BETA],
@@ -703,16 +695,16 @@ def _env_number(name: str, default: float, lo: float) -> float:
 
 
 class CliVerifier:
-    """`claude -p` with WebSearch. A session is many model turns, so every turn is charged:
+    """The command with web search. A session is many model turns, so every turn is charged:
     the turn cap is reserved from the budget up front (`--max-turns`), and the turns the
     session did not use are given back afterwards from its reported num_turns."""
 
-    name = "claude-cli"
+    name = "cli"
 
-    def __init__(self, model: str | None = None, backend: ClaudeCliBackend | None = None,
+    def __init__(self, model: str | None = None, backend: CliBackend | None = None,
                  max_turns: int | None = None, max_budget_usd: float | None = None):
         self.model = model or verify_model()
-        self.backend = backend or ClaudeCliBackend(model=self.model)
+        self.backend = backend or CliBackend(model=self.model)
         self.max_turns = int(max_turns if max_turns is not None else
                              _env_number("ARCHIVED_VERIFY_MAX_TURNS", DEFAULT_VERIFY_MAX_TURNS, MIN_VERIFY_TURNS))
         self.max_budget_usd = (max_budget_usd if max_budget_usd is not None else
@@ -723,7 +715,7 @@ class CliVerifier:
         remaining = getattr(take_call, "remaining", None)
         turns = self.max_turns if remaining is None else min(self.max_turns, int(remaining))
         if turns < MIN_VERIFY_TURNS or not take_call(turns):
-            raise BudgetExhausted(f"max-calls reached during verify (a claude -p verify needs "
+            raise BudgetExhausted(f"max-calls reached during verify (a cli verify needs "
                                   f"{MIN_VERIFY_TURNS}-{self.max_turns} calls, one per turn)")
         data, urls, meta = self.backend.verify_json(system, user, tool["input_schema"], self.model,
                                                     max_turns=turns, max_budget_usd=self.max_budget_usd)
@@ -733,7 +725,7 @@ class CliVerifier:
             if used < turns and callable(refund):
                 refund(turns - used)
             elif used > turns and not take_call(used - turns):  # cannot happen with --max-turns
-                log.warning("claude -p used %d turns, %d reserved; budget is full", used, turns)
+                log.warning("the scorer command used %d turns, %d reserved; budget is full", used, turns)
         meta["turns_reserved"] = turns
         meta["model"] = self.model
         return data, urls, meta
@@ -745,14 +737,14 @@ class BudgetExhausted(RuntimeError):
 
 def get_verifier(name: str | None = None) -> Any:
     name = name or scorer_name()
-    if name == "anthropic":
-        return AnthropicVerifier()
-    if name == "claude-cli":
+    if name == "api":
+        return ApiVerifier()
+    if name == "cli":
         return CliVerifier()
     return None
 
 
-def wait_for_batch(backend: AnthropicBackend, batch_id: str, max_wait_s: float, poll_s: float = 30.0,
+def wait_for_batch(backend: ApiBackend, batch_id: str, max_wait_s: float, poll_s: float = 30.0,
                    sleep: Callable[[float], None] = time.sleep) -> bool:
     """Poll a batch until it ends or max_wait_s passes. True if it ended."""
     deadline = time.monotonic() + max_wait_s
@@ -765,8 +757,7 @@ def wait_for_batch(backend: AnthropicBackend, batch_id: str, max_wait_s: float, 
 
 
 __all__ = [
-    "AnthropicBackend", "AnthropicVerifier", "BACKENDS", "BudgetExhausted", "ClaudeCliBackend",
-    "CliVerifier", "ModelReply", "OllamaBackend", "Refused", "ScorerError", "ScorerUnavailable",
+    "ApiBackend", "ApiVerifier", "BACKENDS", "BudgetExhausted", "CliBackend", "CliVerifier", "ModelReply", "OllamaBackend", "Refused", "ScorerError", "ScorerUnavailable",
     "code_scorecard", "found_urls_from_content", "get_junk_checker", "get_scorer", "get_verifier",
     "scorer_name", "score_model", "verify_model", "wait_for_batch",
 ]

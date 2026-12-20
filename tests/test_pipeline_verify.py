@@ -1,4 +1,4 @@
-"""Stage 3 verify: Sonnet + web search (mocked), strict submit tool, refusal fallback, cards."""
+"""Stage 3 verify: model + web search (mocked), strict submit tool, refusal fallback, cards."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from archived.pipeline.prompts import PROMPT_VERSION, VERIFY_TOOL, VERIFY_TOOL_N
 
 @pytest.fixture(autouse=True)
 def clean_env(tmp_path, monkeypatch):
-    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", "ANTHROPIC_API_KEY", "ARCHIVED_VERIFY_MODEL",
+    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", *S.provider.KEY_VARS, "ARCHIVED_VERIFY_MODEL",
                  "ARCHIVED_VERIFY_EFFORT"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.chdir(tmp_path)
@@ -35,7 +35,7 @@ def seed(conn, n, proof=50, source="prizes", **kw):
     base = dict(project_id=pid, solvable_now=50, proof=proof, payout=50, ownable=50, recognition=50, impact=50,
                 crowded=50, cost_usd=100, difficulty="easy", payoff="prize", why_it_died="UNKNOWN",
                 what_changed="w", why_line="why", first_test="t", physics_risk="none",
-                evidence={"reasons": {"proof": "old reason"}}, model="claude-haiku-5-5",
+                evidence={"reasons": {"proof": "old reason"}}, model=S.DEFAULT_VERIFY_MODEL,
                 prompt_version=PROMPT_VERSION, stage="llm")
     base.update(kw)
     db.save_score(conn, ScoreCard(**base))
@@ -54,7 +54,7 @@ def verdict(**kw):
 
 class FakeVerifier:
     name = "fake"
-    model = "claude-haiku-5-5"
+    model = S.DEFAULT_VERIFY_MODEL
 
     def __init__(self, results=None):
         self.results = list(results or [])
@@ -83,7 +83,7 @@ def test_verify_writes_verified_cards_for_the_top(conn, monkeypatch):
     s = stages.run_verify(conn, 1, ["money"], {"sources": ["prizes"]}, 25)
     assert s["verified"] == 1 and s["candidates"] == 1 and s["calls_used"] == 1
     card = db.latest_score(conn, p_top)
-    assert card["stage"] == "verified" and card["model"] == "claude-haiku-5-5"
+    assert card["stage"] == "verified" and card["model"] == S.DEFAULT_VERIFY_MODEL
     assert (card["crowded"], card["recognition"], card["payout"], card["ownable"]) == (80, 70, 20, 10)
     assert card["difficulty"] == "hard" and card["proof"] == 90 and card["prompt_version"] == PROMPT_VERSION
     ver = card["evidence"]["verify"]
@@ -146,7 +146,7 @@ def test_verify_needs_a_web_backend(conn, monkeypatch):
     assert "verify needs web search" in s["error"] and s["calls_used"] == 0
 
 
-# ----------------------------------------------------------------------------- AnthropicVerifier
+# ----------------------------------------------------------------------------- ApiVerifier
 
 
 class BetaMsgs:
@@ -169,24 +169,24 @@ def search_result(*urls):
             "content": [{"type": "web_search_result", "url": u, "title": "t"} for u in urls]}
 
 
-def test_anthropic_verifier_request_and_pause_turn():
-    paused = SimpleNamespace(stop_reason="pause_turn", model="claude-haiku-5-5", content=[
+def test_api_verifier_request_and_pause_turn():
+    paused = SimpleNamespace(stop_reason="pause_turn", model=S.DEFAULT_VERIFY_MODEL, content=[
         {"type": "server_tool_use", "id": "srvtoolu_test", "name": "web_search", "input": {"query": "q"}},
         search_result("https://example.org/found"),
     ])
-    done = SimpleNamespace(stop_reason="tool_use", model="claude-haiku-5-5", content=[
+    done = SimpleNamespace(stop_reason="tool_use", model=S.DEFAULT_VERIFY_MODEL, content=[
         {"type": "text", "text": "Done.", "citations": [{"type": "web_search_result_location",
                                                           "url": "https://example.org/cited"}]},
         SimpleNamespace(type="tool_use", name=VERIFY_TOOL_NAME, id="toolu_test", input=verdict()),
     ])
     client, m = client_with([paused, done])
     calls = []
-    data, urls, meta = S.AnthropicVerifier(client=client).verify("SYS", "USER", VERIFY_TOOL,
+    data, urls, meta = S.ApiVerifier(client=client).verify("SYS", "USER", VERIFY_TOOL,
                                                                  lambda: calls.append(1) or True)
     assert data["crowded"] == 80 and urls == ["https://example.org/found", "https://example.org/cited"]
-    assert len(calls) == 2 and meta["requests"] == 2 and meta["model"] == "claude-haiku-5-5"
+    assert len(calls) == 2 and meta["requests"] == 2 and meta["model"] == S.DEFAULT_VERIFY_MODEL
     kw = m.calls[0]
-    assert kw["model"] == "claude-haiku-5-5" and kw["betas"] == [S.FALLBACK_BETA] and kw["fallbacks"] == "default"
+    assert kw["model"] == S.DEFAULT_VERIFY_MODEL and kw["betas"] == [S.FALLBACK_BETA] and kw["fallbacks"] == "default"
     assert kw["tools"][0]["type"] == "web_search_20260318" and kw["tools"][1]["strict"] is True
     assert kw["output_config"] == {"effort": "medium"} and "tool_choice" not in kw
     assert not {"temperature", "top_p", "top_k"} & set(kw)
@@ -195,34 +195,34 @@ def test_anthropic_verifier_request_and_pause_turn():
     assert second[-1] == {"role": "assistant", "content": paused.content} and len(second) == 2
 
 
-def test_anthropic_verifier_nudges_once_then_gives_up():
+def test_api_verifier_nudges_once_then_gives_up():
     talk = SimpleNamespace(stop_reason="end_turn", model="m", content=[{"type": "text", "text": "hmm"}])
     client, m = client_with([talk, talk])
     with pytest.raises(S.ScorerError, match="never submitted"):
-        S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
+        S.ApiVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
     assert len(m.calls) == 2 and "submit_verification" in m.calls[1]["messages"][-1]["content"]
 
 
-def test_anthropic_verifier_refusal_and_budget():
+def test_api_verifier_refusal_and_budget():
     refused = SimpleNamespace(stop_reason="refusal", model="m", content=[],
                               stop_details=SimpleNamespace(category="cyber"))
     client, _ = client_with([refused])
     with pytest.raises(S.Refused):
-        S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
+        S.ApiVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
     client, m = client_with([])
     with pytest.raises(S.BudgetExhausted):
-        S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: False)
+        S.ApiVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: False)
     assert m.calls == []
 
 
 def test_fallback_block_is_noted():
-    resp = SimpleNamespace(stop_reason="tool_use", model="claude-haiku-5", content=[
+    resp = SimpleNamespace(stop_reason="tool_use", model="older-model", content=[
         {"type": "fallback"},
         SimpleNamespace(type="tool_use", name=VERIFY_TOOL_NAME, id="toolu_test", input=verdict()),
     ])
     client, _ = client_with([resp])
-    _, _, meta = S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
-    assert meta["fallback"] is True and meta["model"] == "claude-haiku-5"
+    _, _, meta = S.ApiVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
+    assert meta["fallback"] is True and meta["model"] == "older-model"
 
 
 # ----------------------------------------------------------------------------- regressions
@@ -281,7 +281,7 @@ def test_cli_verify_caps_turns_and_charges_each_turn(conn, monkeypatch):
         commands.append(cmd)
         return SimpleNamespace(returncode=0, stdout=_cli_events(3, verdict(sources=[])), stderr="")
 
-    v = S.CliVerifier(backend=S.ClaudeCliBackend(binary="/bin/fake-claude", runner=runner))
+    v = S.CliVerifier(backend=S.CliBackend(binary="/bin/fake-cli", runner=runner))
     assert v.max_turns == S.DEFAULT_VERIFY_MAX_TURNS
     monkeypatch.setattr(S, "get_verifier", lambda name=None: v)
     monkeypatch.setattr(stages, "get_source", lambda name: (_ for _ in ()).throw(RuntimeError("no module")))
@@ -306,7 +306,7 @@ def test_cli_verify_turn_cap_follows_the_remaining_budget(conn, monkeypatch):
 
     monkeypatch.setenv("ARCHIVED_VERIFY_MAX_TURNS", "4")
     monkeypatch.setenv("ARCHIVED_VERIFY_MAX_USD", "0.25")
-    v = S.CliVerifier(backend=S.ClaudeCliBackend(binary="/bin/fake-claude", runner=runner))
+    v = S.CliVerifier(backend=S.CliBackend(binary="/bin/fake-cli", runner=runner))
     monkeypatch.setattr(S, "get_verifier", lambda name=None: v)
     monkeypatch.setattr(stages, "get_source", lambda name: (_ for _ in ()).throw(RuntimeError("no module")))
     seed(conn, 1)

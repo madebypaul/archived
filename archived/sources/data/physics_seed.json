@@ -1,0 +1,349 @@
+{
+ "note": "Offline fallback for the physics source. Every excerpt is an exact substring of the linked page on the day in verified_on.",
+ "license": "Wikipedia text, CC BY-SA 4.0",
+ "records": [
+  {
+   "source_id": "enwiki:30669",
+   "title": "Tunguska event",
+   "year": 1908,
+   "link": "https://en.wikipedia.org/wiki/Tunguska_event",
+   "category": "physics",
+   "excerpt": "The Tunguska event was a large explosion that occurred on the morning of 30 June [O.S. 17 June] 1908, at around 7:14 KRAT (0:14 UT) in Central Siberia, then part of the Russian Empire. The cataclysm occurred in a remote and sparsely populated region of the taiga, near the Podkamennaya Tunguska River after which it is named. The shock wave knocked several witnesses to the ground, killed at least three people as well as numerous animals, and shattered windows within a 200 km (120 mi) radius.",
+   "verified_url": "https://en.wikipedia.org/wiki/Tunguska_event",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 30669,
+    "page_title": "Tunguska event",
+    "has_wikipedia": true,
+    "wikidata_id": "Q125953",
+    "year_text": "category: 1908 in the Russian Empire",
+    "year_approx": false,
+    "open_text": "By cross-referencing eyewitness accounts and physical modeling, researchers favor the hypothesis of a 50–60 m (160–200 ft) diameter meteoroid moving at high speed from the south-east."
+   }
+  },
+  {
+   "source_id": "enwiki:1211349",
+   "title": "Wow! signal",
+   "year": 1977,
+   "link": "https://en.wikipedia.org/wiki/Wow!_signal",
+   "category": "astronomy",
+   "excerpt": "The Wow! signal was a strong narrowband radio signal detected on August 15, 1977, by Ohio State University's Big Ear radio telescope in the United States, then used to support the search for extraterrestrial intelligence. The signal appeared to come from the direction of the constellation Sagittarius and bore expected hallmarks of extraterrestrial origin. Astronomer Jerry R. Ehman discovered the anomaly a few days later while reviewing the recorded data.",
+   "verified_url": "https://en.wikipedia.org/wiki/Wow!_signal",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in astronomy",
+    "pageid": 1211349,
+    "page_title": "Wow! signal",
+    "has_wikipedia": true,
+    "wikidata_id": "Q33297",
+    "year_text": "category: 1977 in Ohio",
+    "year_approx": false,
+    "open_text": "Despite numerous follow-up searches and hypotheses (including brief consideration of reflections from space debris, interstellar scintillation, and comet hydrogen clouds), the signal has never recurred, and no explanation, terrestrial or otherwise, has been confirmed."
+   }
+  },
+  {
+   "source_id": "enwiki:440959",
+   "title": "Mpemba effect",
+   "year": 1969,
+   "link": "https://en.wikipedia.org/wiki/Mpemba_effect",
+   "category": "physics",
+   "excerpt": "The Mpemba effect is the observation that very hot liquids or colloids (such as ice cream) can freeze more quickly than colder ones, for similar volumes and surrounding conditions. The effect is named after Erasto Mpemba, a Tanzanian teenager who studied it scientifically in the 1960s for the first time, along with Denis Osborne. The Mpemba effect was initially observed in only ice cream and water, and later in other colloids.",
+   "verified_url": "https://en.wikipedia.org/wiki/Mpemba_effect",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 440959,
+    "page_title": "Mpemba effect",
+    "has_wikipedia": true,
+    "wikidata_id": "Q723510",
+    "year_text": "category: 1969 in Tanzania",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:40408388",
+   "title": "Fast radio burst",
+   "year": 2007,
+   "link": "https://en.wikipedia.org/wiki/Fast_radio_burst",
+   "category": "astronomy",
+   "excerpt": "In radio astronomy, a fast radio burst (FRB) is a transient radio wave caused by a high-energy astrophysical process that is not yet understood. The duration of an FRB is typically around a few milliseconds, although ultra-fast radio bursts may only last 15 microseconds or less. Astronomers estimate the average FRB releases as much energy in a millisecond as the Sun puts out in three days.",
+   "verified_url": "https://en.wikipedia.org/wiki/Fast_radio_burst",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in astronomy",
+    "pageid": 40408388,
+    "page_title": "Fast radio burst",
+    "has_wikipedia": true,
+    "wikidata_id": "Q15809070",
+    "year_text": "...FRB was discovered by Duncan Lorimer and his student David Narkevic in 2007",
+    "year_approx": false,
+    "open_text": "In radio astronomy, a fast radio burst (FRB) is a transient radio wave caused by a high-energy astrophysical process that is not yet understood."
+   }
+  },
+  {
+   "source_id": "enwiki:48217770",
+   "title": "Tabby's Star",
+   "year": 2011,
+   "link": "https://en.wikipedia.org/wiki/Tabby%27s_Star",
+   "category": "astronomy",
+   "excerpt": "Tabby's Star or Boyajian's Star (designated as KIC 8462852 in the Kepler Input Catalog) is a binary star in the constellation Cygnus approximately 1,470 light-years (450 parsecs) from Earth. The system is composed of an F-type main-sequence star and a red dwarf companion. Unusual light fluctuations of Tabby's Star, including up to a 22% dimming in brightness, were discovered by citizen scientists as part of the Planet Hunters project.",
+   "verified_url": "https://en.wikipedia.org/wiki/Tabby%27s_Star",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in astronomy",
+    "pageid": 48217770,
+    "page_title": "Tabby's Star",
+    "has_wikipedia": true,
+    "wikidata_id": "Q21104086",
+    "year_text": "category: Stars discovered in 2011",
+    "year_approx": false,
+    "open_text": "Several hypotheses have been proposed to explain the star's large irregular changes in brightness, but as of 2024, none of them fully explain all aspects of the resulting light curve."
+   }
+  },
+  {
+   "source_id": "enwiki:2223114",
+   "title": "Baryon asymmetry",
+   "year": 1967,
+   "link": "https://en.wikipedia.org/wiki/Baryon_asymmetry",
+   "category": "physics",
+   "excerpt": "In physical cosmology, the baryon asymmetry problem, also known as the matter asymmetry problem or the matter–antimatter asymmetry problem, is the observed imbalance in baryonic matter and antibaryonic matter in the observable universe. As the two form and behave in nearly identical ways, it is expected that they would have been created in near equal portions by the Big Bang, but, in reality, matter makes up the vast majority of the universe.",
+   "verified_url": "https://en.wikipedia.org/wiki/Baryon_asymmetry",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 2223114,
+    "page_title": "Baryon asymmetry",
+    "has_wikipedia": true,
+    "wikidata_id": "Q809677",
+    "year_text": "was proposed by Andrei Sakharov in 1967",
+    "year_approx": false,
+    "open_text": "Several competing hypotheses exist to explain the imbalance of matter and antimatter that resulted in baryogenesis."
+   }
+  },
+  {
+   "source_id": "enwiki:101336",
+   "title": "High-temperature superconductivity",
+   "year": 1986,
+   "link": "https://en.wikipedia.org/wiki/High-temperature_superconductivity",
+   "category": "physics",
+   "excerpt": "High-temperature superconductivity (high-Tc or HTS) is superconductivity in materials with a critical temperature (the temperature below which the material behaves as a superconductor) above 77 K (−196.2 °C; −321.1 °F), the boiling point of liquid nitrogen. They are \"high-temperature\" only relative to previously known superconductors, which function only closer to absolute zero. The first high-temperature superconductor was discovered in 1986 by IBM researchers Georg Bednorz and K. Alex Müller.",
+   "verified_url": "https://en.wikipedia.org/wiki/High-temperature_superconductivity",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 101336,
+    "page_title": "High-temperature superconductivity",
+    "has_wikipedia": true,
+    "wikidata_id": "Q846667",
+    "year_text": "first high-temperature superconductor was discovered in 1986",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:42752",
+   "title": "Sonoluminescence",
+   "year": 1934,
+   "link": "https://en.wikipedia.org/wiki/Sonoluminescence",
+   "category": "physics",
+   "excerpt": "Sonoluminescence is luminescence induced by sound waves, such as in the emission of light from imploding bubbles in a liquid when excited by sound. Sonoluminescence is sometimes considered a kind of mechanoluminescence. However, mechanoluminescence is typically defined as pertaining to solids, while sonoluminescence usually pertains to liquids.",
+   "verified_url": "https://en.wikipedia.org/wiki/Sonoluminescence",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 42752,
+    "page_title": "Sonoluminescence",
+    "has_wikipedia": true,
+    "wikidata_id": "Q182350",
+    "year_text": "first discovered in 1934",
+    "year_approx": false,
+    "open_text": "The exact mechanism behind sonoluminescence remains unknown, with various hypotheses including hotspot, bremsstrahlung, and collision-induced radiation."
+   }
+  },
+  {
+   "source_id": "enwiki:2202381",
+   "title": "Faint young Sun paradox",
+   "year": 1972,
+   "link": "https://en.wikipedia.org/wiki/Faint_young_Sun_paradox",
+   "category": "astronomy",
+   "excerpt": "The faint young Sun paradox or faint young Sun problem describes the apparent contradiction between observations of liquid water early in Earth's history and the astrophysical expectation that the Sun's output would have been only 70 percent as intense during that epoch as it is during the modern epoch.",
+   "verified_url": "https://en.wikipedia.org/wiki/Faint_young_Sun_paradox",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in astronomy",
+    "pageid": 2202381,
+    "page_title": "Faint young Sun paradox",
+    "has_wikipedia": true,
+    "wikidata_id": "Q686707",
+    "year_text": "category: 1972 in science",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:885054",
+   "title": "Hessdalen lights",
+   "year": null,
+   "link": "https://en.wikipedia.org/wiki/Hessdalen_lights",
+   "category": "physics",
+   "excerpt": "The Hessdalen lights are unidentified lights which have been observed in a 12-kilometre-long (7.5 mi) stretch of the Hessdalen valley in rural central Norway periodically since at least the 1930s. They have been reported to vary in size, location, and light, with some appearing around the valley floor from several meters above, and others hovering above houses.",
+   "verified_url": "https://en.wikipedia.org/wiki/Hessdalen_lights",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unsolved problems in physics",
+    "pageid": 885054,
+    "page_title": "Hessdalen lights",
+    "has_wikipedia": true,
+    "wikidata_id": "Q1342583"
+   }
+  },
+  {
+   "source_id": "enwiki:699123",
+   "title": "Marfa lights",
+   "year": null,
+   "link": "https://en.wikipedia.org/wiki/Marfa_lights",
+   "category": "strange lights",
+   "excerpt": "The Marfa lights are an optical phenomenon regularly observed near Marfa, Texas, in the United States. They are most often seen from a viewing area nearby, which the community has publicized to encourage tourism. Scientists observing the lights over the period 2000 to 2008 concluded that the lights were the results of automobile headlights being distorted by warm desert air.",
+   "verified_url": "https://en.wikipedia.org/wiki/Marfa_lights",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Atmospheric ghost lights",
+    "pageid": 699123,
+    "page_title": "Marfa lights",
+    "has_wikipedia": true,
+    "wikidata_id": "Q380176"
+   }
+  },
+  {
+   "source_id": "enwiki:7282018",
+   "title": "Paulding Light",
+   "year": 1960,
+   "link": "https://en.wikipedia.org/wiki/Paulding_Light",
+   "category": "strange lights",
+   "excerpt": "The Paulding Light (also called the Lights of Paulding or the Dog Meadow Light) is a light that appears in a valley outside Paulding, Michigan. Reports of the light have appeared since the 1960s, with popular folklore providing such explanations as ghosts, geologic activity, or swamp gas. In 2010, Michigan Tech students conducting a scientific investigation of the light were able to see automobile headlights and tail lights when viewing the light through a telescope.",
+   "verified_url": "https://en.wikipedia.org/wiki/Paulding_Light",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Atmospheric ghost lights",
+    "pageid": 7282018,
+    "page_title": "Paulding Light",
+    "has_wikipedia": true,
+    "wikidata_id": "Q5655438",
+    "year_text": "1960s",
+    "year_approx": true
+   }
+  },
+  {
+   "source_id": "enwiki:1722461",
+   "title": "Bloop",
+   "year": 1997,
+   "link": "https://en.wikipedia.org/wiki/Bloop",
+   "category": "strange sounds",
+   "excerpt": "Bloop was an ultra-low-frequency, high-amplitude underwater sound detected by the U.S. National Oceanic and Atmospheric Administration (NOAA) in 1997. By 2012, earlier speculation that the sound originated from a marine animal was replaced by NOAA's description of the sound as being consistent with noises generated via non-tectonic cryoseisms originating from glacial movements such as ice calving, or through seabed gouging by ice.",
+   "verified_url": "https://en.wikipedia.org/wiki/Bloop",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unidentified sounds",
+    "pageid": 1722461,
+    "page_title": "Bloop",
+    "has_wikipedia": true,
+    "wikidata_id": "Q732267",
+    "year_text": "category: 1997 in science",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:77881388",
+   "title": "Upsweep",
+   "year": 1991,
+   "link": "https://en.wikipedia.org/wiki/Upsweep",
+   "category": "strange sounds",
+   "excerpt": "The Upsweep is a sound detected by the U.S. National Oceanic and Atmospheric Administration's (NOAA) equatorial autonomous hydrophone arrays. The sound was recorded in August 1991, using the Pacific Marine Environmental Laboratory's underwater sound surveillance system, SOSUS, and is loud enough to be detected throughout the entire Pacific Ocean. By 1996, early speculation that the sound originated from a biological source was dismissed.",
+   "verified_url": "https://en.wikipedia.org/wiki/Upsweep",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Unidentified sounds",
+    "pageid": 77881388,
+    "page_title": "Upsweep",
+    "has_wikipedia": true,
+    "wikidata_id": "Q131101656",
+    "year_text": "was recorded in August 1991",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:666041",
+   "title": "New England's Dark Day",
+   "year": 1780,
+   "link": "https://en.wikipedia.org/wiki/New_England%27s_Dark_Day",
+   "category": "strange weather",
+   "excerpt": "New England's Dark Day occurred on May 19, 1780, when an unusual darkening of the daytime sky was observed over the New England states and parts of eastern Canada. The darkness was so complete that candles were required from noon on. It did not disperse until the middle of the next night. The primary cause of the event is now believed to have been a combination of smoke from forest fires, a thick fog, and cloud cover.",
+   "verified_url": "https://en.wikipedia.org/wiki/New_England%27s_Dark_Day",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Anomalous weather",
+    "pageid": 666041,
+    "page_title": "New England's Dark Day",
+    "has_wikipedia": true,
+    "wikidata_id": "Q588300",
+    "year_text": "category: 1780 disasters",
+    "year_approx": false
+   }
+  },
+  {
+   "source_id": "enwiki:34421535",
+   "title": "Kentucky meat shower",
+   "year": 1876,
+   "link": "https://en.wikipedia.org/wiki/Kentucky_meat_shower",
+   "category": "strange weather",
+   "excerpt": "The Kentucky meat shower was an incident that occurred for a period of several minutes between 11 a.m. and 12 noon on March 3, 1876, where what appeared to be chunks of red meat fell from the sky in a 100-by-50-yard (90-by-45-meter) area near Olympia Springs in Bath County, Kentucky, United States. There exist several explanations (from blood rain to vulture ejecta) as to how this occurred and what the \"meat\" was.",
+   "verified_url": "https://en.wikipedia.org/wiki/Kentucky_meat_shower",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Anomalous weather",
+    "pageid": 34421535,
+    "page_title": "Kentucky meat shower",
+    "has_wikipedia": true,
+    "wikidata_id": "Q6392454",
+    "year_text": "category: 1876 disasters",
+    "year_approx": false,
+    "open_text": "Despite various theories, the exact cause of the Kentucky meat shower remains a subject of speculation and mystery."
+   }
+  },
+  {
+   "source_id": "enwiki:4290903",
+   "title": "Red rain in Kerala",
+   "year": 1896,
+   "link": "https://en.wikipedia.org/wiki/Red_rain_in_Kerala",
+   "category": "strange weather",
+   "excerpt": "The Kerala red rain phenomenon was a blood rain event that occurred in Wayanad district of the southern Indian state Kerala on Monday, 15 July 1957 , and also from 25 July to 23 September 2001, when heavy downpours of red-coloured rain fell sporadically in Kerala, staining clothes pink. Yellow, green and black rain was also reported.",
+   "verified_url": "https://en.wikipedia.org/wiki/Red_rain_in_Kerala",
+   "verified_on": "2026-12-20",
+   "extra": {
+    "origin_source": "wikipedia",
+    "found_via": "Category:Anomalous weather",
+    "pageid": 4290903,
+    "page_title": "Red rain in Kerala",
+    "has_wikipedia": true,
+    "wikidata_id": "Q1999205",
+    "year_text": "was also reported in Kerala in 1896",
+    "year_approx": false
+   }
+  }
+ ]
+}

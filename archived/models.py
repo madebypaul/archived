@@ -9,11 +9,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-SOURCES = ("patents", "ciphers", "prizes", "skyplates")
+SOURCES = ("patents", "ciphers", "prizes", "physics", "medicine", "skyplates")
+# Left out when a run covers "all" sources: a short fixed list with nothing new to fetch. Ask for it by name.
+BY_NAME_ONLY = ("skyplates",)
 SOURCE_LABELS = {
     "patents": "PATENT",
     "ciphers": "CIPHER",
     "prizes": "PRIZE",
+    "physics": "PHYSICS",
+    "medicine": "MEDICAL",  # the stored key stays "medicine", so records already loaded keep working
     "skyplates": "SKY PLATE",
 }
 
@@ -144,6 +148,6 @@ class ScoreCard:
     achievable: int | None = None  # 0-100 chance one person gets a verifiable win; None = unknown (old cards)
     summary: str = ""  # 2-3 plain-English sentences: what it is, why it may be doable now ("" = none)
     evidence: dict[str, Any] = field(default_factory=dict)  # per-field reasons + code signals + verify sources
-    model: str = ""  # e.g. "claude-haiku-5-5", "code"
+    model: str = ""  # the model id, or "code"
     prompt_version: str = ""
     stage: str = "llm"  # one of STAGES

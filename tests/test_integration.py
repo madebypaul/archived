@@ -24,6 +24,8 @@ IMPORTS = [
     ("patents", FIX / "patents_sample.jsonl"),
     ("ciphers", SEEDS / "ciphers_seed.json"),
     ("prizes", SEEDS / "prizes_seed.json"),
+    ("physics", SEEDS / "physics_seed.json"),
+    ("medicine", SEEDS / "medicine_seed.json"),
     ("skyplates", SEEDS / "skyplates_seed.json"),
 ]
 
@@ -244,14 +246,14 @@ def test_server_find_more_runs_the_real_pipeline(offline, monkeypatch, capsys):
 
     app = create_app()
     client = TestClient(app, base_url="http://127.0.0.1")
-    # limit 100 over 4 sources = 25 each, more than the 19 seed prizes
-    job = client.post("/api/find-more", json={"limit": 100, "max_calls": 0}).json()
+    # limit 125 over 5 sources = 25 each (sky plates run only when asked for by name), more than the 19 seed prizes
+    job = client.post("/api/find-more", json={"limit": 125, "max_calls": 0}).json()
     app.state.jobs.join(job["id"], timeout=60)
     done = client.get(f"/api/jobs/{job['id']}").json()
     assert done["status"] == "done", done
     result = done["result"]
     assert result["fetched"] == len(seed) and result["new"] == len(seed)
-    assert set(result["unavailable"]) == {"patents", "ciphers", "skyplates"}
+    assert set(result["unavailable"]) == {"patents", "ciphers", "physics", "medicine"}
     board = client.get("/api/board").json()
     kept = [r for r in seed if get_source("prizes").prefilter(r)[0]]
     assert {r["source_id"] for r in board} == {r.source_id for r in kept}

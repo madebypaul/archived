@@ -25,8 +25,8 @@ from archived.sources.base import Source, SourceUnavailable
 
 @pytest.fixture(autouse=True)
 def clean_env(tmp_path, monkeypatch):
-    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN",
-                 "ARCHIVED_CLAUDE_BIN", "ARCHIVED_BATCH"):
+    for name in ("ARCHIVED_SCORER", "OLLAMA_URL", *S.provider.KEY_VARS,
+                 *S.provider.COMMAND_VARS, "ARCHIVED_BATCH"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("ARCHIVED_FINDINGS_DIR", str(tmp_path / "findings"))
     monkeypatch.chdir(tmp_path)
@@ -221,6 +221,26 @@ def test_find_more_does_not_rerun_seen_records(conn, monkeypatch):
     assert db.counts(conn)["scanned"] == 2
 
 
+def test_a_relaxed_rule_rechecks_what_it_dropped(conn, monkeypatch):
+    src = FakeSource(records=[rec(1, title="Early pump"), rec(2, title="Early drug"), rec(3, title="New drug")])
+    use(monkeypatch, src, backend=FakeBackend())
+    strict = lambda r: (False, "too early") if "Early" in r.title else FakeSource.prefilter(src, r)
+    monkeypatch.setattr(src, "prefilter", strict)
+    stages.run_find_more(conn, "patents", 5, 0)
+    old = db.find_project(conn, "patents", "TEST-1")
+    assert old["drop_reason"] == "prefilter: too early" and old["excerpt"] == ""
+
+    monkeypatch.setattr(src, "prefilter", lambda r: FakeSource.prefilter(src, r))
+    monkeypatch.setattr(src, "outdated_drop", lambda r, why: why == "prefilter: too early")
+    db.set_source_state(conn, "patents", {})
+    s = stages.run_find_more(conn, "patents", 5, 0)
+    assert (s["rechecked"], s["new"], s["seen_before"], s["dropped"]) == (2, 0, 1, 1)
+    now_kept = db.find_project(conn, "patents", "TEST-1")
+    assert now_kept["id"] == old["id"] and now_kept["drop_reason"] is None and now_kept["excerpt"] == LONG
+    assert db.find_project(conn, "patents", "TEST-2")["drop_reason"] == "prefilter: deny class: drugs"
+    assert db.find_project(conn, "patents", "TEST-3")["drop_reason"] == "prefilter: deny class: drugs"
+
+
 def test_max_calls_caps_the_run(conn, monkeypatch):
     use(monkeypatch, FakeSource(records=[rec(n) for n in range(1, 6)]), backend=FakeBackend())
     s = stages.run_find_more(conn, "patents", 10, 2)
@@ -264,10 +284,10 @@ def test_backend_failing_in_a_row_stops(conn, monkeypatch):
 
 
 def test_scorer_unavailable_is_reported_not_raised(conn, monkeypatch):
-    backend = FakeBackend(replies=[S.ScorerUnavailable("set ANTHROPIC_API_KEY")])
+    backend = FakeBackend(replies=[S.ScorerUnavailable("set the API key")])
     use(monkeypatch, FakeSource(records=[rec(1), rec(2)]), backend=backend)
     s = stages.run_find_more(conn, "patents", 10, 25)
-    assert s["error"] == "set ANTHROPIC_API_KEY" and s["not_scored"] == 2 and s["new"] == 2
+    assert s["error"] == "set the API key" and s["not_scored"] == 2 and s["new"] == 2
 
 
 def test_clamped_values_are_stored(conn, monkeypatch):
@@ -465,7 +485,7 @@ class FakeBatches:
     def results(self, batch_id):
         out = []
         for r in self.created[-1]:
-            msg = {"stop_reason": "end_turn", "model": "claude-haiku-5-5",
+            msg = {"stop_reason": "end_turn", "model": S.DEFAULT_SCORE_MODEL,
                    "content": [{"type": "text", "text": json.dumps(good(proof=77))}]}
             out.append({"custom_id": r["custom_id"], "result": {"type": "succeeded", "message": msg}})
         return out
@@ -487,7 +507,7 @@ class FakeClient:
 def test_batch_path_for_big_runs(conn, monkeypatch):
     monkeypatch.setattr(stages, "BATCH_THRESHOLD", 2)
     client = FakeClient()
-    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    backend = S.ApiBackend(model=S.DEFAULT_SCORE_MODEL, client=client)
     use(monkeypatch, FakeSource(records=[rec(n) for n in range(1, 5)]), backend=backend)
     s = stages.run_find_more(conn, "patents", 10, 25)
     assert s["batch_id"] == "msgbatch_test1" and s["scored"] == 4 and s["calls_used"] == 4
@@ -505,7 +525,7 @@ def test_pending_batch_collected_by_next_score(conn, monkeypatch):
     monkeypatch.setattr(S.time, "sleep", lambda s: None)
     client = FakeClient()
     client.messages.batches.ended = False
-    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    backend = S.ApiBackend(model=S.DEFAULT_SCORE_MODEL, client=client)
     use(monkeypatch, FakeSource(records=[rec(n) for n in range(1, 5)]), backend=backend)
     s = stages.run_find_more(conn, "patents", 10, 25)
     assert "still processing" in s["batch_pending"] and s["scored"] == 0
@@ -538,7 +558,7 @@ class OldBatches(FakeBatches):
 
     def results(self, batch_id):
         def msg(r):
-            return {"stop_reason": "end_turn", "model": "claude-haiku-5-5",
+            return {"stop_reason": "end_turn", "model": S.DEFAULT_SCORE_MODEL,
                     "content": [{"type": "text", "text": json.dumps(r)}]}
 
         return [{"custom_id": cid, "result": {"type": "succeeded", "message": msg(r)}}
@@ -551,7 +571,7 @@ def pending_from_old_code(conn, n):
         db.upsert_project(conn, rec(i))
     items = {f"p{i}": {"project_id": i, "signals": {}, "flags": [], "junk": None, "user": f"old user text {i}"}
              for i in range(1, n + 1)}
-    stages._set_pending_batches(conn, [{"id": "msgbatch_old", "model": "claude-haiku-5-5",
+    stages._set_pending_batches(conn, [{"id": "msgbatch_old", "model": S.DEFAULT_SCORE_MODEL,
                                         "prompt_version": OLD_VERSION, "submitted_at": db.now(), "items": items}])
 
 
@@ -561,7 +581,7 @@ def test_batch_from_an_older_prompt_is_collected_for_free(conn, monkeypatch):
     pending_from_old_code(conn, 4)
     client = FakeClient()
     client.messages.batches = OldBatches(client.messages, {f"p{i}": old_schema_card(proof=60 + i) for i in range(1, 5)})
-    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)  # any sync call raises
+    backend = S.ApiBackend(model=S.DEFAULT_SCORE_MODEL, client=client)  # any sync call raises
     use(monkeypatch, backend=backend)
     s = stages.run_score(conn, 0)
     assert s["batches_collected"] == 1 and s["scored"] == 4 and s["calls_used"] == 0 and not s.get("errors")
@@ -578,7 +598,7 @@ def test_unusable_item_of_an_older_batch_is_not_retried(conn, monkeypatch):
     pending_from_old_code(conn, 2)
     client = FakeClient()
     client.messages.batches = OldBatches(client.messages, {"p1": old_schema_card(), "p2": old_schema_card(why_line="")})
-    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    backend = S.ApiBackend(model=S.DEFAULT_SCORE_MODEL, client=client)
     use(monkeypatch, backend=backend)
     s = stages.run_score(conn, 0)  # no retry, so no call even with a budget of 0
     assert s["scored"] == 1 and s["errors"] == 1 and s["calls_used"] == 0 and OLD_VERSION in s["last_error"]
@@ -619,7 +639,7 @@ def test_batch_poll_error_keeps_batch_pending(conn, monkeypatch):
     def boom(batch_id):
         raise S.ScorerError("network blip")
 
-    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    backend = S.ApiBackend(model=S.DEFAULT_SCORE_MODEL, client=client)
     monkeypatch.setattr(backend, "batch_ended", boom)
     use(monkeypatch, FakeSource(records=[rec(n) for n in range(1, 5)]), backend=backend)
     s = stages.run_find_more(conn, "patents", 10, 25)

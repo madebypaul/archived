@@ -168,8 +168,7 @@ def test_zenodo_claims_layout(src):
     assert recs["US-243467-A"].extra["claim_count"] == 3  # fixture keeps 3 of the 4 claims
     assert src.prefilter(cool) == (True, "cooling via keyword 'refrigerat'")
     assert src.prefilter(recs["US-226421-A"])[0] is True
-    keep, why = src.prefilter(recs["US-98460-A"])
-    assert not keep and why == "granted 1870, outside 1880-1995"
+    assert src.prefilter(recs["US-98460-A"])[0] is True  # granted 1870: the first year in scope
     keep, why = src.prefilter(recs["US-243467-A"])
     assert not keep and "chuck" in why
     assert recs["US-98460-A"].title == "Manufacture or preparation of a compound (from claim 1)"
@@ -282,8 +281,11 @@ def _rec(source_id="US-224048-A", year=1930, title="Refrigerator", cpc=("F25D3/0
 def test_prefilter_rules(src):
     assert src.prefilter(_rec())[0] is True
     assert src.prefilter(_rec(year=None)) == (False, "no grant year in the source record")
-    assert src.prefilter(_rec(year=1879))[1] == "granted 1879, outside 1880-1995"
-    assert src.prefilter(_rec(year=1996))[1] == "granted 1996, outside 1880-1995"
+    assert src.prefilter(_rec(year=1869))[1] == "granted 1869, outside 1870-1995"
+    assert src.outdated_drop(_rec(year=1875), "prefilter: granted 1875, outside 1880-1995")
+    assert not src.outdated_drop(_rec(year=1996), "prefilter: granted 1996, outside 1880-1995")
+    assert not src.outdated_drop(_rec(year=1875), "prefilter: not a utility patent (kind S)")
+    assert src.prefilter(_rec(year=1996))[1] == "granted 1996, outside 1870-1995"
     assert src.prefilter(_rec(year=1995))[0] is True
     assert src.prefilter(_rec(source_id="US-D123456-S"))[1] == "not a utility patent (kind S)"
     assert src.prefilter(_rec(source_id="GB-123456-A"))[1].startswith("not a US patent")
@@ -432,7 +434,7 @@ def test_fetch_two_stage_dry_run_first(monkeypatch):
     for col in ("description_localized", "abstract_localized", "claims_localized"):
         assert col not in s1_sql  # stage 1 is metadata only
     assert "country_code = 'US'" in s1_sql and "kind_code = 'A'" in s1_sql
-    assert run1[2]["date_from"] == 18800101 and run1[2]["date_to"] == 19951231
+    assert run1[2]["date_from"] == 18700101 and run1[2]["date_to"] == 19951231
     assert set(fake.calls[4][2]["ids"]) == {r.source_id for r in recs}
 
     assert [r.category for r in recs] == ["cooling", "water", "storage", "agri"]  # round robin
@@ -542,7 +544,7 @@ def test_fetch_uses_cache_table_when_configured(monkeypatch):
         assert P.BQ_TABLE not in sql
         for col in ("description_localized", "abstract_localized", "claims_localized"):
             assert col not in sql
-        assert params["date_from"] == P.DATE_FROM == 18800101 and params["date_to"] == P.DATE_TO == 19951231
+        assert params["date_from"] == P.DATE_FROM == 18700101 and params["date_to"] == P.DATE_TO == 19951231
     assert fake.calls[1][3] == 5 * 10**9
     # the same filters as the public stage 1 (deny classes, title drops, categories, cursor)
     public = P.stage1_sql(P.CATEGORIES)

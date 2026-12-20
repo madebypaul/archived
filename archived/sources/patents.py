@@ -1,4 +1,4 @@
-"""patents: expired US utility patents granted 1880-1995.
+"""patents: expired US utility patents granted 1870-1995.
 
 Live fetch
 ----------
@@ -6,7 +6,7 @@ Google Patents Public Data on BigQuery, table
 ``patents-public-data.patents.publications``, in two stages:
 
 1. metadata: ``country_code='US'``, ``kind_code='A'`` (utility), grant date
-   1880-01-01..1995-12-31, CPC allow list per category, deny classes, title
+   1870-01-01..1995-12-31, CPC allow list per category, deny classes, title
    keyword drops. Only cheap columns (number, dates, title, CPC).
 2. text, only for the candidates from stage 1: abstract + ``description_localized``
    (OCR for old patents); ``claims_localized`` only for candidates that still
@@ -84,7 +84,7 @@ from typing import Any, Protocol
 from archived.models import RawRecord
 from archived.sources.base import Source, SourceUnavailable
 
-YEAR_MIN, YEAR_MAX = 1880, 1995
+YEAR_MIN, YEAR_MAX = 1870, 1995
 BQ_TABLE = "patents-public-data.patents.publications"
 # The fetch scope on BQ_TABLE, shared by stage 1 and `archived patents build-cache`:
 # US utility grants (kind A) with a grant date in YEAR_MIN..YEAR_MAX (grant_date is
@@ -1433,6 +1433,11 @@ class PatentsSource(Source):
         how = extra.get("category_match")
         via = f"CPC {how}" if extra.get("category_from") == "cpc" else f"keyword '{how}'"
         return True, f"{rec.category} via {via}"
+
+    def outdated_drop(self, rec: RawRecord, drop_reason: str) -> bool:
+        """Dropped for its grant year when YEAR_MIN..YEAR_MAX was narrower than it is now."""
+        by_year = drop_reason.startswith("prefilter: granted ") and ", outside " in drop_reason
+        return by_year and rec.year is not None and YEAR_MIN <= rec.year <= YEAR_MAX
 
     # ---- scorer support ------------------------------------------------------
 

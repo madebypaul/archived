@@ -80,6 +80,7 @@ CREATE TABLE IF NOT EXISTS scores (
   scored_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS scores_by_project ON scores(project_id, id);
+CREATE INDEX IF NOT EXISTS projects_kept_by_year ON projects(year, source, id) WHERE drop_reason IS NULL;
 CREATE TABLE IF NOT EXISTS my_status (
   project_id INTEGER PRIMARY KEY REFERENCES projects(id),
   status TEXT NOT NULL,
@@ -359,6 +360,13 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     return project_id, False
 
 
+def recheck_project(conn: sqlite3.Connection, project_id: int, rec: RawRecord, drop_reason: str | None) -> None:
+    """Replace a stored record's drop decision with a new one (None: kept now) and refresh it."""
+    _validate_record(rec)
+    conn.execute("UPDATE projects SET drop_reason = NULL WHERE id = ?", (project_id,))
+    upsert_project(conn, rec, drop_reason=drop_reason)  # same transaction; commits
+
+
 def set_drop_reason(conn: sqlite3.Connection, project_id: int, reason: str) -> None:
     """Mark a stored project as dropped (junk). It stays in the database."""
     if not reason:
@@ -617,12 +625,20 @@ def year_notes(conn: sqlite3.Connection) -> dict[int, dict]:
         "SELECT id, extra_json FROM projects WHERE year IS NOT NULL AND extra_json LIKE '%year_approx%'"
     ).fetchall()
     for r in rows:
-        extra = _loads(r["extra_json"])
-        if isinstance(extra, dict) and extra.get("year_approx") is True:
-            text = extra.get("year_text")
-            out[int(r["id"])] = {"year_approx": True,
-                                 "year_text": str(text) if isinstance(text, (str, int)) and str(text).strip() else None}
+        note = year_note(r["extra_json"])
+        if note:
+            out[int(r["id"])] = note
     return out
+
+
+def year_note(extra_json: str | None) -> dict:
+    """The year_approx / year_text pair of one record's extra_json, or {}."""
+    extra = _loads(extra_json)
+    if not isinstance(extra, dict) or extra.get("year_approx") is not True:
+        return {}
+    text = extra.get("year_text")
+    return {"year_approx": True,
+            "year_text": str(text) if isinstance(text, (str, int)) and str(text).strip() else None}
 
 
 def count_unscored(conn: sqlite3.Connection) -> int:

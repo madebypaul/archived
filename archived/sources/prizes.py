@@ -8,8 +8,7 @@ Where the records come from (all real, nothing invented):
    It gives each problem's number, prize ("$500", "£25", "no"), status, tags,
    OEIS links and forum counts. We read this file instead of scraping
    erdosproblems.com: that site's robots.txt allows generic agents for search
-   and reference use but disallows AI agents (Claude-User and friends) and AI
-   training, and the database is the machine-readable, openly licensed form of
+   and reference use but disallows AI agents and AI training, and the database is the machine-readable, openly licensed form of
    the same data. Links still point to the real problem page,
    https://www.erdosproblems.com/<number>, built from the stored number.
 
