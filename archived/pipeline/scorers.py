@@ -39,6 +39,14 @@ DEFAULT_VERIFY_MODEL = "claude-sonnet-5-5"
 DEFAULT_OLLAMA_MODEL = "llama3.1:8b"
 DEFAULT_OLLAMA_URL = "http://localhost:11434"
 BACKENDS = ("anthropic", "claude-cli", "ollama", "none")
+# Oldest anthropic SDK known to accept output_config (structured outputs, effort) and the
+# beta `fallbacks` parameter this module sends. Older SDKs reject them with a TypeError.
+MIN_ANTHROPIC_SDK = "2.23.0"
+# claude-cli verify: one `claude -p` agent session per record. Each turn is one model
+# request and counts as one call against --max-calls (AnthropicVerifier.max_steps = 5).
+DEFAULT_VERIFY_MAX_TURNS = 5
+MIN_VERIFY_TURNS = 2  # at least one search and the final answer
+DEFAULT_VERIFY_MAX_USD = 1.0  # per-record spend cap passed to `claude -p --max-budget-usd`
 
 # Sonnet 5.5 refusal fallback (server-side, beta). "default" lets the API pick the
 # recommended fallback model per refusal category. Rejected by the Batches API.
@@ -268,6 +276,12 @@ def _anthropic_call(fn: Callable[[], Any]) -> Any:
             raise ScorerUnavailable(
                 "no Anthropic credentials: set ANTHROPIC_API_KEY in .env (or run `ant auth login`), "
                 "or pick another ARCHIVED_SCORER") from exc
+        if "unexpected keyword argument" in str(exc):  # an SDK older than this module needs
+            version = getattr(anthropic, "__version__", "unknown")
+            raise ScorerUnavailable(
+                f"the installed anthropic SDK ({version}) is too old for this request "
+                f"({' '.join(str(exc).split())[:160]}). Upgrade it: pip install -U "
+                f"'anthropic>={MIN_ANTHROPIC_SDK}'") from exc
         raise
 
 
@@ -299,7 +313,8 @@ class ClaudeCliBackend:
         self.timeout = timeout
 
     def command(self, system: str, schema: dict, *, model: str | None = None, tools: str = "",
-                output_format: str = "json", effort: str | None = None) -> list[str]:
+                output_format: str = "json", effort: str | None = None, max_turns: int | None = None,
+                max_budget_usd: float | None = None) -> list[str]:
         if not self.binary:
             raise ScorerUnavailable("the `claude` CLI is not on PATH. Install Claude Code, set "
                                     "ARCHIVED_CLAUDE_BIN, or pick another ARCHIVED_SCORER.")
@@ -309,6 +324,10 @@ class ClaudeCliBackend:
                "--strict-mcp-config", "--disable-slash-commands", "--effort", effort or self.effort]
         if tools:
             cmd += ["--allowedTools", tools, "--permission-mode", "dontAsk"]
+        if max_turns is not None:
+            cmd += ["--max-turns", str(int(max_turns))]
+        if max_budget_usd is not None:
+            cmd += ["--max-budget-usd", f"{float(max_budget_usd):.2f}"]
         if output_format == "stream-json":
             cmd.append("--verbose")
         return cmd
@@ -351,10 +370,14 @@ class ClaudeCliBackend:
         meta = {k: obj[k] for k in ("total_cost_usd", "duration_ms", "num_turns") if k in obj}
         return ModelReply(data=self._from_result(obj), model=self.model, meta=meta)
 
-    def verify_json(self, system: str, user: str, schema: dict, model: str) -> tuple[Any, list[str], dict]:
-        """One `claude -p` agent run with WebSearch only. Returns (data, urls_seen_in_results, meta)."""
+    def verify_json(self, system: str, user: str, schema: dict, model: str, *, max_turns: int | None = None,
+                    max_budget_usd: float | None = None) -> tuple[Any, list[str], dict]:
+        """One `claude -p` agent run with WebSearch only. Returns (data, urls_seen_in_results, meta).
+
+        max_turns / max_budget_usd bound the session (`--max-turns`, `--max-budget-usd`)."""
         cmd = self.command(system, schema, model=model, tools="WebSearch", output_format="stream-json",
-                           effort=_env("ARCHIVED_VERIFY_EFFORT", "medium") or "medium")
+                           effort=_env("ARCHIVED_VERIFY_EFFORT", "medium") or "medium",
+                           max_turns=max_turns, max_budget_usd=max_budget_usd)
         out = self._run(cmd, user)
         urls: list[str] = []
         final: dict | None = None
@@ -465,25 +488,51 @@ def _prize_payout(prize_usd: Any) -> int | None:
     return int(max(10, min(95, round(20 * math.log10(v) - 20))))
 
 
+def _known_bool(v: Any) -> bool | None:
+    """True / False for a real signal, None for unknown (spec: None is never False)."""
+    if v is None or (isinstance(v, str) and v.strip().lower() in ("", "unknown", "none", "null")):
+        return None
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "yes", "1")
+    return bool(v)
+
+
+def _known_int(v: Any) -> int | None:
+    if v is None or isinstance(v, bool):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return int(f) if math.isfinite(f) and f >= 0 else None
+
+
 def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str = "build") -> dict[str, Any]:
-    """A conservative scorecard from code signals only (stage "code")."""
+    """A conservative scorecard from code signals only (stage "code").
+
+    A None (or missing) signal means unknown: it moves no score and its reason says
+    "unknown", never false or 0. A prize stated in another currency counts as a
+    documented prize (no exchange rate is invented: payout is a mid score)."""
     s = signals or {}
     reasons: dict[str, str] = {}
     payout = _prize_payout(s.get("prize_usd"))
-    if payout is None:
-        payout, reasons["payout"] = 15, "no documented prize in the code signals"
-    else:
+    amount, currency = _known_int(s.get("prize_amount")), s.get("prize_currency")
+    if payout is not None:
         reasons["payout"] = "from code signal prize_usd (log scale)"
-    has_wiki = bool(s.get("has_wikipedia"))
-    try:
-        repos = int(s.get("github_repos") or 0)
-    except (TypeError, ValueError):
-        repos = 0
-    crowded = 30 + (25 if has_wiki else 0) + min(40, repos * 4)
+    elif amount and isinstance(currency, str) and currency.strip() and currency.strip().upper() != "USD":
+        payout = 50
+        reasons["payout"] = (f"documented prize of {amount:,} {currency.strip().upper()[:8]}; not converted "
+                             "to USD (no exchange rate in code), so a mid score")
+    else:
+        payout, reasons["payout"] = 15, "no documented prize in the code signals"
+    has_wiki = _known_bool(s.get("has_wikipedia"))
+    repos = _known_int(s.get("github_repos"))
+    wiki_crowd = {True: 25, False: 0, None: 10}[has_wiki]
+    crowded = 30 + wiki_crowd + (min(40, repos * 4) if repos is not None else 0)
     out = {
         "solvable_now": 30, "proof": 30, "payout": payout,
         "ownable": 30 if rec.source == "patents" else 20,
-        "recognition": 50 if has_wiki else 25,
+        "recognition": {True: 50, False: 25, None: 35}[has_wiki],
         "impact": 25,
         "crowded": min(100, crowded),
         "cost_usd": None, "difficulty": "hard",
@@ -494,13 +543,19 @@ def code_scorecard(rec: RawRecord, signals: dict[str, Any], default_payoff: str 
         "first_test": "", "physics_risk": "not assessed",
         "obvious_combination": False,
     }
+
+    def shown(v: Any) -> str:
+        return "unknown" if v is None else str(v)
+
     reasons.update({
         "solvable_now": "default: not assessed without a model",
         "proof": "default: not assessed without a model",
         "ownable": "default by source",
-        "recognition": "has_wikipedia" if has_wiki else "default: no Wikipedia signal",
+        "recognition": {True: "has_wikipedia", False: "no Wikipedia article (has_wikipedia=False)",
+                        None: "Wikipedia unknown (no has_wikipedia signal): middle default"}[has_wiki],
         "impact": "default: not assessed without a model",
-        "crowded": f"has_wikipedia={has_wiki}, github_repos={repos}",
+        "crowded": f"has_wikipedia={shown(has_wiki)}, github_repos={shown(repos)}"
+                   + (" (unknown signals add little)" if has_wiki is None or repos is None else ""),
         "difficulty": "conservative default",
     })
     out["reasons"] = reasons
@@ -608,17 +663,49 @@ class AnthropicVerifier:
         raise ScorerError("verify: the model never submitted a verification")
 
 
+def _env_number(name: str, default: float, lo: float) -> float:
+    raw = _env(name)
+    try:
+        v = float(raw) if raw not in (None, "") else default
+    except ValueError:
+        log.warning("%s=%r is not a number; using %s", name, raw, default)
+        v = default
+    return max(lo, v) if math.isfinite(v) else default
+
+
 class CliVerifier:
+    """`claude -p` with WebSearch. A session is many model turns, so every turn is charged:
+    the turn cap is reserved from the budget up front (`--max-turns`), and the turns the
+    session did not use are given back afterwards from its reported num_turns."""
+
     name = "claude-cli"
 
-    def __init__(self, model: str | None = None, backend: ClaudeCliBackend | None = None):
+    def __init__(self, model: str | None = None, backend: ClaudeCliBackend | None = None,
+                 max_turns: int | None = None, max_budget_usd: float | None = None):
         self.model = model or verify_model()
         self.backend = backend or ClaudeCliBackend(model=self.model)
+        self.max_turns = int(max_turns if max_turns is not None else
+                             _env_number("ARCHIVED_VERIFY_MAX_TURNS", DEFAULT_VERIFY_MAX_TURNS, MIN_VERIFY_TURNS))
+        self.max_budget_usd = (max_budget_usd if max_budget_usd is not None else
+                               _env_number("ARCHIVED_VERIFY_MAX_USD", DEFAULT_VERIFY_MAX_USD, 0.01))
 
-    def verify(self, system: str, user: str, tool: dict, take_call: Callable[[], bool]) -> tuple[Any, list[str], dict]:
-        if not take_call():
-            raise BudgetExhausted("max-calls reached during verify")
-        data, urls, meta = self.backend.verify_json(system, user, tool["input_schema"], self.model)
+    def verify(self, system: str, user: str, tool: dict, take_call: Callable[..., bool]) -> tuple[Any, list[str], dict]:
+        """take_call(n) reserves n calls (a pipeline Budget; its refund() returns unused turns)."""
+        remaining = getattr(take_call, "remaining", None)
+        turns = self.max_turns if remaining is None else min(self.max_turns, int(remaining))
+        if turns < MIN_VERIFY_TURNS or not take_call(turns):
+            raise BudgetExhausted(f"max-calls reached during verify (a claude -p verify needs "
+                                  f"{MIN_VERIFY_TURNS}-{self.max_turns} calls, one per turn)")
+        data, urls, meta = self.backend.verify_json(system, user, tool["input_schema"], self.model,
+                                                    max_turns=turns, max_budget_usd=self.max_budget_usd)
+        used = meta.get("num_turns")
+        if isinstance(used, int) and not isinstance(used, bool) and used >= 1:
+            refund = getattr(take_call, "refund", None)
+            if used < turns and callable(refund):
+                refund(turns - used)
+            elif used > turns and not take_call(used - turns):  # cannot happen with --max-turns
+                log.warning("claude -p used %d turns, %d reserved; budget is full", used, turns)
+        meta["turns_reserved"] = turns
         meta["model"] = self.model
         return data, urls, meta
 

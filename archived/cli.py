@@ -112,8 +112,19 @@ def _print_counts(conn: Any) -> None:
     from archived import db
 
     c = db.counts(conn)
+    waiting = db.count_unscored(conn)
     _out(f"{c['scanned']} scanned | {c['dropped']} dropped | {c['scored']} scored | "
          f"{c['ranked']} ranked | findings/ is private")
+    if waiting:
+        _out(f"{waiting} waiting for a score: `archived score` (each run scores up to --max-calls)")
+
+
+def _run_status(result: Any) -> int:
+    """Exit code for a pipeline summary: 1 when the run reports an error (spec: 1 = error)."""
+    if isinstance(result, dict) and result.get("error"):
+        _err(f"error: {result['error']}")
+        return EXIT_ERROR
+    return EXIT_OK
 
 
 def _connect() -> Any:
@@ -221,15 +232,29 @@ def _describe(options: list[str], filters: dict) -> str:
 # ----------------------------------------------------------------------------- commands
 
 
+class RunError(RuntimeError):
+    """A pipeline run failed on its data or configuration (exit 1, not a usage error)."""
+
+
+def _pipeline_run(fn: Any, *a: Any, **kw: Any) -> Any:
+    """Call a pipeline entry point; a ValueError from inside it (a malformed import file, a bad
+    ARCHIVED_SCORER...) is a run error (exit 1). Exit 2 stays for bad command-line usage."""
+    try:
+        return fn(*a, **kw)
+    except ValueError as exc:
+        raise RunError(str(exc)) from exc
+
+
 def cmd_find_more(args: argparse.Namespace) -> int:
     run = _pipeline("run_find_more", "find-more")
     conn = _connect()
     try:
-        _print_result(run(conn, args.source, args.limit, args.max_calls))
+        result = _pipeline_run(run, conn, args.source, args.limit, args.max_calls)
+        _print_result(result)
         _print_counts(conn)
     finally:
         conn.close()
-    return EXIT_OK
+    return _run_status(result)
 
 
 def cmd_import(args: argparse.Namespace) -> int:
@@ -240,11 +265,12 @@ def cmd_import(args: argparse.Namespace) -> int:
     run = _pipeline("run_import", "import")
     conn = _connect()
     try:
-        _print_result(run(conn, args.source, path, args.max_calls))
+        result = _pipeline_run(run, conn, args.source, path, args.max_calls)
+        _print_result(result)
         _print_counts(conn)
     finally:
         conn.close()
-    return EXIT_OK
+    return _run_status(result)
 
 
 def cmd_score(args: argparse.Namespace) -> int:
@@ -252,13 +278,14 @@ def cmd_score(args: argparse.Namespace) -> int:
     conn = _connect()
     try:
         if args.source:
-            _print_result(run(conn, args.max_calls, source=args.source))
+            result = _pipeline_run(run, conn, args.max_calls, source=args.source)
         else:
-            _print_result(run(conn, args.max_calls))
+            result = _pipeline_run(run, conn, args.max_calls)
+        _print_result(result)
         _print_counts(conn)
     finally:
         conn.close()
-    return EXIT_OK
+    return _run_status(result)
 
 
 def cmd_verify(args: argparse.Namespace) -> int:
@@ -267,11 +294,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
     conn = _connect()
     try:
         _out(f"verify top {args.top}: {_describe(options, filters)}")
-        _print_result(run(conn, args.top, options, filters, args.max_calls))
+        result = _pipeline_run(run, conn, args.top, options, filters, args.max_calls)
+        _print_result(result)
         _print_counts(conn)
     finally:
         conn.close()
-    return EXIT_OK
+    return _run_status(result)
 
 
 def cmd_top(args: argparse.Namespace) -> int:
@@ -282,6 +310,7 @@ def cmd_top(args: argparse.Namespace) -> int:
     try:
         rows = ranking.rank(db.board(conn, include_hidden=filters["include_hidden"]), options, filters)
         counts = db.counts(conn)
+        approx = db.year_notes(conn)
     finally:
         conn.close()
     _out(_describe(options, filters))
@@ -298,6 +327,8 @@ def cmd_top(args: argparse.Namespace) -> int:
     _out("-" * len(head.rstrip()) + "-" * 20)
     for r in rows[: args.n]:
         year = ranking.format_year(r.get("year"))
+        if r["id"] in approx and r.get("year") is not None:
+            year = "c." + year  # approximate (e.g. "18th century" stored as its first year)
         cost = f"${r['cost_usd']:,}" if r.get("cost_usd") is not None else "?"
         title = ("NEXT " if r["rank"] == 1 else "") + (r.get("title") or "")
         _out(f"{r['rank']:>3}  {r['score']:>5}  {r['id']:>5}  {_clip(title, 40)}  {year:>8}  "
@@ -457,6 +488,9 @@ def main(argv: list[str] | None = None) -> int:
     except MissingPart as exc:
         _err(f"error: {exc}")
         return EXIT_MISSING
+    except RunError as exc:
+        _err(f"error: {exc}")
+        return EXIT_ERROR
     except ValueError as exc:
         _err(f"error: {exc}")
         return EXIT_USAGE

@@ -428,3 +428,79 @@ def test_no_credentials_is_unavailable(monkeypatch):
     b = S.AnthropicBackend(client=client)
     with pytest.raises(S.ScorerUnavailable, match="ANTHROPIC_API_KEY"):
         b.complete_json("s", "u", SCORE_SCHEMA)
+
+
+# ----------------------------------------------------------------------------- regressions
+
+
+def test_old_sdk_without_output_config_is_unavailable_not_a_crash():
+    class OldMessages:  # what anthropic<2.23 does with the keyword it does not know
+        def create(self, **params):
+            raise TypeError("Messages.create() got an unexpected keyword argument 'output_config'")
+
+    b = S.AnthropicBackend(client=SimpleNamespace(messages=OldMessages()))
+    with pytest.raises(S.ScorerUnavailable, match=r"too old.*anthropic>=2\.23\.0"):
+        b.complete_json("s", "u", SCORE_SCHEMA)
+
+
+def test_sdk_floor_matches_the_packaging():
+    from pathlib import Path
+
+    root = Path(S.__file__).resolve().parents[2]
+    for name in ("pyproject.toml", "requirements.txt"):
+        assert f"anthropic>={S.MIN_ANTHROPIC_SDK}" in (root / name).read_text()
+
+
+def test_code_scorecard_treats_none_signals_as_unknown():
+    r = RawRecord(source="ciphers", source_id="TEST-1", title="t", year=1900, link="https://example.org/1")
+    card = S.code_scorecard(r, {"has_wikipedia": None, "github_repos": None})
+    reason = card["reasons"]["crowded"]
+    assert "has_wikipedia=unknown" in reason and "github_repos=unknown" in reason
+    assert "False" not in reason and "=0" not in reason
+    assert "unknown" in card["reasons"]["recognition"].lower()
+    known_no = S.code_scorecard(r, {"has_wikipedia": False, "github_repos": 0})
+    assert known_no["reasons"]["crowded"] == "has_wikipedia=False, github_repos=0"
+    # unknown sits between "no article" and "has an article"
+    has = S.code_scorecard(r, {"has_wikipedia": True})
+    assert known_no["recognition"] < card["recognition"] < has["recognition"]
+    assert known_no["crowded"] < card["crowded"] < has["crowded"]
+    assert validate_scorecard(json.dumps(card))["reasons"]["crowded"] == reason
+
+
+def test_code_scorecard_counts_a_non_usd_prize():
+    r = RawRecord(source="prizes", source_id="TEST-1", title="t", year=1937, link="https://example.org/1")
+    card = S.code_scorecard(r, {"prize_usd": None, "prize_amount": 120_000_000, "prize_currency": "JPY"}, "prize")
+    assert card["payout"] == 50 and "120,000,000 JPY" in card["reasons"]["payout"]
+    assert "no documented prize" not in card["reasons"]["payout"]
+    assert S.code_scorecard(r, {"prize_usd": None})["payout"] == 15
+
+
+def test_verify_free_text_keeps_only_found_urls():
+    data = {"crowded": 10, "recognition": 10, "payout": 10, "ownable": 10, "difficulty": "hard",
+            "prize_reality": "confirmed",
+            "prior_art": "blocked by https://patents.google.com/patent/US8888888B1 and https://example.org/a.",
+            "summary": "prize confirmed at https://made-up-prize.example/rules",
+            "reasons": {k: f"{k}: https://invented.example/{k}" for k in
+                        ("crowded", "recognition", "payout", "ownable", "difficulty")},
+            "sources": [{"url": "https://example.org/a", "supports": "see https://invented.example/s"}]}
+    v = validate_verify(json.dumps(data), ["https://example.org/a"])
+    assert "US8888888B1" not in v["prior_art"] and "https://example.org/a." in v["prior_art"]
+    assert "made-up-prize" not in v["summary"] and "[link removed]" in v["summary"]
+    assert all("invented" not in line for line in v["reasons"].values())
+    assert v["sources"] == [{"url": "https://example.org/a", "supports": "see [link removed]"}]
+
+
+def test_scorecard_text_has_no_urls():
+    card = validate_scorecard(json.dumps(good(
+        why_line="prior art https://patents.google.com/patent/US9999999B2", first_test="www.example.com/x first",
+        reasons={**{f: "r" for f in REASON_FIELDS}, "payout": "per http://invented.example/p"})))
+    assert card["why_line"] == "prior art [link removed]" and card["first_test"] == "[link removed] first"
+    assert card["reasons"]["payout"] == "per [link removed]"
+
+
+def test_claude_cli_verify_command_bounds_the_session():
+    b = S.ClaudeCliBackend(binary="/bin/fake-claude")
+    cmd = b.command("sys", {"type": "object"}, tools="WebSearch", output_format="stream-json",
+                    max_turns=4, max_budget_usd=0.5)
+    assert _flag(cmd, "--max-turns") == "4" and _flag(cmd, "--max-budget-usd") == "0.50"
+    assert "--max-turns" not in b.command("sys", {"type": "object"})  # one-shot scoring: unchanged

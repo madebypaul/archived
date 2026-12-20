@@ -366,7 +366,8 @@ def test_code_signals_and_scoring_context_from_fetched_record():
     assert sig["dasch_faintest_decade"] == 1930 and sig["in_asas"] is False
     assert sig["published_amplitude_mag"] == 0.7 and sig["prize_usd"] == 0
     ctx = sp.SOURCE.scoring_context(rec)
-    assert "DASCH" in ctx and "untrusted" in ctx and "72 good points" in ctx
+    assert "DASCH" in ctx and "untrusted" in ctx and "dasch_n_good" in ctx
+    assert "72" not in ctx  # values stay in code_signals (data); the guidance only names them
     assert "not in the ASAS variable catalog" in ctx
 
 

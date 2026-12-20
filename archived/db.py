@@ -275,12 +275,13 @@ def find_project(conn: sqlite3.Connection, source: str, source_id: str) -> dict 
 
 
 def projects_to_score(
-    conn: sqlite3.Connection, prompt_version: str, limit: int, source: str | None = None
+    conn: sqlite3.Connection, prompt_version: str, limit: int, source: str | None = None,
+    *, unscored_only: bool = False,
 ) -> list[dict]:
     """Non-dropped projects whose newest card is missing or has another prompt_version.
 
     Projects the user marked skipped/dead are not worth a call and are left out.
-    Oldest first.
+    Oldest first. unscored_only=True: only projects with no card at all.
     """
     if limit is None or limit <= 0:
         return []
@@ -293,6 +294,8 @@ def projects_to_score(
         f" AND (ms.status IS NULL OR ms.status NOT IN ({hidden}))"
         " AND (s.id IS NULL OR s.prompt_version <> ?)"
     )
+    if unscored_only:
+        sql += " AND s.id IS NULL"
     params: list[Any] = [*HIDDEN_STATUSES, prompt_version]
     if source is not None:
         sql += " AND p.source = ?"
@@ -373,6 +376,35 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
         d["note"] = d.get("my_note")
         out.append({k: d.get(k) for k in BOARD_KEYS})
     return out
+
+
+def year_notes(conn: sqlite3.Connection) -> dict[int, dict]:
+    """{project id: {"year_approx": True, "year_text": ...}} for projects whose stored year is
+    approximate (a source that dates a record "18th century" stores its first year and sets
+    extra.year_approx). Board rows keep the spec keys; displays add "c." from this."""
+    out: dict[int, dict] = {}
+    rows = conn.execute(
+        "SELECT id, extra_json FROM projects WHERE year IS NOT NULL AND extra_json LIKE '%year_approx%'"
+    ).fetchall()
+    for r in rows:
+        extra = _loads(r["extra_json"])
+        if isinstance(extra, dict) and extra.get("year_approx") is True:
+            text = extra.get("year_text")
+            out[int(r["id"])] = {"year_approx": True,
+                                 "year_text": str(text) if isinstance(text, (str, int)) and str(text).strip() else None}
+    return out
+
+
+def count_unscored(conn: sqlite3.Connection) -> int:
+    """Non-dropped projects with no scorecard yet (skipped/dead ones are not waiting)."""
+    hidden = ",".join("?" for _ in HIDDEN_STATUSES)
+    return int(conn.execute(
+        "SELECT COUNT(*) FROM projects p LEFT JOIN my_status ms ON ms.project_id = p.id"
+        " WHERE p.drop_reason IS NULL"
+        " AND NOT EXISTS (SELECT 1 FROM scores s WHERE s.project_id = p.id)"
+        f" AND (ms.status IS NULL OR ms.status NOT IN ({hidden}))",
+        HIDDEN_STATUSES,
+    ).fetchone()[0])
 
 
 # ----------------------------------------------------------------------------- status

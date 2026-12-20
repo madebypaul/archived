@@ -106,13 +106,38 @@ def test_untrusted_excerpt_is_fenced_and_cleaned(conn):
 
 def test_evidence_links_only_http(conn):
     pid = add(conn, stage="verified", evidence={
-        "sources": ["https://example.org/prior-art", "javascript:alert(1)"],
+        "verify": {"sources": [{"url": "https://example.org/prior-art", "supports": "prior art"},
+                               {"url": "javascript:alert(1)", "supports": "x"}]},
         "crowded": {"reason": "two GitHub repos"},
     })
     _, md = brief.build_brief(conn, pid)
-    assert "- <https://example.org/prior-art>" in md
+    assert "- <https://example.org/prior-art>: prior art" in md
     assert "<javascript:" not in md
     assert "two GitHub repos" in md
+
+
+def test_only_verified_urls_are_listed_as_evidence(conn):
+    """A URL a model wrote in free text (reasons, prior_art, summary, why_line) is never listed as
+    something the pipeline found; only verify.sources (checked against the searches) are."""
+    pid = add(conn, stage="verified",
+              why_line="see https://patents.google.com/patent/US9999999B2 for prior art",
+              first_test="read https://invented.example/test",
+              evidence={
+                  "reasons": {"payout": "per https://invented.example/payout"},
+                  "code_signals": {"wikipedia_url": "https://en.wikipedia.org/wiki/Test", "n": 1},
+                  "verify": {"prior_art": "blocked by https://patents.google.com/patent/US8888888B1",
+                             "summary": "prize confirmed at https://made-up-prize.example/rules",
+                             "sources": [{"url": "https://real.example/found", "supports": "found it"}]},
+              })
+    _, md = brief.build_brief(conn, pid)
+    links = md[md.index("### Evidence links"):md.index("### Raw evidence")]
+    assert "<https://real.example/found>" in links
+    assert "wikipedia_url: <https://en.wikipedia.org/wiki/Test>" in links
+    for fake in ("made-up-prize.example", "US8888888B1", "US9999999B2", "invented.example"):
+        assert fake not in links
+    assert "US9999999B2" not in md.split("### Raw evidence")[0]  # the WHY line is defanged
+    assert "[unverified link removed]" in md
+    assert "<https://invented.example" not in md
 
 
 def test_obvious_combination_flag(conn):
@@ -167,3 +192,19 @@ def test_export_starred(conn, tmp_path):
 def test_export_starred_empty(conn):
     md = brief.export_starred(conn).read_text()
     assert "Nothing starred yet" in md
+
+
+def test_approximate_years_are_shown_as_approximate(conn):
+    pid, _ = db.upsert_project(conn, RawRecord(
+        source="ciphers", source_id="TEST-77", title="Approximate inscription", year=1700,
+        link="https://example.org/test/77", extra={"year_approx": True, "year_text": "18th-century inscriptions"}))
+    _, md = brief.build_brief(conn, pid)
+    assert "- Year: c. 1700 (approximate; the source says: 18th-century inscriptions)" in md
+    pid2 = add(conn, 2)
+    assert "- Year: 1930\n" in brief.build_brief(conn, pid2)[1]
+    db.save_score(conn, ScoreCard(project_id=pid, solvable_now=1, proof=1, payout=1, ownable=1, recognition=1,
+                                  impact=1, crowded=1, cost_usd=None, difficulty="hard", payoff="name it",
+                                  why_it_died="UNKNOWN", what_changed="", why_line="w", first_test="",
+                                  physics_risk="", stage="llm"))
+    db.set_status(conn, pid, "starred")
+    assert "year c. 1700 (approximate" in brief.render_starred(brief.starred_rows(conn))

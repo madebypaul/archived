@@ -7,6 +7,7 @@ to requests addressed to 127.0.0.1 / localhost (a DNS-rebinding guard).
     GET  /api/counts
     POST /api/status              {id, status, note?}
     POST /api/find-more           {source?, limit?, max_calls?} -> 202 {job}; one job at a time
+    POST /api/score               {source?, max_calls?} -> 202 {job} (extra: score the backlog)
     GET  /api/jobs                recent jobs, newest first (extra: lets a reloaded page resume)
     GET  /api/jobs/{id}           job progress / result
     GET  /api/brief/{id}          writes findings/briefs/<id>-<slug>.md, returns the markdown
@@ -22,9 +23,11 @@ marks cross-site or same-site (another local port); POSTs must be JSON and, when
 Origin is sent, same-origin. Every request opens its own SQLite connection (WAL), and the
 find-more job opens its own in its worker thread.
 
-Board rows carry one extra key, `cheapness`, computed by ranking.cheapness() so the
+Board rows carry extra keys: `cheapness`, computed by ranking.cheapness() so the
 browser ranks with exactly the float Python uses (V8's Math.log10 and CPython's
-math.log10 differ in the last bit for a few costs). ranking.py ignores that key.
+math.log10 differ in the last bit for a few costs; ranking.py ignores that key), and,
+for approximate dates ("18th century" stored as 1700), `year_approx` and `year_text`.
+/api/counts adds `unscored` (records waiting for a first scorecard).
 """
 
 from __future__ import annotations
@@ -69,6 +72,9 @@ def _now() -> str:
 # ----------------------------------------------------------------------------- pipeline
 
 
+_ACTION = {"run_find_more": "FIND MORE", "run_score": "SCORE"}
+
+
 class PipelineMissing(RuntimeError):
     """archived.pipeline (or one of its dependencies) is not available."""
 
@@ -81,7 +87,7 @@ def load_pipeline_fn(name: str = "run_find_more", module: str = PIPELINE_MODULE)
         missing = exc.name or ""
         if not missing or missing == module or missing.startswith(module + ".") or module.startswith(missing + "."):
             raise PipelineMissing(
-                f"{module} is not built yet, so FIND MORE cannot run from the board. "
+                f"{module} is not built yet, so {_ACTION.get(name, name)} cannot run from the board. "
                 "The board, statuses, briefs and the starred export still work."
             ) from exc
         raise PipelineMissing(
@@ -89,10 +95,10 @@ def load_pipeline_fn(name: str = "run_find_more", module: str = PIPELINE_MODULE)
             f"Install it (pip install {missing.split('.')[0]}) and restart `archived serve`."
         ) from exc
     except ImportError as exc:
-        raise PipelineMissing(f"{module} failed to import ({exc}); FIND MORE is unavailable.") from exc
+        raise PipelineMissing(f"{module} failed to import ({exc}); {_ACTION.get(name, name)} is unavailable.") from exc
     fn = getattr(mod, name, None)
     if not callable(fn):
-        raise PipelineMissing(f"{module} has no {name}() yet, so FIND MORE cannot run from the board.")
+        raise PipelineMissing(f"{module} has no {name}() yet, so {_ACTION.get(name, name)} cannot run from the board.")
     return fn
 
 
@@ -184,7 +190,8 @@ class Jobs:
             t.join(timeout)
 
 
-def _run_job(jobs: Jobs, job_id: str, fn: Callable[..., Any], params: dict, db_path: Path | None) -> None:
+def _run_job(jobs: Jobs, job_id: str, fn: Callable[..., Any], params: dict, db_path: Path | None,
+             kind: str = "find-more") -> None:
     jobs.update(job_id, status="running", started_at=_now())
     conn = None
     try:
@@ -192,7 +199,12 @@ def _run_job(jobs: Jobs, job_id: str, fn: Callable[..., Any], params: dict, db_p
         kwargs: dict[str, Any] = {}
         if _accepts_progress(fn):
             kwargs["progress"] = lambda summary: jobs.update(job_id, progress=_jsonable(summary))
-        result = fn(conn, params["source"], params["limit"], params["max_calls"], **kwargs)
+        if kind == "score":  # run_score(conn, max_calls, *, source=None, progress=None)
+            if params.get("source"):
+                kwargs["source"] = params["source"]
+            result = fn(conn, params["max_calls"], **kwargs)
+        else:
+            result = fn(conn, params["source"], params["limit"], params["max_calls"], **kwargs)
         result = _jsonable(result)
         progress = result if isinstance(result, dict) else {}
         jobs.update(job_id, status="done", result=result, finished_at=_now(),
@@ -204,7 +216,7 @@ def _run_job(jobs: Jobs, job_id: str, fn: Callable[..., Any], params: dict, db_p
         elif isinstance(exc, ValueError):
             message = str(exc)
         else:
-            log.exception("find-more job %s failed", job_id)
+            log.exception("%s job %s failed", kind, job_id)
             message = f"{type(exc).__name__}: {exc}"
         jobs.update(job_id, status="error", error=message, finished_at=_now())
     finally:
@@ -224,6 +236,11 @@ class StatusIn(BaseModel):
 class FindMoreIn(BaseModel):
     source: str | None = None
     limit: int = Field(default=100, ge=1, le=MAX_FIND_LIMIT)
+    max_calls: int = Field(default=config.DEFAULT_MAX_CALLS, ge=0)
+
+
+class ScoreIn(BaseModel):
+    source: str | None = None
     max_calls: int = Field(default=config.DEFAULT_MAX_CALLS, ge=0)
 
 
@@ -328,10 +345,15 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
         conn = connect()
         try:
             rows = db.board(conn, include_hidden=include_hidden)
+            approx = db.year_notes(conn)
         finally:
             conn.close()
         for r in rows:
             r["cheapness"] = ranking.cheapness(r.get("cost_usd"))
+            note = approx.get(r["id"])
+            if note and r.get("year") is not None:
+                r["year_approx"] = True
+                r["year_text"] = note.get("year_text")
         return rows
 
     @app.get("/api/weights")
@@ -347,7 +369,7 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
     def api_counts() -> dict:
         conn = connect()
         try:
-            return db.counts(conn)
+            return {**db.counts(conn), "unscored": db.count_unscored(conn)}
         finally:
             conn.close()
 
@@ -384,6 +406,28 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
             return JSONResponse({"detail": "a find-more job is already running", "job": jobs.active()},
                                 status_code=409)
         jobs.start(job["id"], lambda: _run_job(jobs, job["id"], fn, params, app.state.db_path))
+        return jobs.get(job["id"])
+
+    @app.post("/api/score", status_code=202)
+    def api_score(body: ScoreIn | None = None) -> Any:
+        """Score records still waiting for a card (the backlog find-more leaves past --max-calls)."""
+        body = body or ScoreIn()
+        source = None
+        if body.source not in (None, "", "all"):
+            try:
+                source = ranking.normalize_source(body.source)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+        try:
+            fn = load_pipeline_fn("run_score", pipeline_module)
+        except PipelineMissing as exc:
+            raise HTTPException(503, str(exc)) from None
+        params = {"source": source, "max_calls": body.max_calls}
+        job = jobs.create("score", params)
+        if job is None:
+            return JSONResponse({"detail": "another job is already running", "job": jobs.active()},
+                                status_code=409)
+        jobs.start(job["id"], lambda: _run_job(jobs, job["id"], fn, params, app.state.db_path, kind="score"))
         return jobs.get(job["id"])
 
     @app.get("/api/jobs")

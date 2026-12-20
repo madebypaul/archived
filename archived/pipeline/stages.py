@@ -9,6 +9,14 @@ Every run gets a row in `runs`; every model call is recorded there BEFORE it is 
 and the run stops making calls at --max-calls (all stages share one budget).
 Nothing re-runs: re-seen records skip stages 0-1, and stage 2 only takes records
 whose newest card lacks the current PROMPT_VERSION.
+
+Stage 2 works through a queue, oldest record first, so nothing is starved: find-more
+and import spend their calls on records that have no card yet (the backlog from earlier
+runs first, then what they just fetched), `score` also re-scores outdated cards.
+A record the model refused, or whose output stayed invalid, gets a failure marker
+(the `_pipeline` state row, keyed to PROMPT_VERSION + model): it goes to the back of
+the queue and, refused once or invalid MAX_SCORE_ATTEMPTS times, is skipped until the
+prompt version or the model changes. A re-scored record keeps its web verification.
 """
 
 from __future__ import annotations
@@ -40,6 +48,8 @@ Progress = Callable[[dict], None] | None
 BATCH_THRESHOLD = 100  # more records than this in one score pass -> Message Batches (anthropic only)
 PIPELINE_STATE = "_pipeline"  # source_state row holding pending batches
 MAX_FAILS_IN_A_ROW = 3  # stop a stage when the backend keeps failing (network down, quota...)
+MAX_SCORE_ATTEMPTS = 3  # runs in a row with invalid output before a record is skipped
+SCORE_FAILURES = "score_failures"  # key in the _pipeline state row
 ALL = 1_000_000
 
 
@@ -312,6 +322,107 @@ def _pending_project_ids(conn: sqlite3.Connection) -> set[int]:
     return ids
 
 
+def _failures(conn: sqlite3.Connection) -> dict[str, dict]:
+    f = db.get_source_state(conn, PIPELINE_STATE).get(SCORE_FAILURES)
+    return {k: v for k, v in f.items() if isinstance(v, dict)} if isinstance(f, dict) else {}
+
+
+def _set_failures(conn: sqlite3.Connection, failures: dict[str, dict]) -> None:
+    state = db.get_source_state(conn, PIPELINE_STATE)
+    # markers for an older prompt version are void: drop them while writing
+    state[SCORE_FAILURES] = {k: v for k, v in failures.items() if v.get("prompt_version") == PROMPT_VERSION}
+    db.set_source_state(conn, PIPELINE_STATE, state)
+
+
+def _note_failure(conn: sqlite3.Connection, project_id: int, kind: str, error: Any, model: str) -> None:
+    """kind: "refused" (skip from now on), "invalid" (skip after MAX_SCORE_ATTEMPTS), "error" (defer)."""
+    failures = _failures(conn)
+    key = str(project_id)
+    prev = failures.get(key) or {}
+    same = prev.get("prompt_version") == PROMPT_VERSION and prev.get("model") == model
+    failures[key] = {"prompt_version": PROMPT_VERSION, "model": model, "kind": kind,
+                     "attempts": (int(prev.get("attempts") or 0) if same else 0) + 1,
+                     "last_error": clean_line(error, 200), "at": db.now()}
+    _set_failures(conn, failures)
+
+
+def _clear_failure(conn: sqlite3.Connection, project_id: int) -> None:
+    failures = _failures(conn)
+    if failures.pop(str(project_id), None) is not None:
+        _set_failures(conn, failures)
+
+
+def _failure_verdict(marker: dict | None, model: str) -> str:
+    """"ok" (no current marker), "defer" (try after everything else) or "skip"."""
+    if not marker or marker.get("prompt_version") != PROMPT_VERSION or marker.get("model") != model:
+        return "ok"
+    if marker.get("kind") == "refused":
+        return "skip"
+    if marker.get("kind") == "invalid" and int(marker.get("attempts") or 0) >= MAX_SCORE_ATTEMPTS:
+        return "skip"
+    return "defer"
+
+
+def _score_queue(conn: sqlite3.Connection, backend: Any, want: int, source: str | None,
+                 unscored_only: bool) -> tuple[list[dict], dict[str, Any]]:
+    """Up to `want` records for stage 2: oldest first, records that failed before last,
+    refused / repeatedly invalid ones skipped, records waiting in a Message Batch left out."""
+    pending = _pending_project_ids(conn)
+    failures = _failures(conn)
+    model = str(getattr(backend, "model", "") or "")
+    window = max(0, want) + len(pending) + len(failures) + 1
+    fresh: list[dict] = []
+    deferred: list[dict] = []
+    skipped = 0
+    for p in db.projects_to_score(conn, PROMPT_VERSION, window, source, unscored_only=unscored_only):
+        if p["id"] in pending:
+            continue
+        verdict = _failure_verdict(failures.get(str(p["id"])), model)
+        if verdict == "skip":
+            skipped += 1
+        else:
+            (deferred if verdict == "defer" else fresh).append(p)
+    queue = fresh + deferred
+    info: dict[str, Any] = {"more_waiting": len(queue) > want}
+    if skipped:
+        info["skipped_after_failures"] = skipped
+    return queue[: max(0, want)], info
+
+
+def _unscored_for_code(conn: sqlite3.Connection, source: str | None) -> list[dict]:
+    """Code-only scoring (free): every record with no card at all."""
+    return db.projects_to_score(conn, CODE_VERSION, ALL, source, unscored_only=True)
+
+
+def _keep_verification(conn: sqlite3.Connection, card: ScoreCard) -> ScoreCard:
+    """A new scorecard for a record whose newest card is web-verified keeps the verified
+    fields (crowded, recognition, payout, ownable, difficulty) and the verify evidence,
+    so re-scoring never undoes a verification or makes `verify` pay for it again."""
+    latest = db.latest_score(conn, card.project_id)
+    if not latest or latest.get("stage") != "verified":
+        return card
+    old_ev = latest.get("evidence") or {}
+    ver = old_ev.get("verify")
+    if not isinstance(ver, dict):
+        return card
+    for f in VERIFY_FIELDS:
+        setattr(card, f, latest[f])
+    card.difficulty = latest["difficulty"]
+    reasons = dict(card.evidence.get("reasons") or {})
+    old_reasons = old_ev.get("reasons") if isinstance(old_ev.get("reasons"), dict) else {}
+    for f in (*VERIFY_FIELDS, "difficulty"):
+        if isinstance(old_reasons.get(f), str):
+            reasons[f] = old_reasons[f]
+    card.evidence = {**card.evidence, "reasons": reasons, "verify": {**ver, "kept_after_rescore": True}}
+    card.stage = "verified"
+    return card
+
+
+def _save_scored(conn: sqlite3.Connection, card: ScoreCard) -> None:
+    db.save_score(conn, _keep_verification(conn, card))
+    _clear_failure(conn, card.project_id)
+
+
 def _evidence(fields: dict, signals: dict, scorer: str, flags: list[str], extra: dict | None,
               meta: dict | None = None) -> dict:
     ev: dict[str, Any] = {"reasons": fields["reasons"], "code_signals": signals, "scorer": scorer}
@@ -353,6 +464,7 @@ def _score_projects(conn: sqlite3.Connection, projects: list[dict], budget: Budg
         _emit(progress, summary, budget)
         return
     fails = 0
+    model = str(getattr(backend, "model", "") or "")
     for i, project in enumerate(projects):
         rec, src, signals, flags, user = _prepare(conn, project, cache)
         try:
@@ -363,6 +475,7 @@ def _score_projects(conn: sqlite3.Connection, projects: list[dict], budget: Budg
             break
         except S.Refused as exc:
             _bump(summary, "refused")
+            _note_failure(conn, project["id"], "refused", exc, model)
             log.warning("%s:%s not scored: %s", rec.source, rec.source_id, exc)
             continue
         except S.ScorerUnavailable as exc:
@@ -371,6 +484,7 @@ def _score_projects(conn: sqlite3.Connection, projects: list[dict], budget: Budg
             break
         except CallFailed as exc:
             _note_error(summary, f"{rec.source}:{rec.source_id}: {exc}")
+            _note_failure(conn, project["id"], "error" if exc.transport else "invalid", exc, model)
             log.warning("skipped %s:%s after a retry: %s", rec.source, rec.source_id, exc)
             fails = fails + 1 if exc.transport else 0
             if fails >= MAX_FAILS_IN_A_ROW:
@@ -379,10 +493,10 @@ def _score_projects(conn: sqlite3.Connection, projects: list[dict], budget: Budg
                 break
             continue
         fails = 0
-        db.save_score(conn, _card(project["id"], fields, model=reply.model, stage=backend.stage,
-                                  prompt_version=PROMPT_VERSION,
-                                  evidence=_evidence(fields, signals, backend.name, flags,
-                                                     notes.get(project["id"]), reply.meta)))
+        _save_scored(conn, _card(project["id"], fields, model=reply.model, stage=backend.stage,
+                                 prompt_version=PROMPT_VERSION,
+                                 evidence=_evidence(fields, signals, backend.name, flags,
+                                                    notes.get(project["id"]), reply.meta)))
         _bump(summary, "scored")
         _emit(progress, summary, budget)
 
@@ -467,13 +581,17 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
         if fields is None:
             if isinstance(res, S.Refused):
                 _bump(summary, "refused")
+                _note_failure(conn, pid, "refused", res, backend.model)
             else:
                 _note_error(summary, f"batch item {cid}: {res}")
+                if isinstance(res, (InvalidOutput, CallFailed)):
+                    kind = "error" if isinstance(res, CallFailed) and res.transport else "invalid"
+                    _note_failure(conn, pid, kind, res, backend.model)
             continue
-        db.save_score(conn, _card(pid, fields, model=reply.model, stage="llm",
-                                  prompt_version=pending.get("prompt_version") or PROMPT_VERSION,
-                                  evidence=_evidence(fields, item.get("signals") or {}, "anthropic-batch",
-                                                     item.get("flags") or [], item.get("junk"))))
+        _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm",
+                                 prompt_version=pending.get("prompt_version") or PROMPT_VERSION,
+                                 evidence=_evidence(fields, item.get("signals") or {}, "anthropic-batch",
+                                                    item.get("flags") or [], item.get("junk"))))
         _bump(summary, "scored")
     _set_pending_batches(conn, [b for b in _pending_batches(conn) if b.get("id") != pending["id"]])
 
@@ -546,14 +664,31 @@ def run_find_more(conn: sqlite3.Connection, source: str | None = None, limit: in
             summary["unavailable"] = unavailable
             if len(unavailable) == len(sources):
                 raise SourceUnavailable("; ".join(f"{k}: {v}" for k, v in unavailable.items()))
-        projects = [p for p in (db.get_project(conn, i) for i in kept) if p and p.get("drop_reason") is None]
-        _score_projects(conn, projects, budget, summary, progress, notes)
+        summary["new_kept"] = len(kept)
+        _score_backlog(conn, source, budget, summary, progress, notes)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:
         _finish(summary, budget)
         raise
     return _finish(summary, budget)
+
+
+def _score_backlog(conn: sqlite3.Connection, source: str | None, budget: Budget, summary: dict,
+                   progress: Progress, notes: dict[int, dict]) -> None:
+    """Stage 2 for find-more / import: every record with no card yet, oldest first (what
+    earlier runs left over, then what this run fetched), up to the run's calls."""
+    backend = S.get_scorer()
+    if backend is None:
+        projects = _unscored_for_code(conn, source)
+    else:
+        projects, info = _score_queue(conn, backend, budget.remaining, source, unscored_only=True)
+        summary.update(info)
+    summary["to_score"] = len(projects)
+    _score_projects(conn, projects, budget, summary, progress, notes, backend=backend)
+    summary["unscored_left"] = db.count_unscored(conn)  # `archived score` (or SCORE on the board) takes the rest
+    if summary.get("more_waiting") and budget.remaining == 0:
+        summary.setdefault("stopped", "max-calls reached")
 
 
 def run_import(conn: sqlite3.Connection, source: str, path: str | Path,
@@ -567,8 +702,8 @@ def run_import(conn: sqlite3.Connection, source: str, path: str | Path,
         src = get_source(source)
         records = list(src.import_file(path) or [])
         ids, notes = _ingest(conn, src, records, budget, summary, progress)
-        projects = [p for p in (db.get_project(conn, i) for i in ids) if p and p.get("drop_reason") is None]
-        _score_projects(conn, projects, budget, summary, progress, notes)
+        summary["new_kept"] = len(ids)
+        _score_backlog(conn, source, budget, summary, progress, notes)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:
@@ -585,18 +720,14 @@ def run_score(conn: sqlite3.Connection, max_calls: int = config.DEFAULT_MAX_CALL
     try:
         backend = S.get_scorer()
         if backend is None:
-            projects = [p for p in db.projects_to_score(conn, CODE_VERSION, ALL, source)
-                        if db.latest_score(conn, p["id"]) is None]
+            projects = _unscored_for_code(conn, source)
         else:
             _collect_pending(conn, backend, budget, summary)
-            pending = _pending_project_ids(conn)
-            want = budget.remaining
-            candidates = [p for p in db.projects_to_score(conn, PROMPT_VERSION, want + len(pending) + 1, source)
-                          if p["id"] not in pending]
-            projects = candidates[:want]
-            summary["more_waiting"] = len(candidates) > want  # run `archived score` again for the rest
+            projects, info = _score_queue(conn, backend, budget.remaining, source, unscored_only=False)
+            summary.update(info)  # more_waiting: run `archived score` again for the rest
         summary["to_score"] = len(projects)
         _score_projects(conn, projects, budget, summary, progress, backend=backend)
+        summary["unscored_left"] = db.count_unscored(conn)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:
@@ -660,7 +791,7 @@ def run_verify(conn: sqlite3.Connection, top: int = 10, options: Any = None, fil
             last: Exception | None = None
             for _attempt in range(2):  # invalid output or a failed call: retry once
                 try:
-                    data, urls, meta = verifier.verify(VERIFY_SYSTEM, user, VERIFY_TOOL, budget.take)
+                    data, urls, meta = verifier.verify(VERIFY_SYSTEM, user, VERIFY_TOOL, budget)
                     result = (validate_verify(data, urls), meta)
                     break
                 except S.Refused as exc:

@@ -40,14 +40,15 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
   `ARCHIVED_VERIFY_EFFORT` (medium), `ARCHIVED_CLAUDE_BIN`, `ARCHIVED_BATCH`
   (auto|off), `ARCHIVED_BATCH_MAX_WAIT` (3600 s), `ARCHIVED_PATENT_CATEGORIES`,
   `ARCHIVED_WIKI_MIN_INTERVAL` (6.5 s), `ARCHIVED_DECODE_MIN_INTERVAL` (3 s),
-  `DASCHLAB_API_KEY`.
+  `ARCHIVED_VERIFY_MAX_TURNS` (5, claude-cli verify), `ARCHIVED_VERIFY_MAX_USD`
+  (1.00 per record, claude-cli verify), `DASCHLAB_API_KEY`.
 
 ## Scorer setup (`ARCHIVED_SCORER`)
 
 | backend | what it uses | setup |
 |---|---|---|
 | `claude-cli` | your **Claude subscription** through the `claude` CLI (`claude -p --model claude-haiku-5-5 --output-format json`, all tools off, nothing saved) | install Claude Code and log in once (`claude`); set `ARCHIVED_CLAUDE_BIN` if it is not on PATH |
-| `anthropic` | the official `anthropic` SDK; Message Batches for runs over 100 records | run `ant auth login`, or set `ANTHROPIC_API_KEY` |
+| `anthropic` | the official `anthropic` SDK (2.23.0 or newer); Message Batches for runs over 100 records | run `ant auth login`, or set `ANTHROPIC_API_KEY` |
 | `ollama` | a local model at `OLLAMA_URL` (`/api/chat`, JSON schema) | optional: `ollama pull llama3.1:8b` |
 | `none` | code-only cards from code signals, conservative defaults | nothing; the board works with no AI |
 
@@ -57,6 +58,9 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
   answers, only for borderline records.
 - `archived verify` needs web search: `anthropic` or `claude-cli` only.
 - Every model call counts toward `--max-calls` (default 25 per run, all stages).
+  A `claude-cli` verify is one agent session per record: each of its turns counts.
+  The session gets `--max-turns` (at most `ARCHIVED_VERIFY_MAX_TURNS`, never more than
+  the calls left) and `--max-budget-usd`; turns it did not use are given back.
 
 ## BigQuery setup (patents live fetch)
 
@@ -78,7 +82,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 ```
 archived find-more [--source S] [--limit 100] [--max-calls 25]   fetch new records -> stages 0-2
 archived import --source S FILE [--max-calls 25]                  local bulk file -> stages 0-2
-archived score [--source S] [--max-calls 25]                       score records with no current card
+archived score [--source S] [--max-calls 25]                       score records with no current card (oldest first)
 archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
 archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
              [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
@@ -86,7 +90,7 @@ archived brief ID                     findings/briefs/<id>-<slug>.md (the SOLVE 
 archived export-starred               findings/starred.md
 archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
 archived status ID STATUS [--note T]  new | starred | skipped | working | solved | dead
-archived counts                       scanned | dropped | scored | ranked
+archived counts                       scanned | dropped | scored | ranked (+ how many wait for a score)
 ```
 
 - `--source` takes `patents`, `ciphers`, `prizes`, `skyplates` (or `sky plates`).
@@ -96,7 +100,8 @@ archived counts                       scanned | dropped | scored | ranked
 - `--years`: `1800-1950`, `1900-`, `--years=-1950` (up to 1950), `1900`;
   BCE as `500BCE-1950` or `--years=-500..1950`.
 - `--budget 1k` keeps cost <= $1,000 or unknown. `--all` shows skipped/dead too.
-- Exit codes: 0 ok, 1 error or source unavailable, 2 bad usage, 3 missing part/package.
+- Exit codes: 0 ok, 1 error (a run that reports an error, a malformed import file, a
+  source unavailable), 2 bad usage, 3 missing part/package.
 
 ## Scoring pipeline
 
@@ -107,13 +112,26 @@ archived counts                       scanned | dropped | scored | ranked
 - **Stage 2, scorecard:** one call per record returns the whole ScoreCard as strict
   JSON (no id or URL fields). Code signals (prize_usd, has_wikipedia, years_open,
   CPC codes...) go in as facts and are stored in `evidence`, with one reason per field.
-  `None` in a signal means unknown.
+  `None` in a signal means unknown (the code-only scorer says "unknown", never false or 0).
+  Source guidance is constant per kind of record; record values reach the model only as
+  escaped data blocks.
 - **Stage 3, verify:** `archived verify --top 10` has a Sonnet 5.5 agent with web search
   re-check crowded, recognition, prize reality, prior art and difficulty. It writes a
   new `verified` card and keeps only URLs the search actually returned. It never
   touches a record's link.
 - Nothing re-runs: records dedupe on `(source, source_id)`; stage 2 skips records whose
   newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
+- Stage 2 is a queue, oldest record first. `find-more` and `import` spend their calls on
+  records with no card yet (what earlier runs left over comes before what they just
+  fetched) and report `unscored_left`; `archived score`, or "N unscored · score" in the
+  board's footer, takes the rest. `score` also re-scores cards from an older prompt version.
+- A record the model refuses is skipped until the prompt version or the model changes; one
+  whose output stays invalid goes to the back of the queue and is skipped after 3 runs.
+- Re-scoring a verified record keeps its web-verified fields and evidence (verify never pays
+  for the same record twice).
+- URLs a model writes are never trusted: scorer text has them removed, and verify text keeps
+  only URLs its searches returned. Briefs and the board link only those verified sources and
+  URL code signals from the source record.
 - Validation clamps scores to 0-100, normalises choices, retries invalid output once,
   and stops after 3 failed calls in a row.
 
@@ -163,3 +181,7 @@ archived counts                       scanned | dropped | scored | ranked
 - The anthropic backend, `verify` (both backends) and Ollama have only been tested
   with mocks; `claude-cli` scoring has been run live.
 - `import_file` loads a whole file into memory; split multi-GB bulk files first.
+- Approximate dates ("18th century", "1400s", "c. 3100 BCE") are stored as their first
+  year with `extra.year_approx`; the board shows `~1700` (hover: the source's wording),
+  briefs and `top` show `c. 1700`. Year filters still match that single year, not the
+  whole century.

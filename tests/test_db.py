@@ -251,3 +251,21 @@ def test_memory_db():
     db.save_score(c, replace(card(pid), proof=50))
     assert len(db.board(c)) == 1
     c.close()
+
+
+def test_year_notes_unscored_count_and_unscored_only(conn):
+    approx, _ = db.upsert_project(conn, RawRecord(source="ciphers", source_id="A-1", title="a", year=1400,
+                                                  link="https://example.org/a",
+                                                  extra={"year_approx": True, "year_text": "1400s"}))
+    exact, _ = db.upsert_project(conn, RawRecord(source="ciphers", source_id="A-2", title="b", year=1625,
+                                                 link="https://example.org/b", extra={"year_approx": False}))
+    db.upsert_project(conn, RawRecord(source="ciphers", source_id="A-3", title="c", year=None,
+                                      link="https://example.org/c", extra={"year_approx": True}))
+    assert db.year_notes(conn) == {approx: {"year_approx": True, "year_text": "1400s"}}
+    assert db.count_unscored(conn) == 3
+    db.save_score(conn, card(approx, prompt_version="old"))
+    db.set_status(conn, exact, "skipped")
+    assert db.count_unscored(conn) == 1  # scored and skipped ones are not waiting
+    ids = [p["id"] for p in db.projects_to_score(conn, "new", 10)]
+    only_new = [p["id"] for p in db.projects_to_score(conn, "new", 10, unscored_only=True)]
+    assert approx in ids and approx not in only_new and len(only_new) == 1

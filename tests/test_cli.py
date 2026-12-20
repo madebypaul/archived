@@ -245,3 +245,49 @@ def test_config_loads_dotenv_without_overriding(tmp_path, monkeypatch):
         assert config.env("ARCHIVED_TEST_MISSING", "dflt") == "dflt"
     finally:
         os.environ.pop("ARCHIVED_TEST_FROM_DOTENV", None)
+
+
+# ----------------------------------------------------------------------------- regressions
+
+
+@pytest.mark.parametrize("argv,fn", [
+    (["score"], "run_score"),
+    (["verify", "--top", "2"], "run_verify"),
+    (["find-more", "--source", "patents"], "run_find_more"),
+])
+def test_runs_that_report_an_error_exit_1(findings, monkeypatch, capsys, argv, fn):
+    fake_module(monkeypatch, "archived.pipeline", **{fn: lambda *a, **k: {"scored": 0, "error": "no key set"}})
+    assert cli.main(argv) == cli.EXIT_ERROR
+    assert "error: no key set" in capsys.readouterr().err
+
+
+def test_clean_runs_exit_0(findings, monkeypatch, capsys):
+    fake_module(monkeypatch, "archived.pipeline", run_score=lambda *a, **k: {"scored": 1})
+    assert cli.main(["score"]) == cli.EXIT_OK
+
+
+def test_malformed_import_file_exits_1_not_2(findings, capsys):
+    bad = findings.parent / "bad.json"
+    bad.write_text("{not json", encoding="utf-8")
+    assert cli.main(["import", "--source", "ciphers", str(bad)]) == cli.EXIT_ERROR
+    assert "error:" in capsys.readouterr().err
+    # bad command-line usage is still exit 2
+    assert cli.main(["top", "--years", "nonsense"]) == cli.EXIT_USAGE
+
+
+def test_counts_and_top_show_waiting_and_approximate_years(findings, capsys):
+    conn = db.connect()
+    pid, _ = db.upsert_project(conn, RawRecord(source="ciphers", source_id="TEST-9", title="Approx cipher",
+                                               year=1700, link="https://example.org/test/9",
+                                               extra={"year_approx": True, "year_text": "18th century"}))
+    db.upsert_project(conn, RawRecord(source="patents", source_id="TEST-10", title="Waiting",
+                                      year=1930, link="https://example.org/test/10"))
+    db.save_score(conn, ScoreCard(project_id=pid, solvable_now=50, proof=50, payout=50, ownable=50,
+                                  recognition=50, impact=50, crowded=50, cost_usd=1, difficulty="easy",
+                                  payoff="name it", why_it_died="UNKNOWN", what_changed="w", why_line="w",
+                                  first_test="t", physics_risk="p", stage="llm"))
+    conn.close()
+    assert cli.main(["counts"]) == 0
+    assert "1 waiting for a score" in capsys.readouterr().out
+    assert cli.main(["top"]) == 0
+    assert "c.1700" in capsys.readouterr().out

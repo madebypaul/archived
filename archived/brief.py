@@ -183,7 +183,11 @@ def _money(cost: Any) -> str:
 # ----------------------------------------------------------------------------- evidence
 
 
-def _field_reason(evidence: dict, field: str) -> str:
+def _field_reason(evidence: dict, field: str, allowed: Any = ()) -> str:
+    return unverified_urls_removed(_field_reason_raw(evidence, field), allowed)
+
+
+def _field_reason_raw(evidence: dict, field: str) -> str:
     v = evidence.get(field)
     if isinstance(v, (str, int, float)) and not isinstance(v, bool):
         return clean(v, 200)
@@ -201,25 +205,80 @@ def _field_reason(evidence: dict, field: str) -> str:
     return ""
 
 
-def _evidence_urls(evidence: Any) -> list[str]:
-    """Every http(s) URL found anywhere in the evidence (e.g. verify sources)."""
-    found: list[str] = []
+def verified_sources(evidence: Any) -> list[tuple[str, str]]:
+    """(url, what it supports) for the web-search results the verifier cited.
 
-    def walk(v: Any) -> None:
-        if isinstance(v, dict):
-            for x in v.values():
-                walk(x)
-        elif isinstance(v, (list, tuple)):
-            for x in v:
-                walk(x)
-        elif isinstance(v, str):
-            for m in re.findall(r"https?://[^\s<>\"'`)\]]+", v):
-                u = _safe_url(m.rstrip(".,;"))
-                if u and u not in found:
-                    found.append(u)
+    validate_verify kept only URLs that the verifier's searches actually returned, so
+    these are the only links a brief presents as evidence. URLs anywhere else in the
+    evidence (scorer reasons, prior_art, summary...) were written by a model and are
+    never shown as links.
+    """
+    v = evidence.get("verify") if isinstance(evidence, dict) else None
+    out: list[tuple[str, str]] = []
+    if isinstance(v, dict) and isinstance(v.get("sources"), list):
+        for item in v["sources"]:
+            if not isinstance(item, dict):
+                continue
+            u = _safe_url(item.get("url"))
+            if u and all(u != x for x, _ in out):
+                out.append((u, clean(item.get("supports"), 200)))
+    return out
 
-    walk(evidence)
-    return found
+
+def record_links(evidence: Any) -> list[tuple[str, str]]:
+    """(signal name, url) for URL-valued code signals (computed by our code from the source record)."""
+    sig = evidence.get("code_signals") if isinstance(evidence, dict) else None
+    out: list[tuple[str, str]] = []
+    if isinstance(sig, dict):
+        for k in sorted(sig):
+            v = sig[k]
+            u = _safe_url(v) if isinstance(v, str) else None
+            if u and u == v.strip() and all(u != x for _, x in out):
+                out.append((clean(k, 60), u))
+    return out
+
+
+_TEXT_URL = re.compile(r"(?:https?://|(?<![\w./@-])www\.)[^\s<>\"'`)\]]+", re.IGNORECASE)
+
+
+def _norm(u: str) -> str:
+    return u.rstrip("/").split("#", 1)[0].lower()
+
+
+def unverified_urls_removed(text: str, allowed: Any = ()) -> str:
+    """Model-written text with every URL that is not a verified/record link replaced."""
+    keep = {_norm(u) for u in allowed if isinstance(u, str)}
+
+    def repl(m: re.Match) -> str:
+        whole = m.group(0)
+        url = whole.rstrip(".,;:!?")
+        if url and _norm(url) in keep:
+            return whole
+        return "[unverified link removed]" + whole[len(url):]
+
+    return _TEXT_URL.sub(repl, text) if text else text
+
+
+def allowed_links(project: dict, evidence: Any) -> list[str]:
+    """Links a brief may show: the record's own link, URL code signals, verified sources."""
+    out = [u for u in (_safe_url(project.get("link")),) if u]
+    out += [u for _, u in record_links(evidence)]
+    out += [u for u, _ in verified_sources(evidence)]
+    return out
+
+
+def model_text(value: Any, allowed: Any = (), max_len: int | None = None) -> str:
+    return unverified_urls_removed(clean(value, max_len), allowed)
+
+
+def year_display(year: Any, extra: Any = None, unknown: str = "unknown") -> str:
+    """1930 -> "1930"; an approximate year -> "c. 1700 (approximate; source: 18th-century ...)"."""
+    shown = ranking.format_year(year, unknown)
+    x = extra if isinstance(extra, dict) else {}
+    if year is None or not x.get("year_approx"):
+        return shown
+    said = clean(x.get("year_text"), 120)
+    return f"c. {shown} (approximate" + (f"; the source says: {said})" if said else ")")
 
 
 # ----------------------------------------------------------------------------- render
@@ -255,7 +314,7 @@ def render_brief(
     add(f"- Source: {label} ({source})")
     add(f"- Source id: `{clean(project.get('source_id'), 120).replace('`', '')}`")
     add(f"- Title: {title}")
-    add(f"- Year: {ranking.format_year(project.get('year'), 'unknown')}")
+    add(f"- Year: {year_display(project.get('year'), project.get('extra'))}")
     if project.get("category"):
         add(f"- Category: {clean(project.get('category'), 60)}")
     add(f"- Link: <{link}>" if link else "- Link: (missing or not an http(s) URL; check the source)")
@@ -279,6 +338,7 @@ def render_brief(
         add("")
     else:
         evidence = card.get("evidence") or {}
+        allowed = allowed_links(project, evidence)
         add("## Scores")
         add("")
         stage_line = f"stage `{clean(card.get('stage'))}`"
@@ -298,25 +358,35 @@ def render_brief(
         for f in SCORE_FIELDS:
             v = card.get(f)
             shown = f"{v}" if f != "crowded" else f"{v} (uncrowded {100 - int(v or 0)})"
-            add(f"| {f} | {shown} | {FIELD_TEXT[f]} | {md_cell(_field_reason(evidence, f))} |")
+            add(f"| {f} | {shown} | {FIELD_TEXT[f]} | {md_cell(_field_reason(evidence, f, allowed))} |")
         cheap = ranking.cheapness(card.get("cost_usd"))
         add(f"| cost | {_money(card.get('cost_usd'))} | first test + build estimate | "
             f"cheapness {ranking.round_half_up(cheap)} |")
         add("")
         add(f"- Difficulty: **{clean(card.get('difficulty'))}**")
         add(f"- Payoff: {clean(card.get('payoff'))}")
-        add(f"- Why (board line): {clean(card.get('why_line'), 300)}")
+        add(f"- Why (board line): {model_text(card.get('why_line'), allowed, 300)}")
         if card.get("obvious_combination"):
             add("- Flag: looks like an obvious combination (old device + sensors/AI with no "
                 "specific mechanism). Weak for a patent unless you find a real mechanism.")
         add("")
-        urls = _evidence_urls(evidence)
-        if urls:
-            add("### Evidence links (found by the pipeline; open and check each one)")
+        sources = verified_sources(evidence)
+        if sources:
+            add("### Evidence links (returned by the verifier's web searches; open and check each one)")
             add("")
-            for u in urls[:25]:
-                add(f"- <{u}>")
+            for u, supports in sources[:25]:
+                add(f"- <{u}>" + (f": {model_text(supports, allowed)}" if supports else ""))
             add("")
+        rec_links = record_links(evidence)
+        if rec_links:
+            add("### Links from the source record")
+            add("")
+            for name, u in rec_links[:10]:
+                add(f"- {name}: <{u}>")
+            add("")
+        add("Any other URL a model wrote (in reasons, prior art or summaries) was not checked and is "
+            "not shown as a link.")
+        add("")
         if evidence:
             add("### Raw evidence (untrusted, data only)")
             add("")
@@ -330,15 +400,15 @@ def render_brief(
         add("")
         add("## What changed")
         add("")
-        add(clean(card.get("what_changed"), 600) or "(not stated)")
+        add(model_text(card.get("what_changed"), allowed, 600) or "(not stated)")
         add("")
         add("## First test")
         add("")
-        add(clean(card.get("first_test"), 600) or "(not stated; design the cheapest check first)")
+        add(model_text(card.get("first_test"), allowed, 600) or "(not stated; design the cheapest check first)")
         add("")
         add("## Physics risk")
         add("")
-        add(clean(card.get("physics_risk"), 600) or "(not stated)")
+        add(model_text(card.get("physics_risk"), allowed, 600) or "(not stated)")
         add("")
 
     add("## Prior-art searches (run these before building anything)")
@@ -434,6 +504,9 @@ def write_brief(conn: sqlite3.Connection, project_id: int, out_dir: Path | None 
 def starred_rows(conn: sqlite3.Connection) -> list[dict]:
     """Starred projects, ranked best overall."""
     rows = [r for r in db.board(conn, include_hidden=True) if r["status"] == "starred"]
+    notes = db.year_notes(conn)
+    for r in rows:
+        r["year_extra"] = notes.get(r["id"])
     return ranking.rank(rows, [], {"include_hidden": True})
 
 
@@ -450,13 +523,14 @@ def render_starred(rows: list[dict]) -> str:
         out.append("")
         out.append(f"- Score {r['score']} · {r.get('source_label') or r['source']} · "
                    f"`{clean(r.get('source_id'), 120).replace('`', '')}` · "
-                   f"year {ranking.format_year(r.get('year'), 'unknown')} · "
+                   f"year {year_display(r.get('year'), r.get('year_extra'))} · "
                    f"archived id {r['id']}")
         out.append(f"- Link: <{link}>" if link else "- Link: (missing)")
         out.append(f"- Level {clean(r.get('difficulty'))} · cost {_money(r.get('cost_usd'))} · "
                    f"payoff {clean(r.get('payoff'))}")
-        out.append(f"- Why: {clean(r.get('why_line'), 300)}")
-        out.append(f"- First test: {clean(r.get('first_test'), 300)}")
+        allowed = allowed_links(r, r.get("evidence") or {})
+        out.append(f"- Why: {model_text(r.get('why_line'), allowed, 300)}")
+        out.append(f"- First test: {model_text(r.get('first_test'), allowed, 300)}")
         note = clean(r.get("note"), 500)
         if note:
             out.append(f"- My note: {note}")

@@ -78,6 +78,7 @@ a{color:inherit;text-underline-offset:3px}
 .foot .mid{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .foot .lk{color:var(--foot);text-decoration:underline;text-underline-offset:3px}
 .foot .lk:hover{color:var(--fg)}
+.foot .lk:disabled,.foot .lk:disabled:hover{color:var(--foot);cursor:default}
 .btn{display:inline-block;border:1px solid var(--fg);color:var(--fg);padding:6px 14px;font-size:13px;text-decoration:none;white-space:nowrap}
 .btn:hover{background:var(--fg);color:var(--bg)}
 .btn:disabled,.btn:disabled:hover{border-color:var(--dim);color:var(--dim);background:none;cursor:default}
@@ -102,6 +103,8 @@ a{color:inherit;text-underline-offset:3px}
 <script type="application/json" id="rank-cases">
 {
 "_note":"Fixed ranker cases. tests/test_server.py asserts every expectation with archived/ranking.py; the page re-checks them in JS at load.",
+"years":[["-500..1950", [-500, 1950]],["500BCE-1950", [-500, 1950]],["1800BC-1450BC", [-1800, -1450]],["-1800--1000", [-1800, -1000]],["-1950", [null, 1950]],["1900-", [1900, null]],["1900", [1900, 1900]],["1800 to 1950", [1800, 1950]],["1950-1800", [1800, 1950]],["  1800 – 1950 ", [1800, 1950]],["500 bce..", [-500, null]],["..1950", [null, 1950]],["1900 AD-1950 CE", [1900, 1950]],["-500", [null, 500]],["−500..1950", [-500, 1950]],["1500BCE to 500BCE", [-1500, -500]],["١٩٠٠-1950", [1900, 1950]],["1900—1950", [1900, 1950]],["100 bc - 50 bc", [-100, -50]]],
+"years_bad":["..", "abc", "1800-1900-2000", "-", "1900s", "to", "18th century"],
 "cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
 "score":[
 {"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
@@ -222,6 +225,26 @@ a{color:inherit;text-underline-offset:3px}
     } else items = [String(v)];
     return items.map(function (s) { return pyStrip(s).toLowerCase(); }).filter(function (s) { return s !== ""; });
   }
+  /* Year text grammar of ranking.parse_years. Python's \s is PY_WS and its \d is any Unicode
+     decimal digit (\p{Nd}); int() reads those digits too. */
+  var WS = "[\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]";
+  var YEAR_TOKEN = "(?:(-?\\p{Nd}+)" + WS + "*(BCE|BC|CE|AD)?)";
+  var PY_B = "(?<![\\p{L}\\p{N}_])to(?![\\p{L}\\p{N}_])";  /* Python's Unicode \bto\b (JS \b is ASCII-only) */
+  var YEAR_RANGE = new RegExp("^" + WS + "*" + YEAR_TOKEN + "?" + WS + "*(?:(\\.\\.|" + PY_B + "|-)" + WS + "*" +
+    YEAR_TOKEN + "?)?" + WS + "*$", "iu");
+  var UP_TO = new RegExp("^-" + WS + "*\\p{Nd}+$", "u");
+  var INT_TEXT = /^[+-]?\p{Nd}+(?:_\p{Nd}+)*$/u;
+  var ND = /\p{Nd}/u;
+  function pyInt(text) { /* int() of [+-]digits, digits from any script (they come in runs 0-9) */
+    var s = String(text), neg = s.charAt(0) === "-", v = 0;
+    if (neg || s.charAt(0) === "+") s = s.slice(1);
+    for (var ch of s) {
+      var c = ch.codePointAt(0), start = c;
+      while (start > 0 && ND.test(String.fromCodePoint(start - 1))) start--;
+      v = v * 10 + ((c - start) % 10);
+    }
+    return neg && v !== 0 ? -v : v;
+  }
   function pyFloat(v) { /* float(v) or NaN when Python would raise */
     if (typeof v === "boolean") return v ? 1 : 0;
     if (typeof v === "number") return v;
@@ -323,13 +346,20 @@ a{color:inherit;text-underline-offset:3px}
       if (key !== "<1k" && key !== "any") throw new Error("unknown budget " + v);
       return key;
     }
-    function toYear(v) {
+    function toYear(v) { /* ranking.parse_years.to_int: int(str(v).strip()) */
       if (isNone(v) || (typeof v === "string" && pyStrip(v) === "")) return null;
       var t = pyStrip(String(v));
-      if (!/^[+-]?\d+$/.test(t)) throw new Error("bad year " + v);
-      return parseInt(t, 10);
+      if (!INT_TEXT.test(t)) throw new Error("bad year " + v);
+      return pyInt(t.replace(/_/g, ""));
     }
-    function parseYears(v) {
+    function yearValue(num, era) { /* ranking._year_value */
+      if (isNone(num)) return null;
+      var n = pyInt(num);
+      if (era && (era.toUpperCase() === "BCE" || era.toUpperCase() === "BC")) return n === 0 ? 0 : -Math.abs(n);
+      return n;
+    }
+    function parseYears(v) { /* ranking.parse_years, same grammar: 1800-1950, 1900-, -1950, 1900,
+                                500BCE-1950, -500..1950, 1800BC-1450BC, -1800--1000, 1800 to 1950 */
       if (isNone(v) || v === "") return [null, null];
       var lo, hi;
       if (Array.isArray(v)) {
@@ -338,9 +368,13 @@ a{color:inherit;text-underline-offset:3px}
       } else if (typeof v === "object") {
         lo = v.from; hi = v.to;
       } else {
-        var text = pyStrip(String(v)).replace(/–/g, "-").replace(/—/g, "-").replace(/\.\./g, "-");
-        var at = text.indexOf("-");
-        if (at >= 0) { lo = text.slice(0, at); hi = text.slice(at + 1); } else { lo = hi = text; }
+        var text = pyStrip(String(v)).replace(/[\u2013\u2014\u2212]/g, "-");
+        if (UP_TO.test(text)) return [null, pyInt(text.replace(/-/g, "").replace(PY_WS_EDGE, ""))];
+        var m = YEAR_RANGE.exec(text);
+        if (!m || !(m[1] || m[4])) throw new Error("bad years " + v + "; use e.g. 1800-1950, 1900-, -1950 or 500BCE-1950");
+        var a0 = yearValue(m[1], m[2]), b0 = m[3] ? yearValue(m[4], m[5]) : a0;
+        if (a0 !== null && b0 !== null && a0 > b0) { var t0 = a0; a0 = b0; b0 = t0; }
+        return [a0, b0];
       }
       var a = toYear(lo), b = toYear(hi);
       if (a !== null && b !== null && a > b) { var t = a; a = b; b = t; }
@@ -432,6 +466,18 @@ a{color:inherit;text-underline-offset:3px}
       var got = R.scoreRow(c.row, c.options);
       if (got !== c.expect) fails.push(c.name + ": score " + got + ", want " + c.expect);
     });
+    (cases.years || []).forEach(function (c) {
+      n++;
+      var got;
+      try { got = JSON.stringify(R.normalizeFilters({years: c[0]}).years); } catch (e) { got = "error: " + e.message; }
+      if (got !== JSON.stringify(c[1])) fails.push("years " + JSON.stringify(c[0]) + " = " + got + ", want " + JSON.stringify(c[1]));
+    });
+    (cases.years_bad || []).forEach(function (text) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters({years: text}); } catch (e) { threw = true; }
+      if (!threw) fails.push("years " + JSON.stringify(text) + " should be refused");
+    });
     (cases.rank || []).forEach(function (c) {
       n++;
       var rows = c.rows || (cases.rowsets || {})[c.rowset] || [];
@@ -454,7 +500,7 @@ a{color:inherit;text-underline-offset:3px}
   var STATUS_BUTTONS = [["star", "starred"], ["skip", "skipped"], ["working", "working"], ["solved", "solved"], ["dead", "dead"]];
   var SUBSCORES = [["solvable_now", "solvable"], ["proof", "proof"], ["payout", "payout"], ["ownable", "ownable"],
     ["recognition", "recognition"], ["impact", "impact"], ["crowded", "crowded"]];
-  var FIND_LIMIT = 100;
+  var FIND_LIMIT = 100, MAX_CALLS = 25;  /* MAX_CALLS = the server's (and CLI's) default per-run cap */
 
   var W = null, R = null;
   var S = {rows: [], counts: null, opts: [], sources: [], years: ["", ""], difficulty: [], budget: "any",
@@ -499,9 +545,15 @@ a{color:inherit;text-underline-offset:3px}
     var digits = s.replace(/\D/g, "").slice(0, 4);
     return (neg ? "-" : "") + digits;
   }
-  function fmtYear(y, short) {
+  function fmtYear(y, short, approx) {
     if (y === null || y === undefined || typeof y !== "number") return "?";
-    return y < 0 ? String(-y) + (short ? "BC" : " BCE") : String(y);
+    var t = y < 0 ? String(-y) + (short ? "BC" : " BCE") : String(y);
+    return approx ? (short ? "~" : "c. ") + t : t;
+  }
+  function yearTitle(r) { /* full form for the tooltip / detail: "c. 1700, the source says: 18th century" */
+    if (typeof r.year !== "number") return null;
+    if (!r.year_approx) return r.year < 0 ? fmtYear(r.year) : null;
+    return fmtYear(r.year, false, true) + " (approximate" + (r.year_text ? "; the source says: " + clip(r.year_text, 120) : "") + ")";
   }
   function words(code) { return String(code || "").toLowerCase().replace(/_/g, " "); }
 
@@ -635,11 +687,11 @@ a{color:inherit;text-underline-offset:3px}
     t.title = r.title || "";
     p.appendChild(t);
     if (first) p.appendChild(el("span", "tag", "NEXT"));
-    var year = fmtYear(r.year, true);
+    var year = fmtYear(r.year, true, r.year_approx === true);
     d.appendChild(cell(first ? "s" : "", r.rank));
     d.appendChild(cell("s", r.score));
     d.appendChild(p);
-    d.appendChild(cell(first ? "" : "dim", year, typeof r.year === "number" && r.year < 0 ? fmtYear(r.year) : null));
+    d.appendChild(cell(first ? "" : "dim", year, yearTitle(r)));
     d.appendChild(cell("w", r.source_label || r.source));
     d.appendChild(cell(first ? "" : "w", r.difficulty));
     d.appendChild(cell("w wy", r.why_line, r.why_line));
@@ -663,10 +715,30 @@ a{color:inherit;text-underline-offset:3px}
     v.classList.add("v");
     box.appendChild(v);
   }
-  function linkify(text) {
+  function normUrl(u) { return String(u).replace(/\/+$/, "").split("#")[0].toLowerCase(); }
+  /* Links the page may make from evidence: the verifier's sources (checked against what its web
+     searches returned) and URL-valued code signals (from the source record). A URL a model wrote
+     anywhere else (reasons, prior art, summary) stays plain text. */
+  function allowedLinks(r) {
+    var ok = {}, ev = r.evidence && typeof r.evidence === "object" ? r.evidence : {};
+    var v = ev.verify && typeof ev.verify === "object" ? ev.verify : {};
+    (Array.isArray(v.sources) ? v.sources : []).forEach(function (x) {
+      var u = x && typeof x === "object" ? x.url : x;
+      if (safeUrl(u)) ok[normUrl(u)] = true;
+    });
+    var sig = ev.code_signals && typeof ev.code_signals === "object" ? ev.code_signals : {};
+    Object.keys(sig).forEach(function (k) {
+      var u = sig[k];
+      if (typeof u === "string" && /^https?:\/\/\S+$/i.test(u.trim()) && safeUrl(u)) ok[normUrl(u.trim())] = true;
+    });
+    if (safeUrl(r.link)) ok[normUrl(r.link)] = true;
+    return ok;
+  }
+  function linkify(text, allowed) {
     var span = el("span"), s = String(text), re = /https?:\/\/[^\s<>"'`)\]]+/g, last = 0, m;
     while ((m = re.exec(s)) !== null) {
-      var url = m[0].replace(/[.,;]+$/, "");
+      var url = m[0].replace(/[.,;:!?]+$/, "");
+      if (!allowed || !allowed[normUrl(url)]) continue;  /* unverified: left as plain text */
       span.appendChild(document.createTextNode(s.slice(last, m.index)));
       span.appendChild(link(url, url));
       last = m.index + url.length;
@@ -675,10 +747,10 @@ a{color:inherit;text-underline-offset:3px}
     span.appendChild(document.createTextNode(s.slice(last)));
     return span;
   }
-  function evidenceEl(value, depth) {
+  function evidenceEl(value, depth, allowed) {
     var box = el("div", depth ? "nest" : "ev");
     if (value === null || value === undefined || typeof value !== "object") {
-      box.appendChild(linkify(clip(value, 600)));
+      box.appendChild(linkify(clip(value, 600), allowed));
       return box;
     }
     var keys = Array.isArray(value) ? value.map(function (_, i) { return i; }) : Object.keys(value);
@@ -687,9 +759,9 @@ a{color:inherit;text-underline-offset:3px}
       if (!Array.isArray(value)) row.appendChild(el("span", "ek", k + "  "));
       else row.appendChild(el("span", "ek", "· "));
       if (v !== null && typeof v === "object" && depth < 3) {
-        row.appendChild(evidenceEl(v, depth + 1));
+        row.appendChild(evidenceEl(v, depth + 1, allowed));
       } else {
-        row.appendChild(linkify(clip(v !== null && typeof v === "object" ? JSON.stringify(v) : v, 600)));
+        row.appendChild(linkify(clip(v !== null && typeof v === "object" ? JSON.stringify(v) : v, 600), allowed));
       }
       box.appendChild(row);
     });
@@ -731,6 +803,7 @@ a{color:inherit;text-underline-offset:3px}
     src.appendChild(el("span", null, (r.source_label || r.source) + "  " + r.source_id + "  "));
     src.appendChild(link(r.link, "↗ " + clip(r.link, 90)));
     kv(box, "source", src);
+    if (r.year_approx === true && typeof r.year === "number") kv(box, "year", yearTitle(r));
     if (r.excerpt) kv(box, "excerpt", el("div", "ex", clip(r.excerpt, 4000)));
     var why = el("span");
     why.appendChild(el("span", null, words(r.why_it_died)));
@@ -742,7 +815,7 @@ a{color:inherit;text-underline-offset:3px}
     var subs = SUBSCORES.map(function (p) { return p[1] + " " + r[p[0]]; }).join(" · ");
     kv(box, "scores", subs + "  ·  stage " + (r.stage || "?") + (r.model ? " · " + r.model : "") +
       (r.obvious_combination ? " · obvious combination" : ""));
-    if (r.evidence && typeof r.evidence === "object" && Object.keys(r.evidence).length) kv(box, "evidence", evidenceEl(r.evidence, 0));
+    if (r.evidence && typeof r.evidence === "object" && Object.keys(r.evidence).length) kv(box, "evidence", evidenceEl(r.evidence, 0, allowedLinks(r)));
 
     var sb = el("span", "sb");
     STATUS_BUTTONS.forEach(function (pair) {
@@ -799,7 +872,8 @@ a{color:inherit;text-underline-offset:3px}
     }
     if (kind === "nothing") {
       box.appendChild(el("b", null, "nothing ranked yet"));
-      box.appendChild(el("div", null, "FIND MORE fetches the next " + FIND_LIMIT + " records and scores them."));
+      box.appendChild(el("div", null, "FIND MORE fetches the next " + FIND_LIMIT + " records and scores what it can (" +
+        MAX_CALLS + " model calls a run; the rest wait, oldest first)."));
       var t = el("div", null, "or from a terminal: ");
       t.appendChild(el("code", null, "archived find-more"));
       t.appendChild(el("span", null, "  ·  "));
@@ -807,7 +881,8 @@ a{color:inherit;text-underline-offset:3px}
       box.appendChild(t);
       if (S.counts && S.counts.scanned) {
         box.appendChild(el("div", "dim", S.counts.scanned + " scanned · " + S.counts.dropped + " dropped as junk · " +
-          (S.counts.scanned - S.counts.dropped) + " waiting for a score (archived score)"));
+          (typeof S.counts.unscored === "number" ? S.counts.unscored : S.counts.scanned - S.counts.dropped) +
+          " waiting for a score (score them from the footer, or archived score)"));
       }
       return box;
     }
@@ -851,6 +926,16 @@ a{color:inherit;text-underline-offset:3px}
     box.replaceChildren();
     if (c) {
       box.appendChild(document.createTextNode(c.scanned + " scanned · " + c.ranked + " ranked · findings/ is private"));
+      var waiting = typeof c.unscored === "number" ? c.unscored : 0;
+      if (waiting) {
+        box.appendChild(document.createTextNode(" · "));
+        var sc = el("button", "lk", waiting + " unscored · score");
+        sc.type = "button";
+        sc.title = "score the records still waiting for a card (up to " + MAX_CALLS + " model calls)";
+        sc.disabled = !!(S.job && (S.job.status === "queued" || S.job.status === "running"));
+        sc.addEventListener("click", scoreBacklog);
+        box.appendChild(sc);
+      }
       var hidden = Math.max(0, (c.scored || 0) - (c.ranked || 0));
       if (hidden) {
         box.appendChild(document.createTextNode(" · "));
@@ -885,9 +970,9 @@ a{color:inherit;text-underline-offset:3px}
   }
   function jobLine(job) {
     var p = job.status === "done" && job.result && typeof job.result === "object" ? job.result : (job.progress || {});
-    var bits = ["find more", job.status === "error" ? "failed" : job.status];
-    ["fetched", "new", "seen_before", "dropped", "scored", "errors"].forEach(function (k) {
-      if (typeof p[k] === "number") bits.push(k.replace("_", " ") + " " + p[k]);
+    var bits = [job.kind === "score" ? "score" : "find more", job.status === "error" ? "failed" : job.status];
+    ["fetched", "new", "seen_before", "dropped", "scored", "refused", "errors", "unscored_left"].forEach(function (k) {
+      if (typeof p[k] === "number" && (p[k] || k !== "unscored_left")) bits.push(k.replace("_", " ").replace("unscored left", "still unscored") + " " + p[k]);
     });
     if (typeof p.calls_used === "number") bits.push("calls " + p.calls_used + (typeof p.max_calls === "number" ? "/" + p.max_calls : ""));
     if (p.unavailable && typeof p.unavailable === "object") {
@@ -908,14 +993,12 @@ a{color:inherit;text-underline-offset:3px}
       } else {
         reload();
       }
-    }, function (err) { S.jobText = "find more: " + err.message; S.job = null; renderFoot(); });
+    }, function (err) { S.jobText = (S.job && S.job.kind === "score" ? "score: " : "find more: ") + err.message; S.job = null; renderFoot(); });
   }
-  function findMore() {
-    var body = {limit: FIND_LIMIT};
-    if (S.sources.length === 1) body.source = S.sources[0];
-    S.jobText = "find more · starting";
+  function startJob(path, body, label) {
+    S.jobText = label + " · starting";
     renderFoot();
-    post("/api/find-more", body).then(function (job) {
+    post(path, body).then(function (job) {
       S.job = job;
       S.jobText = jobLine(job);
       renderFoot();
@@ -929,9 +1012,19 @@ a{color:inherit;text-underline-offset:3px}
         return;
       }
       S.job = null;
-      S.jobText = "find more: " + err.message;
+      S.jobText = label + ": " + err.message;
       renderFoot();
     });
+  }
+  function scoreBacklog() {
+    var body = {};  /* the server's default --max-calls applies */
+    if (S.sources.length === 1) body.source = S.sources[0];
+    startJob("/api/score", body, "score");
+  }
+  function findMore() {
+    var body = {limit: FIND_LIMIT};
+    if (S.sources.length === 1) body.source = S.sources[0];
+    startJob("/api/find-more", body, "find more");
   }
   function showError(err) {
     S.jobText = "error: " + (err && err.message ? err.message : String(err));

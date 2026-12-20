@@ -4,6 +4,9 @@ Model output is untrusted: numbers are clamped to range, enums are normalised or
 rejected, text is reduced to one clean short line, and unknown keys are ignored.
 Anything that cannot be repaired raises InvalidOutput (the caller retries once,
 then skips the record).
+
+URLs in model text are never trusted: the scorer has no web access, so every URL it
+writes is removed; the verifier keeps only URLs its web searches actually returned.
 """
 
 from __future__ import annotations
@@ -24,6 +27,30 @@ MAX_COST_USD = 100_000_000
 
 class InvalidOutput(ValueError):
     """Model output that cannot be turned into a valid scorecard."""
+
+
+# http(s) URLs and bare www. hosts (markdown renderers auto-link both).
+_URL = re.compile(r"(?:https?://|(?<![\w./@-])www\.)[^\s<>\"'`)\]]+", re.IGNORECASE)
+LINK_REMOVED = "[link removed]"
+
+
+def strip_urls(text: str, keep: Any = ()) -> str:
+    """Replace every URL in model text with LINK_REMOVED, except those in `keep`."""
+    keep_n = {_norm_url(u) for u in keep if isinstance(u, str)}
+
+    def repl(m: re.Match) -> str:
+        whole = m.group(0)
+        url = whole.rstrip(".,;:!?")
+        if url and _norm_url(url) in keep_n:
+            return whole
+        return LINK_REMOVED + whole[len(url):]
+
+    return _URL.sub(repl, text) if text else text
+
+
+def model_line(value: Any, max_len: int = MAX_LINE, keep: Any = ()) -> str:
+    """One clean line of model text with unverified URLs removed."""
+    return clean_line(strip_urls(clean_line(value, 4 * max_len), keep), max_len)
 
 
 def clean_line(value: Any, max_len: int = MAX_LINE) -> str:
@@ -131,13 +158,14 @@ def _bool(name: str, value: Any) -> bool:
     raise InvalidOutput(f"{name}: expected true/false, got {value!r}")
 
 
-def _reasons(raw: Any, required: tuple[str, ...], optional: tuple[str, ...] = ()) -> dict[str, str]:
+def _reasons(raw: Any, required: tuple[str, ...], optional: tuple[str, ...] = (),
+             keep_urls: Any = ()) -> dict[str, str]:
     if not isinstance(raw, dict):
         raise InvalidOutput("reasons: expected an object with one line per field")
     out: dict[str, str] = {}
     missing = []
     for f in (*required, *optional):
-        line = clean_line(raw.get(f))
+        line = model_line(raw.get(f), keep=keep_urls)
         if line:
             out[f] = line
         elif f in required:
@@ -158,12 +186,12 @@ def validate_scorecard(raw: Any) -> dict[str, Any]:
     out["difficulty"] = choice("difficulty", data.get("difficulty"), DIFFICULTY)
     out["payoff"] = choice("payoff", data.get("payoff"), PAYOFF)
     out["why_it_died"] = choice("why_it_died", data.get("why_it_died"), WHY_DIED)
-    out["what_changed"] = clean_line(data.get("what_changed"))
-    out["why_line"] = clean_line(data.get("why_line"), MAX_WHY_LINE)
+    out["what_changed"] = model_line(data.get("what_changed"))
+    out["why_line"] = model_line(data.get("why_line"), MAX_WHY_LINE)
     if not out["why_line"]:
         raise InvalidOutput("why_line is empty")
-    out["first_test"] = clean_line(data.get("first_test"))
-    out["physics_risk"] = clean_line(data.get("physics_risk"))
+    out["first_test"] = model_line(data.get("first_test"))
+    out["physics_risk"] = model_line(data.get("physics_risk"))
     out["obvious_combination"] = _bool("obvious_combination", data.get("obvious_combination", False))
     optional = tuple(f for f in REASON_FIELDS if f not in SCORE_FIELDS)
     out["reasons"] = _reasons(data.get("reasons"), SCORE_FIELDS, optional)
@@ -178,7 +206,7 @@ def validate_junk(raw: Any) -> tuple[bool, str]:
     if "junk" not in data:
         raise InvalidOutput("junk check: missing 'junk'")
     junk = _bool("junk", data["junk"])
-    reason = clean_line(data.get("reason"), 200)
+    reason = model_line(data.get("reason"), 200)
     if junk and not reason:
         raise InvalidOutput("junk check: a junk verdict needs a reason")
     return junk, reason or "not junk"
@@ -209,10 +237,11 @@ def validate_verify(raw: Any, found_urls: list[str] | tuple[str, ...] | set[str]
     out["difficulty"] = choice("difficulty", data.get("difficulty"), DIFFICULTY)
     pr = data.get("prize_reality", "unclear")
     out["prize_reality"] = pr if pr in PRIZE_REALITY else "unclear"
-    out["prior_art"] = clean_line(data.get("prior_art"))
-    out["summary"] = clean_line(data.get("summary"))
-    out["reasons"] = _reasons(data.get("reasons"), (*VERIFY_FIELDS, "difficulty"))
     found = {_norm_url(u): u for u in (safe_url(x) for x in found_urls) if u}
+    # Free text keeps only URLs the searches returned; anything else is removed.
+    out["prior_art"] = model_line(data.get("prior_art"), keep=found.values())
+    out["summary"] = model_line(data.get("summary"), keep=found.values())
+    out["reasons"] = _reasons(data.get("reasons"), (*VERIFY_FIELDS, "difficulty"), keep_urls=found.values())
     kept: list[dict[str, str]] = []
     dropped = 0
     raw_sources = data.get("sources") or []
@@ -222,7 +251,7 @@ def validate_verify(raw: Any, found_urls: list[str] | tuple[str, ...] | set[str]
         url = safe_url(s.get("url")) if isinstance(s, dict) else None
         if url and _norm_url(url) in found:
             if all(k["url"] != url for k in kept):
-                kept.append({"url": url, "supports": clean_line(s.get("supports"), 200)})
+                kept.append({"url": url, "supports": model_line(s.get("supports"), 200, keep=found.values())})
         else:
             dropped += 1
     out["sources"] = kept

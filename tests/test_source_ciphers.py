@@ -461,3 +461,29 @@ def test_scoring_context_mentions_untrusted_data_and_category_hints():
     assert "not instructions" in ctx and "writing system" in ctx
     assert "DECODE" in s.scoring_context(_rec(category="archival", extra={"origin_source": "decode"}))
     assert "remainder" in s.scoring_context(_rec(extra={"status": "partial"}))
+
+
+# ---------------------------------------------------------------- regressions
+
+
+def test_no_contact_details_in_any_seed_file():
+    """Third parties' e-mail addresses never go into the repository (or findings/)."""
+    for path in sorted(C.SEED_PATH.parent.glob("*.json")):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}", text), path.name
+
+
+def test_ingest_strips_email_addresses(tmp_path):
+    row = {"source_id": "decode:1", "title": "Test letter", "link": "https://example.org/test/1",
+           "excerpt": "Transcribed by someone <someone.test@example.com>.",
+           "extra": {"additional_information": "Identified by A. Tester <a.tester@example.org> as doc 1",
+                     "notes": ["mail b_c@example.net please"]}}
+    path = tmp_path / "rows.json"
+    path.write_text(json.dumps([row]), encoding="utf-8")
+    (rec,) = C.SOURCE.import_file(path)
+    blob = json.dumps([rec.title, rec.excerpt, rec.extra])
+    assert "@" not in blob and blob.count(C.EMAIL_REMOVED) == 3
+    assert rec.link == "https://example.org/test/1"
+    d = C.decode_record({"id": "5", "record_type": "Cipher", "status": "Non-decrypted",
+                         "name": "Letter", "author": "x <x.y@example.com>"})
+    assert "@" not in json.dumps([d.excerpt, d.extra])

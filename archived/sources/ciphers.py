@@ -185,6 +185,24 @@ def clean_text(text: Any, limit: int | None = None) -> str:
     return s
 
 
+# Contact details are never stored: scraped records sometimes credit a contributor with an
+# e-mail address (DECODE "additional information"), and findings/ or the repo seed must not keep it.
+_ADDR = r"(?<![\w.%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}"
+_EMAIL = re.compile(rf"<\s*{_ADDR}\s*>|{_ADDR}")
+EMAIL_REMOVED = "[email removed]"
+
+
+def scrub_contacts(value: Any) -> Any:
+    """Strings (recursively, in lists/dicts) with e-mail addresses replaced by EMAIL_REMOVED."""
+    if isinstance(value, str):
+        return _EMAIL.sub(EMAIL_REMOVED, value) if "@" in value else value
+    if isinstance(value, list):
+        return [scrub_contacts(v) for v in value]
+    if isinstance(value, dict):
+        return {k: scrub_contacts(v) for k, v in value.items()}
+    return value
+
+
 def strip_wiki(text: str) -> str:
     """Wikitext cell/bullet -> plain text (links to labels, templates and refs removed)."""
     s = re.sub(r"<ref[^>]*/>", "", text)
@@ -621,12 +639,12 @@ def decode_record(row: dict[str, Any]) -> RawRecord | None:
     return RawRecord(
         source="ciphers",
         source_id=f"decode:{rid}",
-        title=title,
+        title=scrub_contacts(title),
         year=year,
         link=f"{DECODE_BASE}RecordsView/{rid}",
-        excerpt=clean_text(" ".join(bits), EXCERPT_CHARS),
+        excerpt=scrub_contacts(clean_text(" ".join(bits), EXCERPT_CHARS)),
         category="archival",
-        extra={k: v for k, v in extra.items() if v is not None},
+        extra=scrub_contacts({k: v for k, v in extra.items() if v is not None}),
     )
 
 
@@ -1221,12 +1239,12 @@ def _record_from_row(row: dict[str, Any], where: str) -> RawRecord:
     return RawRecord(
         source="ciphers",
         source_id=source_id,
-        title=title,
+        title=scrub_contacts(title),
         year=year,
         link=link,
-        excerpt=clean_text(row.get("excerpt"), 2000),
+        excerpt=scrub_contacts(clean_text(row.get("excerpt"), 2000)),
         category=category,
-        extra=extra,
+        extra=scrub_contacts(extra),
     )
 
 

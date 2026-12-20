@@ -203,11 +203,11 @@ def test_board_rows_hidden_and_dropped(client, seeded):
 
 def test_empty_board(client):
     assert client.get("/api/board").json() == []
-    assert client.get("/api/counts").json() == {"scanned": 0, "dropped": 0, "scored": 0, "ranked": 0}
+    assert client.get("/api/counts").json() == {"scanned": 0, "dropped": 0, "scored": 0, "ranked": 0, "unscored": 0}
 
 
 def test_counts(client, seeded):
-    assert client.get("/api/counts").json() == {"scanned": 5, "dropped": 1, "scored": 4, "ranked": 3}
+    assert client.get("/api/counts").json() == {"scanned": 5, "dropped": 1, "scored": 4, "ranked": 3, "unscored": 0}
 
 
 def test_weights_serve_the_models_constants(client, seeded):
@@ -366,6 +366,45 @@ def test_find_more_errors_are_reported_on_the_job(client, monkeypatch):
     assert client.get("/api/jobs/nope").status_code == 404
 
 
+def test_score_job_scores_the_backlog(client, seeded, monkeypatch):
+    calls = []
+
+    def run_score(conn, max_calls, *, source=None, progress=None):
+        calls.append((max_calls, source))
+        progress({"scored": 1, "calls_used": 1, "max_calls": max_calls})
+        return {"command": "score", "scored": 2, "unscored_left": 0, "calls_used": 2, "max_calls": max_calls}
+
+    mod = types.ModuleType("archived.pipeline")
+    mod.run_score = run_score
+    monkeypatch.setitem(sys.modules, "archived.pipeline", mod)
+    r = client.post("/api/score", json={"source": "sky plates"})
+    assert r.status_code == 202 and r.json()["kind"] == "score"
+    done = wait_job(client, r.json()["id"])
+    assert done["status"] == "done" and done["result"]["scored"] == 2
+    assert calls == [(25, "skyplates")]
+    assert client.post("/api/score", json={"max_calls": -1}).status_code == 422
+    assert client.post("/api/score", json={"source": "comets"}).status_code == 422
+    mod.run_score = None
+    r = client.post("/api/score", json={})
+    assert r.status_code == 503 and "SCORE" in r.json()["detail"]
+
+
+def test_counts_include_unscored_and_board_marks_approximate_years(client, findings):
+    conn = db.connect()
+    pid = add_row(conn, 1, source="ciphers", year=1700)
+    conn.execute("UPDATE projects SET extra_json = ? WHERE id = ?",
+                 (json.dumps({"year_approx": True, "year_text": "category: 18th-century inscriptions"}), pid))
+    conn.commit()
+    db.upsert_project(conn, RawRecord(source="patents", source_id="FAKE-2", title="Fake waiting", year=1930,
+                                      link="https://example.org/fake/2"))
+    conn.close()
+    assert client.get("/api/counts").json()["unscored"] == 1
+    row = client.get("/api/board").json()[0]
+    assert row["year"] == 1700 and row["year_approx"] is True and "18th-century" in row["year_text"]
+    html = page_html()
+    assert "year_approx" in html and "yearTitle" in html
+
+
 def test_serve_binds_localhost_only(monkeypatch):
     import uvicorn
 
@@ -393,6 +432,13 @@ def test_page_self_check_cases_hold_in_ranking_py():
     for c in cases["rank"]:
         got = [[r["id"], r["score"]] for r in ranking.rank(cases["rowsets"][c["rowset"]], c["options"], c["filters"])]
         assert got == c["expect"], c["name"]
+    # year text: BCE suffixes, leading minus, "..", "to", dashes; the page parses them like parse_years
+    assert len(cases["years"]) >= 15 and len(cases["years_bad"]) >= 5
+    for text, want in cases["years"]:
+        assert list(ranking.parse_years(text)) == want, text
+    for text in cases["years_bad"]:
+        with pytest.raises(ValueError):
+            ranking.parse_years(text)
 
 
 NODE = shutil.which("node")
@@ -409,6 +455,7 @@ NODE_RUNNER = textwrap.dedent("""
       runs: d.runs.map(run => R.rank(d.rows, run.options, run.filters).map(r => [r.id, r.score, r.rank])),
       cheap: d.costs.map(c => R.cheapness(c)),
       fold: d.fold.map(s => ctx.Ranker.casefold(s)),
+      years: d.years.map(s => { try { return R.normalizeFilters({years: s}).years; } catch (e) { return "error"; } }),
     };
     process.stdout.write(JSON.stringify(out));
 """)
@@ -471,8 +518,12 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
                    + [chr(c) for c in range(0xAB70, 0xABC0)] + [chr(c) for c in range(0xFB00, 0xFB18)]
                    + ["ΑΣ ΟΔΟΣ", "Straße", "İSTANBUL", "ǅ", "𝔉"])
     fold_sample = [s for s in fold_sample if not (len(s) == 1 and 0xD800 <= ord(s) <= 0xDFFF)]
+    year_parts = ["", "-", "500", "1950", "1800", "-1800", "500BCE", "1450 bc", "1900 AD", "\u0661\u0669\u0660\u0660",
+                  "ce", "x"]
+    seps = ["", "-", "..", " to ", "\u2013", " - ", "--", "to"]
+    year_texts = sorted({f"{a}{sep}{b}" for a in year_parts for sep in seps for b in year_parts})
     payload = {"weights": ranking.weights_payload({}), "cases": rank_cases(), "rows": rows, "runs": runs,
-               "costs": costs, "fold": fold_sample}
+               "costs": costs, "fold": fold_sample, "years": year_texts}
     (tmp_path / "in.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     (tmp_path / "ranker.js").write_text(block(page_html(), "ranker"), encoding="utf-8")
     (tmp_path / "run.js").write_text(NODE_RUNNER, encoding="utf-8")
@@ -491,6 +542,16 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
         assert js == pytest.approx(ranking.cheapness(cost), rel=1e-12, abs=1e-12)
     bad = [(s, js) for s, js in zip(fold_sample, out["fold"]) if js != s.casefold()]
     assert bad == []
+
+
+    def py_years(text):
+        try:
+            return list(ranking.parse_years(text))
+        except ValueError:
+            return "error"
+
+    mismatched = [(t, js, py_years(t)) for t, js in zip(year_texts, out["years"]) if js != py_years(t)]
+    assert len(year_texts) > 500 and mismatched == []
 
 
 # ----------------------------------------------------------------------------- browser render
@@ -601,7 +662,10 @@ def screenshot_rows(conn) -> None:
     add_row(conn, 8, source="prizes", title='<img src=x onerror="window.__pwned=1"> escaping check',
             year=1900, cost=5000, difficulty="extreme", payoff="prize", why="<b>scraped text stays text</b>",
             excerpt="<script>window.__pwned=1</script> javascript:alert(1) https://example.org/fake/evidence",
-            evidence={"verify": {"sources": ["https://example.org/fake/source", "javascript:alert(1)"]},
+            evidence={"verify": {"sources": [{"url": "https://example.org/fake/source", "supports": "fake"},
+                                             "javascript:alert(1)"],
+                                 "prior_art": "a model wrote https://example.org/fake/unverified"},
+                      "reasons": {"payout": "per https://example.org/fake/invented-reason"},
                       "html": "<img src=x onerror=alert(1)>"},
             solvable_now=10, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=80)
 
@@ -659,6 +723,10 @@ def test_page_renders_in_chromium(findings, tmp_path):
     assert "<img src=x onerror" in out["detail"] and "javascript:alert(1)" in out["detail"]
     assert all(h.startswith(("https://", "http://")) for h in out["links"])
     assert "https://example.org/fake/8" in out["links"]
+    # only verified sources become links; URLs a model wrote stay plain text
+    assert "https://example.org/fake/source" in out["links"]
+    assert not any("unverified" in h or "invented-reason" in h for h in out["links"])
+    assert "https://example.org/fake/unverified" in out["detail"]
     assert any(h.startswith("https://patents.google.com/?q=") for h in out["links"])
     assert any(h.startswith("https://github.com/search?q=") for h in out["links"])
     assert any(h.startswith("https://scholar.google.com/scholar?q=") for h in out["links"])

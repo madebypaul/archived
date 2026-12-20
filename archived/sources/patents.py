@@ -1172,7 +1172,7 @@ class PatentsSource(Source):
     def scoring_context(self, rec: RawRecord) -> str:
         extra = rec.extra or {}
         lines = [
-            f"Source: {extra.get('uspto_display') or rec.source_id}, a US utility patent granted {rec.year}. "
+            f"Source: a US utility patent granted {rec.year if isinstance(rec.year, int) else 'in an unknown year'}. "
             "It expired long ago and is public domain: anyone may build it.",
             "ownable = could a NEW, specific improvement be patented today (not the old patent itself). "
             "'Old device + sensors/AI/app' with no concrete new mechanism is obvious_combination=true and low ownable.",

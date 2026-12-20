@@ -205,3 +205,95 @@ def test_fallback_block_is_noted():
     client, _ = client_with([resp])
     _, _, meta = S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
     assert meta["fallback"] is True and meta["model"] == "claude-sonnet-5"
+
+
+# ----------------------------------------------------------------------------- regressions
+
+
+def test_rescoring_keeps_the_verification(conn, monkeypatch):
+    """A verified card built on a code-only card: `score` writes a real card but keeps the
+    verified fields and evidence, so the board keeps verify's crowded and verify never pays again."""
+    from archived.pipeline.prompts import CODE_VERSION
+
+    pid = seed(conn, 1, stage="code", model="code", prompt_version=CODE_VERSION)
+    verifier = FakeVerifier([verdict(crowded=5)])
+    use(monkeypatch, verifier)
+    stages.run_verify(conn, 5, [], {}, 25)
+    assert db.latest_score(conn, pid)["stage"] == "verified"
+
+    class Scorer:
+        name, stage, model = "fake", "llm", "fake-model"
+
+        def complete_json(self, system, user, schema):
+            from archived.models import SCORE_FIELDS
+            from archived.pipeline.prompts import REASON_FIELDS
+
+            data = {f: 50 for f in SCORE_FIELDS}
+            data.update(crowded=70, solvable_now=88, cost_usd=300, difficulty="medium", payoff="build",
+                        why_it_died="MISSING_ENABLER", what_changed="c", why_line="w", first_test="t",
+                        physics_risk="none", obvious_combination=False, reasons={f: "r" for f in REASON_FIELDS})
+            return S.ModelReply(data=data, model=self.model)
+
+    monkeypatch.setattr(S, "get_scorer", lambda name=None: Scorer())
+    s = stages.run_score(conn, 25)
+    assert s["scored"] == 1
+    card = db.latest_score(conn, pid)
+    assert card["stage"] == "verified" and card["prompt_version"] == PROMPT_VERSION
+    assert card["solvable_now"] == 88 and card["crowded"] == 5  # new rubric fields, verified crowded
+    assert card["evidence"]["verify"]["version"] == VERIFY_VERSION
+    assert card["evidence"]["reasons"]["crowded"].startswith("verified: ")
+    before = len(verifier.users)
+    s2 = stages.run_verify(conn, 5, [], {}, 25)
+    assert s2["already_verified"] == 1 and len(verifier.users) == before and s2["calls_used"] == 0
+    assert stages.run_score(conn, 25)["scored"] == 0  # and nothing is re-scored
+
+
+def _cli_events(num_turns: int, data: dict) -> str:
+    import json as _json
+    events = [{"type": "assistant", "message": {"content": []}}] * num_turns + [
+        {"type": "result", "subtype": "success", "is_error": False, "num_turns": num_turns,
+         "total_cost_usd": 0.01, "structured_output": data}]
+    return "\n".join(_json.dumps(e) for e in events)
+
+
+def test_cli_verify_caps_turns_and_charges_each_turn(conn, monkeypatch):
+    commands = []
+
+    def runner(cmd, **kw):
+        commands.append(cmd)
+        return SimpleNamespace(returncode=0, stdout=_cli_events(3, verdict(sources=[])), stderr="")
+
+    v = S.CliVerifier(backend=S.ClaudeCliBackend(binary="/bin/fake-claude", runner=runner))
+    assert v.max_turns == S.DEFAULT_VERIFY_MAX_TURNS
+    monkeypatch.setattr(S, "get_verifier", lambda name=None: v)
+    monkeypatch.setattr(stages, "get_source", lambda name: (_ for _ in ()).throw(RuntimeError("no module")))
+    for n in (1, 2, 3):
+        seed(conn, n)
+    s = stages.run_verify(conn, 3, [], {}, 8)
+    cmd = commands[0]
+    assert cmd[cmd.index("--max-turns") + 1] == "5" and "--max-budget-usd" in cmd
+    # each record reserves up to 5 turns and gives back the unused ones: 3 + 3, then 2 left
+    assert commands[1][commands[1].index("--max-turns") + 1] == "5"  # 8 - 3 = 5 left
+    assert commands[2][commands[2].index("--max-turns") + 1] == "2"  # only 2 calls left: capped
+    assert s["verified"] == 3 and s["calls_used"] == 8  # never past --max-calls
+    assert db.get_run(conn, s["run_id"])["calls_used"] == 8
+
+
+def test_cli_verify_turn_cap_follows_the_remaining_budget(conn, monkeypatch):
+    commands = []
+
+    def runner(cmd, **kw):
+        commands.append(cmd)
+        return SimpleNamespace(returncode=0, stdout=_cli_events(2, verdict(sources=[])), stderr="")
+
+    monkeypatch.setenv("ARCHIVED_VERIFY_MAX_TURNS", "4")
+    monkeypatch.setenv("ARCHIVED_VERIFY_MAX_USD", "0.25")
+    v = S.CliVerifier(backend=S.ClaudeCliBackend(binary="/bin/fake-claude", runner=runner))
+    monkeypatch.setattr(S, "get_verifier", lambda name=None: v)
+    monkeypatch.setattr(stages, "get_source", lambda name: (_ for _ in ()).throw(RuntimeError("no module")))
+    seed(conn, 1)
+    seed(conn, 2)
+    s = stages.run_verify(conn, 2, [], {}, 3)
+    assert commands[0][commands[0].index("--max-turns") + 1] == "3"  # min(cap 4, 3 left)
+    assert commands[0][commands[0].index("--max-budget-usd") + 1] == "0.25"
+    assert s["verified"] == 1 and s["calls_used"] == 2 and len(commands) == 1  # 1 left < 2 turns: stop
