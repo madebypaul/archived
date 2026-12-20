@@ -1,8 +1,8 @@
 """SOLVE briefs (findings/briefs/<id>-<slug>.md) and the starred export (findings/starred.md).
 
-archived does not solve anything. A brief is the hand-off to a normal Claude Code
+archived does not solve anything. A brief is the hand-off to a separate working
 session: the real record, the scores and their evidence, why it died, what
-changed, the cheapest first test, a model/effort suggestion from the difficulty,
+changed, the cheapest first test, an effort suggestion from the difficulty,
 and a skeptic pass to run before anything goes public.
 
 Everything quoted from a source (and the scorer's lines, which were written from
@@ -46,33 +46,29 @@ FIELD_TEXT = {
     "crowded": "how many others are on it (high = bad)",
 }
 
-# Difficulty -> how to run the solving session. Model ids are the current ones.
+# Difficulty -> how to run the solving session.
 SESSION_PLAN = {
     "easy": {
-        "who": "Claude Sonnet 5.5 (`claude-sonnet-5-5`), effort medium",
-        "command": "claude --model claude-sonnet-5-5",
+        "who": "one person or one assistant, medium effort",
         "how": "A weekend with known methods. One normal session: run the first test end to end, "
                "keep notes in findings/, stop when the test answers yes or no.",
     },
     "medium": {
-        "who": "Claude Sonnet 5.5 (`claude-sonnet-5-5`), effort high",
-        "command": "claude --model claude-sonnet-5-5",
+        "who": "one person or one assistant, high effort",
         "how": "1-4 weeks, some new skills. Ask for a short plan first, then work it in small "
                "verified steps; one session per milestone, a log in findings/.",
     },
     "hard": {
-        "who": "Claude Opus 5.5 (`claude-opus-5-5`) or Claude Fable 5.2 (`claude-fable-5-2`), effort high",
-        "command": "claude --model claude-opus-5-5   # or: claude --model claude-fable-5-2",
+        "who": "expert help or the strongest tools you have, high effort",
         "how": "Months, expert knowledge or equipment. Start with a literature and prior-art review, "
                "then a plan with milestones and a kill criterion. Re-check every assumption the "
                "scorer made; it only read an excerpt.",
     },
     "extreme": {
-        "who": "Claude Fable 5.2 (`claude-fable-5-2`), effort max, with helper agents",
-        "command": "claude --model claude-fable-5-2",
+        "who": "the strongest tools you have, maximum effort, with helpers",
         "how": "Experts have tried and failed; a long shot. Keep the hard reasoning in the main "
                "session and hand the easy, parallel work (literature sweeps, data cleanup, "
-               "simulation sweeps, brute-force runs) to helper agents on a cheaper model. Write "
+               "simulation sweeps, brute-force runs) to cheaper helpers. Write "
                "down up front what result would make you stop.",
     },
 }
@@ -406,8 +402,6 @@ def render_brief(
         add("## Scores")
         add("")
         stage_line = f"stage `{clean(card.get('stage'))}`"
-        if card.get("model"):
-            stage_line += f", model `{clean(card.get('model'))}`"
         if card.get("prompt_version"):
             stage_line += f", prompt {clean(card.get('prompt_version'))}"
         if card.get("scored_at"):
@@ -496,8 +490,6 @@ def render_brief(
         add(f"Difficulty unknown (not scored); assuming medium -> {plan['who']}.")
     add("")
     add(plan["how"])
-    add("")
-    add(fenced(plan["command"], "bash"))
     add("")
     add("First message for that session:")
     add("")

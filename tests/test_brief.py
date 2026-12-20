@@ -67,10 +67,10 @@ def test_write_brief_path_and_sections(conn, tmp_path):
 
 
 @pytest.mark.parametrize("difficulty,expect,reject", [
-    ("easy", ["claude-sonnet-5-5"], ["claude-fable-5-2"]),
-    ("medium", ["claude-sonnet-5-5"], ["claude-fable-5-2"]),
-    ("hard", ["claude-opus-5-5", "claude-fable-5-2", "effort high"], ["claude-sonnet-5-5"]),
-    ("extreme", ["claude-fable-5-2", "effort max", "helper agents"], ["claude-sonnet-5-5"]),
+    ("easy", ["one person or one assistant", "medium effort"], ["strongest tools"]),
+    ("medium", ["one person or one assistant", "high effort"], ["strongest tools"]),
+    ("hard", ["expert help or the strongest tools", "high effort"], ["one assistant"]),
+    ("extreme", ["strongest tools you have", "maximum effort", "cheaper helpers"], ["one assistant"]),
 ])
 def test_suggestion_follows_difficulty(conn, difficulty, expect, reject):
     pid = add(conn, difficulty=difficulty)

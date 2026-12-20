@@ -360,6 +360,13 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     return project_id, False
 
 
+def recheck_project(conn: sqlite3.Connection, project_id: int, rec: RawRecord, drop_reason: str | None) -> None:
+    """Replace a stored record's drop decision with a new one (None: kept now) and refresh it."""
+    _validate_record(rec)
+    conn.execute("UPDATE projects SET drop_reason = NULL WHERE id = ?", (project_id,))
+    upsert_project(conn, rec, drop_reason=drop_reason)  # same transaction; commits
+
+
 def set_drop_reason(conn: sqlite3.Connection, project_id: int, reason: str) -> None:
     """Mark a stored project as dropped (junk). It stays in the database."""
     if not reason:

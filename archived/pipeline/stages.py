@@ -7,7 +7,8 @@
 
 Every run gets a row in `runs`; every model call is recorded there BEFORE it is made
 and the run stops making calls at --max-calls (all stages share one budget).
-Nothing re-runs: re-seen records skip stages 0-1, and stage 2 only takes records
+Nothing re-runs: re-seen records skip stages 0-1 (unless the rule that dropped them has been
+relaxed since: source.outdated_drop), and stage 2 only takes records
 whose newest card lacks an accepted prompt version (ACCEPTED_PROMPT_VERSIONS: the current one
 and the previous, so adding a field never re-scores the whole board; `score --top N` does the top).
 
@@ -47,7 +48,7 @@ log = logging.getLogger("archived.pipeline")
 
 Progress = Callable[[dict], None] | None
 
-BATCH_THRESHOLD = 100  # more records than this in one score pass -> Message Batches (anthropic only)
+BATCH_THRESHOLD = 100  # more records than this in one score pass -> Message Batches (api only)
 PIPELINE_STATE = "_pipeline"  # source_state row holding pending batches
 MAX_FAILS_IN_A_ROW = 3  # stop a stage when the backend keeps failing (network down, quota...)
 MAX_SCORE_ATTEMPTS = 3  # runs in a row with invalid output before a record is skipped
@@ -231,7 +232,9 @@ def _ingest(conn: sqlite3.Connection, src: Source, records: list[RawRecord], bud
             continue
         _bump(summary, "fetched")
         try:
-            if db.find_project(conn, rec.source, rec.source_id) is not None:
+            old = db.find_project(conn, rec.source, rec.source_id)
+            recheck = bool(old and old["drop_reason"] and src.outdated_drop(rec, old["drop_reason"]))
+            if old is not None and not recheck:
                 db.upsert_project(conn, rec)  # refresh; stages 0-1 never re-run
                 _bump(summary, "seen_before")
                 continue
@@ -248,11 +251,15 @@ def _ingest(conn: sqlite3.Connection, src: Source, records: list[RawRecord], bud
                 ok, why = physics_gate(rec)
                 if not ok:
                     drop_reason = why
-            pid, _ = db.upsert_project(conn, rec, drop_reason=drop_reason)
+            if recheck:
+                pid = int(old["id"])
+                db.recheck_project(conn, pid, rec, drop_reason)
+            else:
+                pid, _ = db.upsert_project(conn, rec, drop_reason=drop_reason)
         except ValueError as exc:  # db refuses records without real ids/links
             _note_error(summary, f"{rec.source}:{getattr(rec, 'source_id', '?')}: {exc}")
             continue
-        _bump(summary, "new")
+        _bump(summary, "rechecked" if recheck else "new")
         if drop_reason:
             _bump(summary, "dropped")
         else:
@@ -461,7 +468,7 @@ def _score_projects(conn: sqlite3.Connection, projects: list[dict], budget: Budg
         _emit(progress, summary, budget)
         return
     n_batch = min(len(projects), budget.remaining)
-    if (isinstance(backend, S.AnthropicBackend) and n_batch > BATCH_THRESHOLD and _batch_enabled()):
+    if (isinstance(backend, S.ApiBackend) and n_batch > BATCH_THRESHOLD and _batch_enabled()):
         rest = _batch_score(conn, backend, projects[:n_batch], budget, summary, cache, notes)
         if rest:
             _bump(summary, "not_scored", rest)
@@ -525,7 +532,7 @@ def _code_score(conn: sqlite3.Connection, projects: list[dict], summary: dict, c
         _bump(summary, "scored")
 
 
-def _batch_score(conn: sqlite3.Connection, backend: S.AnthropicBackend, projects: list[dict], budget: Budget,
+def _batch_score(conn: sqlite3.Connection, backend: S.ApiBackend, projects: list[dict], budget: Budget,
                  summary: dict, cache: dict[str, Source], notes: dict[int, dict]) -> int:
     """Message Batches path (50% cheaper, asynchronous). Returns how many were not submitted."""
     if not budget.take(len(projects)):
@@ -563,7 +570,7 @@ def _batch_score(conn: sqlite3.Connection, backend: S.AnthropicBackend, projects
     return 0
 
 
-def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pending: dict, budget: Budget,
+def _collect_batch(conn: sqlite3.Connection, backend: S.ApiBackend, pending: dict, budget: Budget,
                    summary: dict) -> None:
     """Save the cards of an ended batch. A batch submitted under an OLDER prompt version (still
     pending when archived was upgraded) is checked against what that prompt asked for: its
@@ -606,14 +613,14 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
                     _note_failure(conn, pid, kind, res, backend.model)
             continue
         _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm", prompt_version=version,
-                                 evidence=_evidence(fields, item.get("signals") or {}, "anthropic-batch",
+                                 evidence=_evidence(fields, item.get("signals") or {}, "api-batch",
                                                     item.get("flags") or [], item.get("junk"))))
         _bump(summary, "scored")
     _set_pending_batches(conn, [b for b in _pending_batches(conn) if b.get("id") != pending["id"]])
 
 
 def _collect_pending(conn: sqlite3.Connection, backend: Any, budget: Budget, summary: dict) -> None:
-    if not isinstance(backend, S.AnthropicBackend):
+    if not isinstance(backend, S.ApiBackend):
         return
     for pending in _pending_batches(conn):
         try:
@@ -828,7 +835,7 @@ def run_verify(conn: sqlite3.Connection, top: int = 10, options: Any = None, fil
     try:
         verifier = S.get_verifier()
         if verifier is None:
-            summary["error"] = ("verify needs web search: set ARCHIVED_SCORER=anthropic or claude-cli "
+            summary["error"] = ("verify needs web search: set ARCHIVED_SCORER=api or cli "
                                 f"(now {summary['scorer']})")
             return _finish(summary, budget)
         f = ranking.normalize_filters(filters)

@@ -148,6 +148,6 @@ class ScoreCard:
     achievable: int | None = None  # 0-100 chance one person gets a verifiable win; None = unknown (old cards)
     summary: str = ""  # 2-3 plain-English sentences: what it is, why it may be doable now ("" = none)
     evidence: dict[str, Any] = field(default_factory=dict)  # per-field reasons + code signals + verify sources
-    model: str = ""  # e.g. "claude-haiku-5-5", "code"
+    model: str = ""  # the model id, or "code"
     prompt_version: str = ""
     stage: str = "llm"  # one of STAGES

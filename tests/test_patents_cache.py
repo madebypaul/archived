@@ -91,11 +91,11 @@ def _where(sql: str) -> str:
 def test_scope_filters_match_the_source():
     sql = C.select_sql()
     # the exact WHERE clause the patents source uses, with its date parameters as literals
-    assert _where(sql) == P.scope_where("18800101", "19951231")
+    assert _where(sql) == P.scope_where("18700101", "19951231")
     assert _where(P.stage1_sql(P.CATEGORIES)) == P.scope_where("@date_from", "@date_to")
     assert (P.DATE_FROM, P.DATE_TO) == (P.YEAR_MIN * 10000 + 101, P.YEAR_MAX * 10000 + 1231)
     assert "country_code = 'US'" in sql and "kind_code = 'A'" in sql
-    assert "grant_date BETWEEN 18800101 AND 19951231" in sql
+    assert "grant_date BETWEEN 18700101 AND 19951231" in sql
     assert f"FROM `{P.BQ_TABLE}`" in sql
     # same title / CPC expressions as stage 1, so categories come out the same
     for expr in (P.TITLE_EN_SQL, P.CPC_CODES_SQL, P.CPC_FIRST_SQL):

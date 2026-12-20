@@ -6,7 +6,7 @@ every FIND MORE scans hundreds of GB. This command pays once to copy just the
 patents source's scope into a small table in your own project:
 
 - the same scope as the source (`patents.scope_where`): US, kind code A,
-  granted 1880-01-01..1995-12-31;
+  granted 1870-01-01..1995-12-31;
 - columns: publication_number, grant_date, filing_date, priority_date, title
   (English), cpc_codes (ARRAY<STRING>), cpc_first, abstract (the English
   abstract) and description (the first DESCRIPTION_CHARS = 6000 characters of the

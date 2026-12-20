@@ -11,16 +11,16 @@ Entry points (each returns a small summary dict; all share one --max-calls budge
 Each also takes an optional keyword `progress=callable(summary_dict)` for live progress
 (the server's background jobs use it).
 
-Scorer backend: ARCHIVED_SCORER = anthropic | claude-cli | ollama | none (unset = auto:
-anthropic if ANTHROPIC_API_KEY is set, else claude-cli if `claude` is on PATH or in
-~/.local/bin, else none).
+Scorer backend: ARCHIVED_SCORER = api | cli | ollama | none (unset = auto: api if an API key
+is set, else cli if its command is on PATH or in ~/.local/bin, else none). provider.py names
+the service, the command, the key variables and the default model.
 
 Environment (all optional):
-    ARCHIVED_SCORE_MODEL     scoring model (default claude-haiku-5-5), effort ARCHIVED_SCORE_EFFORT (low)
-    ARCHIVED_VERIFY_MODEL    verify model (default claude-haiku-5-5), effort ARCHIVED_VERIFY_EFFORT (medium)
-    ARCHIVED_CLAUDE_BIN      path to the `claude` CLI (default: found on PATH or in ~/.local/bin)
+    ARCHIVED_SCORE_MODEL     scoring model (default: the cheapest one), effort ARCHIVED_SCORE_EFFORT (low)
+    ARCHIVED_VERIFY_MODEL    verify model (default: the cheapest one), effort ARCHIVED_VERIFY_EFFORT (medium)
+    ARCHIVED_CLI_BIN         path to the scorer command (default: found on PATH or in ~/.local/bin)
     OLLAMA_URL, OLLAMA_MODEL local Ollama (stage-1 junk check whenever it answers; scorer if chosen)
-    ARCHIVED_BATCH           auto (default) | off: Message Batches for >100 records in one anthropic pass
+    ARCHIVED_BATCH           auto (default) | off: Message Batches for >100 records in one api pass
     ARCHIVED_BATCH_MAX_WAIT  seconds to wait for a batch before leaving it pending (default 3600);
                              `archived score` collects pending batches without new calls
 """

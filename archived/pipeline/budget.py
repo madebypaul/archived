@@ -36,7 +36,7 @@ class Budget:
     __call__ = take  # a Budget can be passed wherever a take_call(n=1) callable is expected
 
     def refund(self, n: int) -> None:
-        """Give back calls reserved but not used (e.g. a `claude -p` session that stopped
+        """Give back calls reserved but not used (e.g. a command-line session that stopped
         before its turn cap). Never below zero."""
         n = min(int(n), self.used)
         if n > 0:
