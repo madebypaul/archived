@@ -141,6 +141,13 @@ def test_index_is_served_with_a_strict_csp(client):
     assert r.headers["referrer-policy"] == "no-referrer"
 
 
+def test_favicon_is_the_archived_mark(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/x-icon"
+    assert r.content == server.ICO_PATH.read_bytes() and r.content[:4] == b"\x00\x00\x01\x00"
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
 def test_page_is_self_contained_and_never_parses_api_data_as_html():
     html = page_html()
     app = block(html, "app") + block(html, "ranker")
