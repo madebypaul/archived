@@ -191,8 +191,13 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
   stronger model comes along, and rank low until then.
 - The line above the list says how many are hidden; `show them`, or unticking `only the hunt`,
   lists everything. What you starred or marked always stays, and search reaches every project.
-- A source or level that is unticked is off the list. Near-copies (one title, one source) fold
+- A topic or level that is unticked is off the list. Near-copies (one title, one source) fold
   into the best one.
+- `laptop only` keeps what can be done at a desk: data, code, scans or reading, nothing to build or
+  buy. Every project page says which it is: a laptop, hands-on (something to build or measure at
+  home) or a lab (samples, patients, big instruments). The rule is in `archived/needs.py`; it is a
+  guess from the words of the first test, and it never changes a score.
+- Rank by, level, years and budget sit under `more`. Closed, its line names whatever is set there.
 
 ## History view
 

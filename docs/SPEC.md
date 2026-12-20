@@ -40,6 +40,7 @@ archived/
   server.py            ui: FastAPI app
   web/index.html       ui: the single-file leaderboard
   hunt.py              core: which scored records are worth chasing (the board's default filter)
+  needs.py             core: what the first test takes, laptop, hands-on or lab (the `laptop only` switch)
   sources/*.py         one file per source: math, physics, astronomy, medicine, ciphers, languages, prizes, patents
   sources/wikitopics.py  shared: Wikipedia category sources (not a Source itself)
   sources/oldreports.py  shared by physics and astronomy: old OSTI.gov reports that say they were stumped
@@ -274,13 +275,15 @@ approved mockups, with fake rows; where they differ, this section wins.
 - Dark only (`#111` / `#e6e6e6` and greys), no light mode or theme toggle. Monospace,
   1px lines, no rounded corners, shadows, gradients, colour accents, icons or emoji,
   no popups. Buttons keep their 1px border. Wordmark `archived_`, search at top right.
-- Filter frame (the one outlined box on the page): rank by (pick any; none = best
-  overall) | source | years from / to | level (pick any) | budget $min / $max |
-  category (only when one source is picked). An empty budget field means no limit;
+- Filter frame (the one outlined box on the page), one row each: search | show (`laptop only`,
+  `only the hunt`, `starred only`) | topics | category (only when one topic is picked) | `more`,
+  closed at first: rank by (pick any; none = best overall) | level (pick any) | years from / to |
+  budget $min / $max. Closed, the `more` line names what is set in it. `laptop only` keeps the rows
+  `needs.py` calls `laptop`. An empty budget field means no limit;
   a bound hides unknown cost and is sent as `budget_min` / `budget_max`. Budget fields
   take whole dollars up to $99,999 (`$` and `,` are fine, cents are dropped); anything
-  else is refused, never rewritten into another number. Source and level boxes start ticked;
-  unticked = off the list, and `all`/`none` flips a column. `only the hunt` (on by default) keeps
+  else is refused, never rewritten into another number. Topic and level boxes start ticked;
+  unticked = off the list, and `all`/`none` flips a row. `only the hunt` (on by default) keeps
   what passes `hunt.py`, mirrored in the page: worth winning 50+, crowded 75 or
   less (under 30 on solvable now the row stays, tagged `LATER`); a starred or marked row stays, and search and `starred only` reach past it. The line above
   the list says `N hidden by the hunt · show them`. Rows with one title and one source fold into

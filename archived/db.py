@@ -36,6 +36,7 @@ from archived.models import (
     RawRecord,
     ScoreCard,
 )
+from archived.needs import needs
 
 SCHEMA_VERSION = 4  # 2: scores.market (NULL on older cards) and scores.summary; 3: my_status.starred;
 # 4: scores.achievable (NULL on older cards)
@@ -123,7 +124,7 @@ BOARD_KEYS = (
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary",
     "category", *SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died",
     "what_changed", "why_line", "first_test", "physics_risk", "obvious_combination",
-    "evidence", "stage", "model", "status", "note", "starred",
+    "evidence", "stage", "model", "status", "note", "starred", "needs",
 )
 
 
@@ -652,6 +653,7 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False, starred_only: 
         d["note"] = d.get("my_note")
         d["starred"] = bool(d.get("my_starred"))
         d["summary"] = d.get("summary") or ""
+        d["needs"] = needs(d)
         out.append({k: d.get(k) for k in BOARD_KEYS})
     return out
 
