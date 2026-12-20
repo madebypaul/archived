@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -15,6 +16,7 @@ import pytest
 from archived.models import PAYOFF, RawRecord
 from archived.sources import get_source
 from archived.sources import patents as P
+from archived.sources import patents_cache as PC
 from archived.sources.base import SourceUnavailable
 
 FIX = Path(__file__).parent / "fixtures"
@@ -159,8 +161,9 @@ def test_zenodo_claims_layout(src):
     assert cool.year == 1880
     assert cool.extra["excerpt_source"] == "claims"
     assert cool.excerpt.startswith("1. as an improvement in refrigeratin")
-    assert cool.extra["title_source"] == "claim_preamble"
-    assert cool.title.endswith("(from claim 1)")
+    assert cool.extra["title_source"] == "claim_label" and cool.extra["title_claim"] == 1
+    assert cool.title == "Refrigerating apparatuses (from claim 1)"  # OCR split "refrigeratin g" is rejoined
+    assert cool.extra["queue_bucket"] == "cooling|1880" and isinstance(cool.extra["queue_priority"], int)
     assert cool.category == "cooling" and cool.extra["category_from"] == "keywords"
     assert recs["US-243467-A"].extra["claim_count"] == 3  # fixture keeps 3 of the 4 claims
     assert src.prefilter(cool) == (True, "cooling via keyword 'refrigerat'")
@@ -169,7 +172,8 @@ def test_zenodo_claims_layout(src):
     assert not keep and why == "granted 1870, outside 1880-1995"
     keep, why = src.prefilter(recs["US-243467-A"])
     assert not keep and "chuck" in why
-    assert recs["US-98460-A"].title == "US 98,460 (untitled in source)"
+    assert recs["US-98460-A"].title == "Manufacture or preparation of a compound (from claim 1)"
+    assert recs["US-98460-A"].extra["title_source"] == "claim_label"
 
 
 def test_zenodo_claims_parquet(src, tmp_path):
@@ -380,7 +384,12 @@ class FakeRunner:
                 out += rows[: p["per_category"]]
             return out, self.billed[1]
         table = self.text if st == 2 else self.claims
-        return [table[i] for i in p["ids"] if i in table], self.billed[st]
+        out = [dict(table[i]) for i in p["ids"] if i in table]
+        for r in out:  # SUBSTR(text, 1, @max_chars), as the SQL does
+            for col in ("description", "claims"):
+                if isinstance(r.get(col), str):
+                    r[col] = r[col][: p["max_chars"]]
+        return out, self.billed[st]
 
 
 def bq_rows():
@@ -493,17 +502,16 @@ def test_fetch_bad_budget_value(monkeypatch):
 CACHE_ID = "my-test-project.archived_cache.patents_compact"
 
 
-def cache_rows(s1, s2, chars=2000):
-    """What the cache table would return: stage-1 metadata plus its one short text column."""
+def cache_rows(s1, s2):
+    """What the cache table would return, built from the same public rows the way its SQL
+    does: stage-1 metadata, the abstract, and SUBSTR(description, 1, TEXT_CHARS)."""
     text = {r["publication_number"]: r for r in s2}
     out = []
     for r in s1:
         t = text.get(r["publication_number"], {})
-        desc = (t.get("description") or "").strip()[:chars]
-        abstract = (t.get("abstract") or "").strip()[:chars]
-        out.append({**r, "text": desc or abstract or None,
-                    "text_source": "description" if desc else ("abstract" if abstract else None),
-                    "has_abstract": bool(abstract)})
+        desc = t.get("description")
+        out.append({**r, "abstract": t.get("abstract"),
+                    "description": desc[: PC.TEXT_CHARS] if isinstance(desc, str) else None})
     return out
 
 
@@ -556,39 +564,78 @@ def test_fetch_uses_cache_table_when_configured(monkeypatch):
     assert {r.source_id for r in recs} | {r.source_id for r in recs2} == {r["publication_number"] for r in s1}
 
 
-def test_cache_records_have_the_same_shape_as_public(monkeypatch):
+def _public_and_cached(monkeypatch, s1, s2):
     monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
     monkeypatch.delenv("ARCHIVED_PATENT_CATEGORIES", raising=False)
-    s1, s2 = bq_rows()
-    short = [{**r, "description": (r["description"] or "").strip()[:2000]} for r in s2]  # the same text both ways
     monkeypatch.delenv("ARCHIVED_BQ_CACHE_TABLE", raising=False)
-    public, _ = P.PatentsSource(runner_factory=lambda: FakeRunner(s1, short)).fetch(10, {})
+    public, _ = P.PatentsSource(runner_factory=lambda: FakeRunner(s1, s2)).fetch(20, {})
     monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
-    cached, _ = P.PatentsSource(runner_factory=lambda: FakeRunner(cache_rows(s1, s2), [])).fetch(10, {})
+    cached, state = P.PatentsSource(runner_factory=lambda: FakeRunner(cache_rows(s1, s2), [])).fetch(20, {})
+    return public, cached, state
+
+
+def test_cache_records_are_the_same_as_public(monkeypatch):
+    # regression: the cache kept LEFT(TRIM(text), 2000) while the public path reads 6000 characters
+    # and skips the printed OCR header first, so cached excerpts came out shorter, cut mid-word
+    s1, s2 = bq_rows()
+    public, cached, _ = _public_and_cached(monkeypatch, s1, s2)  # the public path gets its real input
     assert len(public) == len(cached) == len(s1)
     assert [r.source_id for r in public] == [r.source_id for r in cached]
     for a, b in zip(public, cached):
         assert a == b  # every field and every extra key, links included
         assert b.link == P.link_for(b.source_id) and b.link.startswith(P.GOOGLE_PATENTS)
         json.dumps(b.extra)
+    assert by_id(cached)["US-230086-A"].excerpt == by_id(public)["US-230086-A"].excerpt
+    assert len(by_id(cached)["US-230086-A"].excerpt) > 1400  # the 2000-char cache gave 1055
 
 
-def test_cache_text_source_and_has_abstract(monkeypatch):
+def test_cache_records_match_public_with_long_text_and_abstracts(monkeypatch):
+    s1, s2 = bq_rows()
+    descs = [r["description"] for r in s2]
+    s2 = [dict(r) for r in s2]
+    s2[0]["description"] = "\n".join(descs)  # longer than DESCRIPTION_CHARS: both cut it at the same place
+    s2[1]["abstract"] = "A cooler using a wet wick and a small fan to cool food (test abstract)."
+    s2[2].update(abstract="A test abstract for a patent with no description.", description=None)
+    s2[3]["description"] = None  # no text at all (the public path would try claims; the cache has none)
+    assert len(s2[0]["description"]) > P.DESCRIPTION_CHARS
+    public, cached, state = _public_and_cached(monkeypatch, s1, s2)
+    pub, got = by_id(public), by_id(cached)
+    for i in (0, 1, 2):
+        pid = s2[i]["publication_number"]
+        assert got[pid] == pub[pid]
+    assert got[s2[0]["publication_number"]].extra["description_chars"] == P.DESCRIPTION_CHARS
+    both = got[s2[1]["publication_number"]]
+    # a patent with an abstract shows its abstract, so the scorer is not told it reads OCR
+    assert both.extra["excerpt_source"] == "abstract" and both.extra["has_abstract"] is True
+    assert both.excerpt.startswith("A cooler using a wet wick")
+    src = P.PatentsSource()
+    assert src.code_signals(both)["ocr_text"] is False and "OCR" not in src.scoring_context(both)
+    assert got[s2[2]["publication_number"]].extra["excerpt_source"] == "abstract"
+    bare = got[s2[3]["publication_number"]]
+    assert bare.extra["excerpt_source"] == "none" and bare.extra["has_abstract"] is False
+    assert any("no text in the cache" in n for n in state["last_fetch"]["notes"])
+
+
+def test_cache_reads_the_public_text_stage_expressions():
+    sql = PC.select_sql()
+    assert P.ABSTRACT_EN_SQL in sql and P.ABSTRACT_EN_SQL in P.STAGE2_SQL
+    assert P.description_en_sql(P.DESCRIPTION_CHARS) in sql and P.description_en_sql("@max_chars") in P.STAGE2_SQL
+    assert PC.TEXT_CHARS == P.DESCRIPTION_CHARS == 6000
+
+
+def test_cache_table_from_older_code_gets_a_rebuild_hint(monkeypatch):
     monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
     monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
-    s1, s2 = bq_rows()
-    rows = cache_rows(s1, s2)
-    abstract_only, both, bare = rows[0]["publication_number"], rows[1]["publication_number"], rows[2]["publication_number"]
-    rows[0].update(text="A cooler using a wet wick and a small fan to cool food.", text_source="abstract", has_abstract=True)
-    rows[1].update(has_abstract=True)  # description kept, but the patent also has an abstract
-    rows[2].update(text=None, text_source=None, has_abstract=False)
-    recs, state = P.PatentsSource(runner_factory=lambda: FakeRunner(rows, [])).fetch(20, {})
-    got = by_id(recs)
-    assert got[abstract_only].extra["excerpt_source"] == "abstract" and got[abstract_only].extra["has_abstract"] is True
-    assert got[abstract_only].excerpt.startswith("A cooler using a wet wick")
-    assert got[both].extra["excerpt_source"] == "description" and got[both].extra["has_abstract"] is True
-    assert got[bare].extra["excerpt_source"] == "none" and got[bare].extra["has_abstract"] is False
-    assert any("no text in the cache" in n for n in state["last_fetch"]["notes"])
+
+    class OldTable(FakeRunner):
+        def dry_run(self, sql, params):
+            self.calls.append(("dry", 1, {}, None, sql))
+            raise SourceUnavailable("patents: BigQuery failed (BadRequest: 400 Unrecognized name: abstract at [12:5]).")
+
+    fake = OldTable([], [])
+    with pytest.raises(SourceUnavailable, match="built by an older archived.*build-cache"):
+        P.PatentsSource(runner_factory=lambda: fake).fetch(5, {})
+    assert [c[0] for c in fake.calls] == ["dry"]  # nothing billed
 
 
 def test_cache_fetch_refuses_over_budget(monkeypatch):
@@ -707,3 +754,96 @@ def test_parse_cpc(raw, codes):
     assert got == codes
     if isinstance(raw, list):
         assert first == "Y02E60/10"
+
+
+# --------------------------------------------------------------------------- claim labels, queue keys, retitle
+
+
+@pytest.mark.parametrize("text,label,claim", [
+    ("1. in a grain-separator, the agitator e, constructed with the two end tenons", "Grain-separator", 1),
+    ("1. tes- in a windmill of the described class, the combination of the circularly-perforated platform b",
+     "Windmill", 1),
+    ("1. herein-described shovel-plow point, substantially as set forth", "Shovel-plow point", 1),
+    ("1. process herein described of ornamentin g glass, consisting in", "Process of ornamenting glass", 1),
+    ("1. as an improvement in refrigeratin g apparatuses, the following elements", "Refrigerating apparatuses", 1),
+    ("1. pivoted churn-body a, constructed with", "Pivoted churn-body", 1),
+    ("1. the manufacture of a white or artificially tinted cement from a mixture of lime", "Manufacture of a white or artificially tinted cement", 1),
+    ("2. the combination of girders a, tile b, adapted by arrangement", "Girders", 2),  # lowest claim present is 2
+])
+def test_claim_label(text, label, claim):
+    assert P.claim_label(text) == (label, claim)
+    assert P.derived_claim_title(text) == (f"{label} (from claim {claim})", claim)
+
+
+@pytest.mark.parametrize("text", [
+    "", "no number here, a plain sentence about a device", "1. the combination, with a frame", "1. in a, b",
+    "1. a device (see fig. 3) for", "1. 12 widgets", "1. the", "1. and of the",
+])
+def test_claim_label_refuses_what_it_cannot_read(text):
+    assert P.claim_label(text) is None
+
+
+def test_claim_label_never_invents_words():
+    text = "1. as an improvement in ornamentin g glass and purifyin g water, substantially as described"
+    label, _ = P.claim_label(text)
+    claim_words = set(re.findall(r"[a-z]+", text.lower()))
+    rejoined = {"ornamenting", "purifying"}
+    assert all(w in claim_words or w in rejoined for w in re.findall(r"[a-z]+", label.lower()))
+    assert "Ornamenting glass and purifying water" == label
+
+
+def test_untitled_row_keeps_the_number_label_when_nothing_is_readable(src):
+    rec = P.build_record({"publication_number": "US-223815-A", "grant_date": "1880-01-06",
+                          "claims": "1. 12 13 14 (fig 2)", "claim_count": 1}, "test")
+    assert rec.title == "US 223,815 (untitled in source)" and rec.extra["title_source"] == "number_only"
+    assert "title_claim" not in rec.extra
+
+
+def test_queue_key_is_deterministic_and_rewards_readable_specific_records():
+    claims_good = "1. as an improvement in refrigeratin g apparatuses, the following elements in combination " * 5
+    a = P.build_record({"publication_number": "US-224048-A", "grant_date": "1881-02-03", "claims": claims_good,
+                        "claim_count": 8}, "t")
+    b = P.build_record({"publication_number": "US-224048-A", "grant_date": "1881-02-03", "claims": claims_good,
+                        "claim_count": 8}, "t")
+    assert a.extra["queue_bucket"] == "cooling|1880" and a.extra == b.extra  # 5-year bucket, no randomness
+    generic = P.build_record({"publication_number": "US-224049-A", "grant_date": "1881-02-03",
+                              "claims": "2. in a grain-binder, the cutter", "claim_count": 1}, "t")
+    assert generic.extra["queue_bucket"] == "agri|1880"
+    assert a.extra["queue_priority"] > generic.extra["queue_priority"]
+    snow = P.build_record({"publication_number": "US-224050-A", "grant_date": "1881-02-03",
+                           "claims": "1. a snow-plow, the blade", "claim_count": 1}, "t")
+    assert snow.extra["queue_priority"] < generic.extra["queue_priority"]
+    assert P.queue_fields(None, None, None, 1881, "claim_label", "x", 1, 1) == {}
+
+
+def test_retitle_stored_rewrites_derived_titles_in_place(tmp_path):
+    from archived import db
+
+    conn = db.connect(tmp_path / "f" / "archived.db")
+    try:
+        old = RawRecord(source="patents", source_id="US-99038-A", title="US 99,038 (untitled in source)", year=1880,
+                        link="https://patents.google.com/patent/US99038A", category="materials",
+                        excerpt="1. the manufacture of a white or artificially tinted cement from a mixture of lime",
+                        extra={"title_source": "number_only", "excerpt_source": "claims", "category_match": "cement",
+                               "category_from": "keywords", "claim_count": 3, "uspto_display": "US 99,038"})
+        keep = RawRecord(source="patents", source_id="US-224048-A", title="Printed title", year=1881,
+                         link="https://patents.google.com/patent/US224048A", category="cooling",
+                         excerpt="1. a cooler", extra={"title_source": "ocr_header", "excerpt_source": "claims"})
+        dropped = RawRecord(source="patents", source_id="US-1-A", title="US 1 (untitled in source)", year=1850,
+                            link="https://patents.google.com/patent/US1A", excerpt="1. a thing",
+                            extra={"title_source": "number_only", "excerpt_source": "claims"})
+        db.upsert_project(conn, old)
+        db.upsert_project(conn, keep)
+        db.upsert_project(conn, dropped, drop_reason="outside years")
+        first = P.retitle_stored(conn)
+        assert first["examined"] == 2 and first["retitled"] == 1 and first["queue_keys"] == 2
+        got = db.find_project(conn, "patents", "US-99038-A")
+        assert got["title"] == "Manufacture of a white or artificially tinted cement (from claim 1)"
+        assert got["extra"]["title_source"] == "claim_label" and got["extra"]["title_claim"] == 1
+        assert got["extra"]["queue_bucket"] == "materials|1880" and "queue_priority" in got["extra"]
+        assert db.find_project(conn, "patents", "US-224048-A")["title"] == "Printed title"  # not derived: untouched
+        assert db.find_project(conn, "patents", "US-1-A")["title"] == "US 1 (untitled in source)"
+        second = P.retitle_stored(conn)  # idempotent
+        assert second["retitled"] == 0 and second["queue_keys"] == 0 and second["unchanged"] == 2
+    finally:
+        conn.close()

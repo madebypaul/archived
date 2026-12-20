@@ -8,11 +8,13 @@
 Every run gets a row in `runs`; every model call is recorded there BEFORE it is made
 and the run stops making calls at --max-calls (all stages share one budget).
 Nothing re-runs: re-seen records skip stages 0-1, and stage 2 only takes records
-whose newest card lacks the current PROMPT_VERSION.
+whose newest card lacks an accepted prompt version (ACCEPTED_PROMPT_VERSIONS: the current one
+and the previous, so adding a field never re-scores the whole board; `score --top N` does the top).
 
-Stage 2 works through a queue, oldest record first, so nothing is starved: find-more
-and import spend their calls on records that have no card yet (the backlog from earlier
-runs first, then what they just fetched), `score` also re-scores outdated cards.
+Stage 2 works through a queue so nothing is starved: find-more and import spend their calls
+on the records they just kept FIRST, then the backlog of records with no card yet (one source:
+its queue order, patents spread over category/5-year buckets; no source: sources interleaved
+round-robin, see db.projects_to_score). `score` also re-scores outdated cards.
 A record the model refused, or whose output stayed invalid, gets a failure marker
 (the `_pipeline` state row, keyed to PROMPT_VERSION + model): it goes to the back of
 the queue and, refused once or invalid MAX_SCORE_ATTEMPTS times, is skipped until the
@@ -34,7 +36,7 @@ from archived.pipeline import scorers as S
 from archived.pipeline.budget import Budget
 from archived.pipeline.gate import is_borderline, physics_gate, soft_physics_flags
 from archived.pipeline.prompts import (
-    CODE_VERSION, JUNK_SCHEMA, JUNK_SYSTEM, JUNK_VERSION, PROMPT_VERSION, SCORE_SCHEMA, SCORE_SYSTEM,
+    ACCEPTED_PROMPT_VERSIONS, CODE_VERSION, JUNK_SCHEMA, JUNK_SYSTEM, JUNK_VERSION, PROMPT_VERSION, SCORE_SCHEMA, SCORE_SYSTEM,
     VERIFY_FIELDS, VERIFY_SYSTEM, VERIFY_TOOL, VERIFY_VERSION, junk_user_message, score_user_message,
     verify_user_message,
 )
@@ -211,7 +213,7 @@ def _card(project_id: int, f: dict[str, Any], *, model: str, stage: str, prompt_
         difficulty=f["difficulty"], payoff=f["payoff"], why_it_died=f["why_it_died"],
         what_changed=f["what_changed"], why_line=f["why_line"], first_test=f["first_test"],
         physics_risk=f["physics_risk"], obvious_combination=bool(f["obvious_combination"]),
-        market=f["market"], summary=f.get("summary") or "",
+        market=f["market"], achievable=f.get("achievable"), summary=f.get("summary") or "",
         evidence=evidence, model=model, prompt_version=prompt_version, stage=stage,
     )
 
@@ -365,9 +367,11 @@ def _failure_verdict(marker: dict | None, model: str) -> str:
 
 
 def _score_queue(conn: sqlite3.Connection, backend: Any, want: int, source: str | None,
-                 unscored_only: bool) -> tuple[list[dict], dict[str, Any]]:
-    """Up to `want` records for stage 2: oldest first, records that failed before last,
-    refused / repeatedly invalid ones skipped, records waiting in a Message Batch left out."""
+                 unscored_only: bool, first_ids: Any = ()) -> tuple[list[dict], dict[str, Any]]:
+    """Up to `want` records for stage 2: the ids this run just kept first (first_ids), then the
+    backlog (one source: its queue order; all sources: round-robin across them, see
+    db.projects_to_score); records that failed before last, refused / repeatedly invalid ones
+    skipped, records waiting in a Message Batch left out."""
     pending = _pending_project_ids(conn)
     failures = _failures(conn)
     model = str(getattr(backend, "model", "") or "")
@@ -375,7 +379,8 @@ def _score_queue(conn: sqlite3.Connection, backend: Any, want: int, source: str 
     fresh: list[dict] = []
     deferred: list[dict] = []
     skipped = 0
-    for p in db.projects_to_score(conn, PROMPT_VERSION, window, source, unscored_only=unscored_only):
+    for p in db.projects_to_score(conn, ACCEPTED_PROMPT_VERSIONS, window, source, unscored_only=unscored_only,
+                                  first_ids=first_ids):
         if p["id"] in pending:
             continue
         verdict = _failure_verdict(failures.get(str(p["id"])), model)
@@ -560,7 +565,14 @@ def _batch_score(conn: sqlite3.Connection, backend: S.AnthropicBackend, projects
 
 def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pending: dict, budget: Budget,
                    summary: dict) -> None:
+    """Save the cards of an ended batch. A batch submitted under an OLDER prompt version (still
+    pending when archived was upgraded) is checked against what that prompt asked for: its
+    already-paid results are saved with their own prompt_version (market unknown, summary "").
+    Its items are never retried here (a retry would pay again, with a user message built by
+    the old code); a record whose old result is unusable stays in the normal queue."""
     results = backend.batch_results(pending["id"])
+    version = pending.get("prompt_version") or PROMPT_VERSION
+    stale = version != PROMPT_VERSION
     for cid, item in (pending.get("items") or {}).items():
         pid = item.get("project_id")
         if not isinstance(pid, int) or db.get_project(conn, pid) is None:
@@ -569,9 +581,13 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
         fields = reply = None
         if isinstance(res, S.ModelReply):
             try:
-                fields, reply = validate_scorecard(res.data), res
+                fields, reply = validate_scorecard(res.data, legacy=stale), res
             except InvalidOutput as exc:
                 res = exc
+        if fields is None and stale:
+            _note_error(summary, f"batch item {cid} (prompt {version}): {res}; it is scored again with the "
+                                 "current prompt")
+            continue
         if fields is None and not isinstance(res, S.Refused):
             # one synchronous retry for invalid or failed batch items
             try:
@@ -589,8 +605,7 @@ def _collect_batch(conn: sqlite3.Connection, backend: S.AnthropicBackend, pendin
                     kind = "error" if isinstance(res, CallFailed) and res.transport else "invalid"
                     _note_failure(conn, pid, kind, res, backend.model)
             continue
-        _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm",
-                                 prompt_version=pending.get("prompt_version") or PROMPT_VERSION,
+        _save_scored(conn, _card(pid, fields, model=reply.model, stage="llm", prompt_version=version,
                                  evidence=_evidence(fields, item.get("signals") or {}, "anthropic-batch",
                                                     item.get("flags") or [], item.get("junk"))))
         _bump(summary, "scored")
@@ -666,7 +681,7 @@ def run_find_more(conn: sqlite3.Connection, source: str | None = None, limit: in
             if len(unavailable) == len(sources):
                 raise SourceUnavailable("; ".join(f"{k}: {v}" for k, v in unavailable.items()))
         summary["new_kept"] = len(kept)
-        _score_backlog(conn, source, budget, summary, progress, notes)
+        _score_backlog(conn, source, budget, summary, progress, notes, first_ids=kept)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:
@@ -676,14 +691,16 @@ def run_find_more(conn: sqlite3.Connection, source: str | None = None, limit: in
 
 
 def _score_backlog(conn: sqlite3.Connection, source: str | None, budget: Budget, summary: dict,
-                   progress: Progress, notes: dict[int, dict]) -> None:
-    """Stage 2 for find-more / import: every record with no card yet, oldest first (what
-    earlier runs left over, then what this run fetched), up to the run's calls."""
+                   progress: Progress, notes: dict[int, dict], first_ids: Any = ()) -> None:
+    """Stage 2 for find-more / import: every record with no card yet, up to the run's calls.
+    What this run just kept (first_ids) is scored FIRST, then the backlog of earlier runs (one
+    source: its queue order; all sources: interleaved round-robin)."""
     backend = S.get_scorer()
     if backend is None:
         projects = _unscored_for_code(conn, source)
     else:
-        projects, info = _score_queue(conn, backend, budget.remaining, source, unscored_only=True)
+        projects, info = _score_queue(conn, backend, budget.remaining, source, unscored_only=True,
+                                      first_ids=first_ids)
         summary.update(info)
     summary["to_score"] = len(projects)
     _score_projects(conn, projects, budget, summary, progress, notes, backend=backend)
@@ -704,7 +721,7 @@ def run_import(conn: sqlite3.Connection, source: str, path: str | Path,
         records = list(src.import_file(path) or [])
         ids, notes = _ingest(conn, src, records, budget, summary, progress)
         summary["new_kept"] = len(ids)
-        _score_backlog(conn, source, budget, summary, progress, notes)
+        _score_backlog(conn, source, budget, summary, progress, notes, first_ids=ids)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:
@@ -729,6 +746,47 @@ def run_score(conn: sqlite3.Connection, max_calls: int = config.DEFAULT_MAX_CALL
         summary["to_score"] = len(projects)
         _score_projects(conn, projects, budget, summary, progress, backend=backend)
         summary["unscored_left"] = db.count_unscored(conn)
+    except S.ScorerUnavailable as exc:
+        summary["error"] = str(exc)
+    except BaseException:
+        _finish(summary, budget)
+        raise
+    return _finish(summary, budget)
+
+
+def run_score_top(conn: sqlite3.Connection, top: int = 10, options: Any = None, filters: dict | None = None,
+                  max_calls: int = config.DEFAULT_MAX_CALLS, *, progress: Progress = None) -> dict:
+    """Re-score only the top N rows of a ranking whose `achievable` is still NULL (old cards).
+
+    `archived score` leaves cards of an accepted older prompt version alone (re-scoring a whole
+    board costs real money); this is the cheap way to give the rows that matter their achievable
+    read. Same options and filters as `top`. Rows that already have achievable, refused or
+    repeatedly invalid records and records waiting in a batch are skipped."""
+    budget = Budget(conn, f"score --top {top}", max_calls)
+    summary = _summary("score", budget, _scorer_label(), top=top, scored=0)
+    try:
+        backend = S.get_scorer()
+        if backend is None:
+            summary["error"] = ("score --top needs a model scorer: code-only cards carry no achievable "
+                                "(set ARCHIVED_SCORER)")
+            return _finish(summary, budget)
+        f = ranking.normalize_filters(filters)
+        rows = ranking.rank(db.board(conn, include_hidden=f["include_hidden"]), options, filters)[: max(0, int(top))]
+        summary["candidates"] = len(rows)
+        pending = _pending_project_ids(conn)
+        failures = _failures(conn)
+        model = str(getattr(backend, "model", "") or "")
+        projects: list[dict] = []
+        for row in rows:
+            if row.get("achievable") is not None or row["id"] in pending:
+                continue
+            if _failure_verdict(failures.get(str(row["id"])), model) == "skip":
+                continue
+            project = db.get_project(conn, row["id"])
+            if project is not None:
+                projects.append(project)
+        summary["to_score"] = len(projects)
+        _score_projects(conn, projects, budget, summary, progress, backend=backend)
     except S.ScorerUnavailable as exc:
         summary["error"] = str(exc)
     except BaseException:

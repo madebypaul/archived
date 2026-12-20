@@ -54,7 +54,7 @@ def verdict(**kw):
 
 class FakeVerifier:
     name = "fake"
-    model = "claude-sonnet-5-5"
+    model = "claude-haiku-5-5"
 
     def __init__(self, results=None):
         self.results = list(results or [])
@@ -83,7 +83,7 @@ def test_verify_writes_verified_cards_for_the_top(conn, monkeypatch):
     s = stages.run_verify(conn, 1, ["money"], {"sources": ["prizes"]}, 25)
     assert s["verified"] == 1 and s["candidates"] == 1 and s["calls_used"] == 1
     card = db.latest_score(conn, p_top)
-    assert card["stage"] == "verified" and card["model"] == "claude-sonnet-5-5"
+    assert card["stage"] == "verified" and card["model"] == "claude-haiku-5-5"
     assert (card["crowded"], card["recognition"], card["payout"], card["ownable"]) == (80, 70, 20, 10)
     assert card["difficulty"] == "hard" and card["proof"] == 90 and card["prompt_version"] == PROMPT_VERSION
     ver = card["evidence"]["verify"]
@@ -170,11 +170,11 @@ def search_result(*urls):
 
 
 def test_anthropic_verifier_request_and_pause_turn():
-    paused = SimpleNamespace(stop_reason="pause_turn", model="claude-sonnet-5-5", content=[
+    paused = SimpleNamespace(stop_reason="pause_turn", model="claude-haiku-5-5", content=[
         {"type": "server_tool_use", "id": "srvtoolu_test", "name": "web_search", "input": {"query": "q"}},
         search_result("https://example.org/found"),
     ])
-    done = SimpleNamespace(stop_reason="tool_use", model="claude-sonnet-5-5", content=[
+    done = SimpleNamespace(stop_reason="tool_use", model="claude-haiku-5-5", content=[
         {"type": "text", "text": "Done.", "citations": [{"type": "web_search_result_location",
                                                           "url": "https://example.org/cited"}]},
         SimpleNamespace(type="tool_use", name=VERIFY_TOOL_NAME, id="toolu_test", input=verdict()),
@@ -184,9 +184,9 @@ def test_anthropic_verifier_request_and_pause_turn():
     data, urls, meta = S.AnthropicVerifier(client=client).verify("SYS", "USER", VERIFY_TOOL,
                                                                  lambda: calls.append(1) or True)
     assert data["crowded"] == 80 and urls == ["https://example.org/found", "https://example.org/cited"]
-    assert len(calls) == 2 and meta["requests"] == 2 and meta["model"] == "claude-sonnet-5-5"
+    assert len(calls) == 2 and meta["requests"] == 2 and meta["model"] == "claude-haiku-5-5"
     kw = m.calls[0]
-    assert kw["model"] == "claude-sonnet-5-5" and kw["betas"] == [S.FALLBACK_BETA] and kw["fallbacks"] == "default"
+    assert kw["model"] == "claude-haiku-5-5" and kw["betas"] == [S.FALLBACK_BETA] and kw["fallbacks"] == "default"
     assert kw["tools"][0]["type"] == "web_search_20260318" and kw["tools"][1]["strict"] is True
     assert kw["output_config"] == {"effort": "medium"} and "tool_choice" not in kw
     assert not {"temperature", "top_p", "top_k"} & set(kw)
@@ -216,13 +216,13 @@ def test_anthropic_verifier_refusal_and_budget():
 
 
 def test_fallback_block_is_noted():
-    resp = SimpleNamespace(stop_reason="tool_use", model="claude-sonnet-5", content=[
+    resp = SimpleNamespace(stop_reason="tool_use", model="claude-haiku-5", content=[
         {"type": "fallback"},
         SimpleNamespace(type="tool_use", name=VERIFY_TOOL_NAME, id="toolu_test", input=verdict()),
     ])
     client, _ = client_with([resp])
     _, _, meta = S.AnthropicVerifier(client=client).verify("s", "u", VERIFY_TOOL, lambda: True)
-    assert meta["fallback"] is True and meta["model"] == "claude-sonnet-5"
+    assert meta["fallback"] is True and meta["model"] == "claude-haiku-5"
 
 
 # ----------------------------------------------------------------------------- regressions

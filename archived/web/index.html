@@ -73,6 +73,7 @@ a{color:inherit;text-decoration:none}
 #c-rng .say{contain:inline-size}  /* the boxes set the width; a long sentence is cut, never widens it */
 /* search: the one wide box, no submit button (everything applies as you type) */
 .col.q{flex:1 1 22ch;min-width:22ch}
+.col.q .ck{margin-top:auto}  /* "starred only" sits on the search column's bottom line */
 #q{width:100%;max-width:44ch}
 /* category: a plain select on the source column's bottom line when exactly one source is ticked */
 .sw{position:relative;display:block;margin-top:auto;padding-top:6px;max-width:100%}
@@ -92,7 +93,7 @@ a{color:inherit;text-decoration:none}
 
 /* board: no box around any row (row 1 stands out by size, weight and NEXT only);
    each row is one link to its project page */
-.hdr,.r{display:grid;grid-template-columns:34px 54px 1fr 150px 82px 64px 74px;align-items:center}
+.hdr,.r{display:grid;grid-template-columns:34px 54px 1fr 150px 82px 64px 74px 30px;align-items:center}
 .hdr{margin-top:12px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
 .r{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .r:hover{background:var(--hover)}
@@ -105,6 +106,12 @@ a{color:inherit;text-decoration:none}
 .r .p{display:flex;align-items:baseline;padding-right:16px}
 .r .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .r .src,.r .lv,.r .c,.r .pay{color:var(--mid);font-size:13px}
+/* the star: a text glyph, dim when off, no box; a button inside the row's link that never opens it */
+.star{color:var(--dim);font-size:15px;line-height:1;padding:2px 0;text-align:center}
+.star:hover,.star:focus-visible{color:var(--fg)}
+.star[aria-pressed=true]{color:var(--fg)}
+.r .star{justify-self:end;width:30px}
+.r .star:focus-visible{outline-offset:-2px}
 .r.one{padding:18px 0}
 .r.one .n{color:var(--fg)}
 .r.one .s{font-size:20px}
@@ -145,7 +152,9 @@ a{color:inherit;text-decoration:none}
 .back a:hover,.back a:focus-visible{color:var(--fg)}
 .back .ctx{text-align:right;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
 .dh{display:flex;justify-content:space-between;align-items:flex-start;gap:30px}
-.dh h1{font-size:22px;font-weight:bold;letter-spacing:.5px;line-height:1.3;overflow-wrap:anywhere}
+.dt{display:flex;align-items:baseline;gap:14px}
+.dt .star{flex:none;font-size:20px;position:relative;top:1px}
+.dh h1{min-width:0;font-size:22px;font-weight:bold;letter-spacing:.5px;line-height:1.3;overflow-wrap:anywhere}
 .dh h1:focus,.dh h1:focus-visible{outline:0}
 .big{flex:none;font-size:40px;font-weight:bold;line-height:1;text-align:right}
 .big small{display:block;font-size:10px;letter-spacing:2px;color:var(--dim);font-weight:normal;margin-top:6px}
@@ -159,12 +168,13 @@ a{color:inherit;text-decoration:none}
 .from{font-size:12px;color:var(--dim);margin-bottom:4px}
 .sec p+.from{margin-top:16px}
 .kl{color:var(--dim)}
-.bars{display:grid;grid-template-columns:120px 220px 40px;gap:6px 14px;align-items:center;font-size:12px}
+.bars{display:grid;grid-template-columns:120px 220px 40px auto;gap:6px 14px;align-items:center;font-size:12px}
 .bars .l{color:var(--mid)}
 .bar{height:6px;background:var(--line);position:relative}
 .bar .fill{position:absolute;left:0;top:0;bottom:0;background:var(--fg)}
 .bars .v{text-align:right}
 .bars .v.na{color:var(--dim)}
+.bars .est{color:var(--dim);font-size:11px;white-space:nowrap}
 .why{margin-top:12px;font-size:13px}
 .sec a.u,.ev a{text-decoration:underline;text-underline-offset:3px}
 .sec a.u:hover,.ev a:hover{color:var(--fg)}
@@ -219,7 +229,8 @@ a{color:inherit;text-decoration:none}
       <p class="help say" id="s-bud" aria-live="polite"></p>
     </div>
     <div class="col q"><label class="h" id="k-q" for="q">search <span class="key" title="press / anywhere to jump here">/</span></label>
-      <input class="tb" id="q" type="search" maxlength="200" placeholder="fog mesh" autocomplete="off" spellcheck="false" aria-label="search title, why and excerpt; each word must appear" title="each word must appear in the title, why or excerpt">
+      <input class="tb" id="q" type="search" maxlength="200" placeholder="fog mesh" autocomplete="off" spellcheck="false" aria-label="search title, why, summary, excerpt and id; each word must appear" title="matches title, why, summary, excerpt and id; each word must appear">
+      <label class="ck" id="k-star"><input type="checkbox" name="star" value="starred" id="f-star"><span>starred only</span></label>
     </div>
   </fieldset>
   <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span> · <span id="rk">ranked best overall</span></p><div class="stat" id="stat"><span id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div></div>
@@ -242,26 +253,42 @@ a{color:inherit;text-decoration:none}
 "cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
 "budget":[[{},[null,null]],[{"budget_min":null,"budget_max":null},[null,null]],[{"budget_max":500},[null,500]],[{"budget_min":100,"budget_max":1000},[100,1000]],[{"budget_min":1000,"budget_max":100},[100,1000]],[{"budget_min":"","budget_max":" 250 "},[null,250]],[{"budget_max":"$1,000"},[null,1000]],[{"budget_max":"2500.5"},[null,2500.5]],[{"budget_min":0},[0,null]],[{"budget":"any"},[null,null]],[{"budget_max":"1e3"},[null,1000]],[{"budget_min":"$ 75","budget_max":"+80"},[75,80]]],
 "budget_bad":[{"budget_min":-1},{"budget_max":"-5"},{"budget_max":"abc"},{"budget_min":true},{"budget_max":"1k"},{"budget":"<1k"},{"budget":"1k"},{"budget_max":"nan"},{"budget_max":"1e400"},{"budget_max":[500]},{"budget_min":"1,0x"},{"budget_max":"١٠٠"}],
+"starred_only_bad":[{"starred_only":1},{"starred_only":0},{"starred_only":"true"},{"starred_only":"yes"},{"starred_only":""},{"starred_only":[true]}],
 "score":[
-{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
-{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
-{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":61},
-{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":62},
-{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":51},
-{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":48},
-{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":53},
-{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":57},
-{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":50},
-{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":62},
-{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":29},
-{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":67},
-{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":66},
-{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":50},
-{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
-{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
-{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":51},
-{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":51},
-{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":33}
+{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":20},
+{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":21},
+{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":10},
+{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":28},
+{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":1},
+{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":15},
+{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":1},
+{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":24},
+{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":27},
+{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":0},
+{"name":"market in overall","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":54},
+{"name":"money boosts payout and market","row":{"solvable_now":80,"proof":70,"payout":40,"market":90,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":36},
+{"name":"market 0 counts as 0, not unknown","row":{"solvable_now":80,"proof":70,"payout":40,"market":0,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":8},
+{"name":"NULL market left out (overall)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"NULL market left out (money)","row":{"solvable_now":80,"proof":70,"payout":40,"market":null,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":20},
+{"name":"patent halves ownable, never market","row":{"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":1},
+{"name":"half-up with market (50.5 -> 51)","row":{"solvable_now":55,"proof":50,"payout":50,"market":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":1},
+{"name":"every option with market","row":{"solvable_now":12,"proof":99,"payout":3,"market":64,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":0},
+{"name":"achievable multiplies the mean (40 -> x0.49)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":40},"options":[],"expect":27},
+{"name":"achievable beats solvable_now","row":{"solvable_now":10,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":100},"options":[],"expect":55},
+{"name":"null achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null},"options":[],"expect":52},
+{"name":"missing achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":52},
+{"name":"achievable 0 keeps the 0.05 floor","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":0},"options":[],"expect":3},
+{"name":"P vs NP shape: pays everything, cannot be won","row":{"solvable_now":8,"achievable":2,"proof":90,"payout":95,"market":0,"ownable":30,"recognition":100,"impact":90,"crowded":100,"cost_usd":0,"obvious_combination":false},"options":[],"expect":4},
+{"name":"achievable above 100 is clamped","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":250},"options":[],"expect":64},
+{"name":"text achievable is read like float()","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"40"},"options":[],"expect":27},
+{"name":"junk achievable falls back to solvable_now","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":"0x10"},"options":[],"expect":52},
+{"name":"patent boost needs payoff patent? (counts)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"patent?"},"options":["patent"],"expect":55},
+{"name":"patent boost needs payoff patent? (build: none)","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build"},"options":["patent"],"expect":3},
+{"name":"patent boost accepts a payoff list","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":["build","patent?"]},"options":["patent"],"expect":55},
+{"name":"patent halving still applies without the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"build"},"options":["patent"],"expect":3},
+{"name":"patent halving with the boost","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"payoff":"patent?"},"options":["patent"],"expect":23},
+{"name":"money still boosts every row","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"payoff":"build","market":90,"achievable":70},"options":["money"],"expect":31}
 ],
 "rowsets":{
 "ties":[
@@ -294,46 +321,92 @@ a{color:inherit;text-decoration:none}
 {"solvable_now":50,"proof":50,"payout":60,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":5,"title":"No market key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":90,"recognition":50,"impact":50,"crowded":50,"cost_usd":150,"obvious_combination":true,"id":6,"title":"Obvious kit","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":70,"proof":50,"payout":50,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","id":7,"title":"Cipher, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"starred":[
+{"solvable_now":70,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":1,"title":"Starred new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":true},
+{"solvable_now":90,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":2,"title":"Plain new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":false},
+{"solvable_now":95,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":3,"title":"Starred skipped","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"skipped","starred":true},
+{"solvable_now":60,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":2000,"obvious_combination":false,"id":4,"title":"Starred working","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"working","starred":true},
+{"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":5,"title":"Old row, no starred key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":80,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":6,"title":"Starred dead","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"dead","starred":true}
+],
+"achievable":[
+{"solvable_now":80,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":50,"id":1,"title":"mid a","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":50,"proof":50,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":null,"id":2,"title":"old card, falls back","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"},
+{"solvable_now":5,"proof":90,"payout":95,"ownable":50,"recognition":100,"impact":90,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":2,"id":3,"title":"famous conjecture","source":"prizes","year":1930,"difficulty":"extreme","category":null,"why_line":"","excerpt":"","status":"new","payoff":"prize"},
+{"solvable_now":30,"proof":60,"payout":10,"ownable":50,"recognition":10,"impact":20,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":90,"id":4,"title":"weekend build","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"build"}
+],
+"patent_pay":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":1,"title":"patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":2,"title":"name-it row, same numbers","source":"prizes","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"name it"},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"achievable":60,"id":3,"title":"list payoff row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":["build","patent?"]},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":90,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":true,"achievable":60,"id":4,"title":"obvious patent row","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","payoff":"patent?"}
+],
+"search":[
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":1,"title":"US 223,275 (untitled in source)","source":"patents","source_id":"US-223275-A","summary":"A glass-blowing aid."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":2,"title":"Undated plate","source":"skyplates","source_id":"DASCH-77","summary":"A plate of the ASAS field with a Harvard stamp."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"short text","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":3,"title":"Other","source":"ciphers","source_id":"enwiki:9","summary":""}
 ]
 },
 "rank":[
-{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[4,50],[5,50],[6,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50]]},
-{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[4,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50],[5,47],[6,47]]},
-{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,56],[4,56],[2,56],[1,54],[8,50],[5,46]]},
-{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[7,58],[3,55],[4,55],[2,55],[6,55],[1,53],[8,50],[5,46]]},
-{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,56],[1,54],[5,46]]},
-{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,56],[1,54],[5,46]]},
-{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,56],[2,56],[1,54]]},
-{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,61],[4,61],[2,61],[1,57],[8,50],[5,42]]},
-{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,61],[4,61],[2,61],[1,57]]},
-{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
-{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[7,56],[6,56],[1,54]]},
-{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,56],[4,56],[2,56],[1,54],[5,46]]},
-{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,56],[4,56]]},
-{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,56],[4,56],[2,56],[1,54]]},
-{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,56],[4,56],[2,56],[1,54]]},
-{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,54]]},
-{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,56],[2,56],[1,54],[5,46]]},
-{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,56],[1,54]]},
-{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[7,55],[2,55],[6,55],[1,53],[5,47]]},
-{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[6,62],[1,56],[2,55],[5,55],[3,55],[4,53],[7,52]]},
-{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,63],[1,56],[5,55],[3,55],[2,54],[4,52],[7,47]]},
-{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[6,56],[2,55],[1,55],[5,54],[3,54],[4,53],[7,52]]},
-{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[6,60],[1,58],[2,57],[5,57],[3,57],[4,54],[7,52]]}
+{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[5,31],[6,31],[4,26],[2,26],[3,26],[1,26],[10,26],[9,26],[8,26],[7,26]]},
+{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[4,14],[2,14],[3,14],[1,14],[10,14],[9,14],[8,14],[7,14],[5,6],[6,6]]},
+{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,30],[4,30],[2,30],[1,28],[8,26],[5,24]]},
+{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[6,28],[7,21],[3,15],[4,15],[2,15],[1,14],[8,14],[5,13]]},
+{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,30],[1,28],[5,24]]},
+{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,30],[1,28],[5,24]]},
+{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,30],[2,30],[1,28]]},
+{"name":"no budget bound keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_min":null,"budget_max":null},"expect":[[3,36],[4,36],[2,36],[1,26],[8,14],[5,4]]},
+{"name":"budget max 500 drops unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget_max":500},"expect":[[3,36],[4,36],[2,36],[1,26]]},
+{"name":"budget min 100 + max 1000, inclusive","rowset":"filters","options":[],"filters":{"budget_min":100,"budget_max":1000,"include_hidden":true},"expect":[[6,56],[7,29],[1,28]]},
+{"name":"budget min > max is swapped","rowset":"filters","options":[],"filters":{"budget_min":1000,"budget_max":100,"include_hidden":true},"expect":[[6,56],[7,29],[1,28]]},
+{"name":"a bound excludes unknown cost","rowset":"filters","options":[],"filters":{"budget_min":0},"expect":[[3,30],[4,30],[2,30],[1,28],[5,24]]},
+{"name":"budget max 0 keeps only free","rowset":"filters","options":[],"filters":{"budget_max":0},"expect":[[3,30],[4,30]]},
+{"name":"budget as text","rowset":"filters","options":[],"filters":{"budget_max":"$1,000"},"expect":[[3,30],[4,30],[2,30],[1,28]]},
+{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,30],[4,30],[2,30],[1,28]]},
+{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,28]]},
+{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,30],[2,30],[1,28],[5,24]]},
+{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,30],[1,28]]},
+{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget_min":0,"budget_max":5000,"include_hidden":true},"expect":[[6,1],[7,1],[2,1],[1,1],[5,1]]},
+{"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[7,37],[6,33],[2,29],[1,29],[5,29],[3,29],[4,28]]},
+{"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,22],[1,18],[5,18],[3,18],[2,14],[4,14],[7,8]]},
+{"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[7,2],[6,2],[2,1],[1,1],[4,1],[5,1],[3,1]]},
+{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[7,1],[2,1],[6,1],[1,1],[4,1],[5,1],[3,1]]},
+{"name":"starred_only keeps starred rows, hidden stay hidden","rowset":"starred","options":[],"filters":{"starred_only":true},"expect":[[1,42],[4,31]]},
+{"name":"starred_only + include_hidden","rowset":"starred","options":[],"filters":{"starred_only":true,"include_hidden":true},"expect":[[3,56],[1,42],[4,31],[6,28]]},
+{"name":"starred_only false keeps every visible row","rowset":"starred","options":[],"filters":{"starred_only":false},"expect":[[5,62],[2,55],[1,42],[4,31]]},
+{"name":"starred_only null is off","rowset":"starred","options":["cheapest"],"filters":{"starred_only":null,"include_hidden":true},"expect":[[5,72],[2,65],[1,50],[3,47],[6,15],[4,11]]},
+{"name":"starred_only + budget max 500","rowset":"starred","options":["cheapest"],"filters":{"starred_only":true,"include_hidden":true,"budget_max":500},"expect":[[1,50],[3,47]]},
+{"name":"achievability orders the board: the weekend build beats the famous conjecture","rowset":"achievable","options":[],"filters":{},"expect":[[4,41],[1,32],[2,30],[3,5]]},
+{"name":"null achievable ranks by its solvable_now fallback","rowset":"achievable","options":["money"],"filters":{},"expect":[[1,13],[2,12],[4,5],[3,5]]},
+{"name":"patent option lifts only patent? rows (payoff or list), halves obvious ones","rowset":"patent_pay","options":["patent"],"filters":{},"expect":[[3,42],[1,42],[4,17],[2,2]]},
+{"name":"without the patent option the payoff does not matter","rowset":"patent_pay","options":[],"filters":{},"expect":[[3,43],[2,43],[4,43],[1,43]]},
+{"name":"search reads the summary","rowset":"search","options":[],"filters":{"search":"harvard"},"expect":[[2,33]]},
+{"name":"search reads source_id (digits as people type them)","rowset":"search","options":[],"filters":{"search":"223275"},"expect":[[1,33]]},
+{"name":"search needs every term across title, summary, source_id","rowset":"search","options":[],"filters":{"search":"plate asas"},"expect":[[2,33]]},
+{"name":"search still reads the excerpt","rowset":"search","options":[],"filters":{"search":"short"},"expect":[[3,33]]}
 ]
 }
 </script>
 <script id="ranker">
 /* Mirror of archived/ranking.py. The numbers come from /api/weights (archived.models).
-   score   = roundHalfUp(sum(w[f] * v[f]) / sum(w[f])) over rank_fields, summed in that order
-   weights = base + boosts of every selected option (empty = overall; duplicates once)
+   value   = sum(w[f] * v[f]) / sum(w[f]) over rank_fields, summed in that order (achievable is not in the mean)
+   a       = achievable, or solvable_now when achievable is null/missing (old cards); clamped to 0..100
+   score   = roundHalfUp(value * f(a) * f(option value) per picked option), f(x) = 0.05 + 0.95 * x / 100; the row also gets achievable_used = a
+   weights = base + boosts of every selected option (empty = overall; duplicates once);
+             an option in conditional_boosts ("patent") adds its boost only to rows whose payoff is
+             (or lists) its tag "patent?"
+   SCORE_EXPLAIN (below) is the one-line reason the board shows for the factor
    unknown market (null on old cards) is left out of the row's mean: its weight leaves both sums
    uncrowded = 100 - crowded; cheapness = clamp(200 - 50*log10(cost), 0, 100), cost <= 0 -> 100,
    unknown -> cheapness.unknown; a board row's server-computed `cheapness` wins (exact Python float)
    patent selected + obvious_combination -> ownable halved (market never is)
    budget_min / budget_max: USD, inclusive, null = no bound; either bound drops unknown cost;
    min > max swapped; negative or non-numeric throws (the old `budget` key throws unless "any")
-   ties: score desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   starred_only: true keeps rows whose starred === true (hidden ones still need include_hidden);
+   null/undefined = false; any other non-boolean throws
+   ties: score desc, achievable_used desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   search: every term must appear in title, why_line, summary, excerpt or source_id (casefolded)
    Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
    Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
    tests/test_server.py runs this script in node against ranking.py on random rows. */
@@ -411,11 +484,28 @@ a{color:inherit;text-decoration:none}
     }
     return neg && v !== 0 ? -v : v;
   }
-  function pyFloat(v) { /* float(v) or NaN when Python would raise */
+  /* The text Python float() accepts: digits (any script) with single "_" between them, an optional
+     "." part and exponent, or inf / infinity / nan in any case. JS Number() differs (it reads
+     "0x10", refuses "1_0" and "inf"), so text is checked against this grammar first. */
+  var PY_FLOAT_NUM = /^[+-]?(?:[0-9](?:_?[0-9])*(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/;
+  var PY_FLOAT_INF = /^[+-]?(?:inf|infinity)$/i;
+  function asciiDigits(s) { /* each decimal digit of any script -> its ASCII digit, as float() reads it */
+    var out = "";
+    for (var ch of s) {
+      if (!ND.test(ch)) { out += ch; continue; }
+      var c = ch.codePointAt(0), start = c;
+      while (start > 0 && ND.test(String.fromCodePoint(start - 1))) start--;
+      out += String((c - start) % 10);
+    }
+    return out;
+  }
+  function pyFloat(v) { /* float(v); NaN when Python would raise (and for "nan" itself) */
     if (typeof v === "boolean") return v ? 1 : 0;
     if (typeof v === "number") return v;
-    if (typeof v === "string") { var t = pyStrip(v); return t === "" ? NaN : Number(t); }
-    return NaN;
+    if (typeof v !== "string") return NaN;
+    var t = asciiDigits(pyStrip(v));
+    if (PY_FLOAT_INF.test(t)) return t.charAt(0) === "-" ? -Infinity : Infinity;
+    return PY_FLOAT_NUM.test(t) ? Number(t.replace(/_/g, "")) : NaN;
   }
 
   function make(W) {
@@ -425,6 +515,12 @@ a{color:inherit;text-decoration:none}
     var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
     var AT1 = W.cheapness && typeof W.cheapness.at_1usd === "number" ? W.cheapness.at_1usd : 200;
     var PER_DECADE = W.cheapness && typeof W.cheapness.per_decade === "number" ? W.cheapness.per_decade : 50;
+    var COND = W.conditional_boosts || {"patent": {"payoff": "patent?"}};
+    var ACH = W.achievable || {};
+    var A_FLOOR = typeof ACH.floor === "number" ? ACH.floor : 0.05;
+    var A_SLOPE = typeof ACH.slope === "number" ? ACH.slope : 0.95;
+    var EXPLAIN = W.explain || "score = value \u00d7 achievability \u00d7 each rank-by you pick: a project you can't win, or that can't pay off the way you picked, scores low";
+    var SEARCH_FIELDS = ["title", "why_line", "summary", "excerpt", "source_id"];
     var SOURCE_ALIASES = {};
     Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
     Object.keys(EXTRA_SOURCE_ALIASES).forEach(function (k) { SOURCE_ALIASES[k] = EXTRA_SOURCE_ALIASES[k]; });
@@ -438,10 +534,15 @@ a{color:inherit;text-decoration:none}
       });
       return out;
     }
-    function weights(options) {
+    function hasPayoff(row, tag) { /* ranking.has_payoff: payoff equals the tag, or a payoff list holds it */
+      var p = row.payoff;
+      return Array.isArray(p) ? p.indexOf(tag) >= 0 : p === tag;
+    }
+    function weights(options, row) { /* row omitted: conditional boosts count */
       var w = {};
       Object.keys(BASE).forEach(function (k) { w[k] = BASE[k]; });
       normalizeOptions(options).forEach(function (opt) {
+        if (row && COND[opt] && !hasPayoff(row, COND[opt].payoff)) return;
         var b = BOOSTS[opt] || {};
         Object.keys(b).forEach(function (f) { w[f] = (w[f] === undefined ? 0 : w[f]) + b[f]; });
       });
@@ -454,11 +555,11 @@ a{color:inherit;text-decoration:none}
       if (c <= 0) return 100;
       return Math.max(0, Math.min(100, AT1 - PER_DECADE * Math.log10(c)));
     }
-    function num(row, key) {
+    function num(row, key) { /* ranking.rank_values.num: 0 when missing or not a finite number */
       var v = row[key];
       if (isNone(v)) return 0;
       var n = pyFloat(v);
-      return Number.isNaN(n) ? 0 : n;
+      return Number.isFinite(n) ? n : 0;
     }
     function known(row, key) { /* ranking.rank_values.known: null when missing or not a finite number */
       var v = row[key];
@@ -480,13 +581,34 @@ a{color:inherit;text-decoration:none}
       FIELDS.forEach(function (f) { out[f] = values[f]; });
       return out;
     }
-    function scoreRow(row, options) { /* a null value (unknown market) leaves both sums */
-      var w = weights(options), v = rankValues(row, options), total = 0, sum = 0;
+    function achievableUsed(row) { /* ranking.achievable_used */
+      var a = known(row, "achievable");
+      if (a === null) a = known(row, "solvable_now");
+      if (a === null) a = 0;
+      return Math.max(0, Math.min(100, a));
+    }
+    function valueRow(row, options) { /* a null value (unknown market) leaves both sums */
+      var w = weights(options, row), v = rankValues(row, options), total = 0, sum = 0;
       var present = FIELDS.filter(function (f) { return v[f] !== null; });
       present.forEach(function (f) { total += w[f]; });
       if (total <= 0) return 0;
       present.forEach(function (f) { sum += w[f] * v[f]; });
-      return roundHalfUp(sum / total);
+      return sum / total;
+    }
+    function optionValue(row, opt, options) { /* ranking.option_value */
+      if (COND[opt] && !hasPayoff(row, COND[opt].payoff)) return 0;
+      var v = rankValues(row, options), b = BOOSTS[opt] || {}, total = 0, sum = 0;
+      var present = Object.keys(b).filter(function (f) { return v[f] !== null && v[f] !== undefined; });
+      present.forEach(function (f) { total += b[f]; });
+      if (total <= 0) return 0;
+      present.forEach(function (f) { sum += b[f] * v[f]; });
+      return Math.max(0, Math.min(100, sum / total));
+    }
+    function scoreRow(row, options) { /* ranking.score_row: value * f(a) * f(option) for each picked option, rounded half up */
+      var s = valueRow(row, options);
+      s *= A_FLOOR + A_SLOPE * achievableUsed(row) / 100;
+      normalizeOptions(options).forEach(function (opt) { s *= A_FLOOR + A_SLOPE * optionValue(row, opt, options) / 100; });
+      return roundHalfUp(s);
     }
     function normalizeSource(name) {
       var key = pyStrip(name).toLowerCase();
@@ -597,11 +719,18 @@ a{color:inherit;text-decoration:none}
         budget_max: budget[1],
         category: cat,
         search: search,
-        include_hidden: Boolean(f.include_hidden)
+        include_hidden: Boolean(f.include_hidden),
+        starred_only: normalizeStarredOnly(f.starred_only)
       };
+    }
+    function normalizeStarredOnly(v) { /* ranking.normalize_starred_only */
+      if (isNone(v)) return false;
+      if (typeof v !== "boolean") throw new Error("starred_only must be true or false, got " + JSON.stringify(v));
+      return v;
     }
     function passesNormalized(row, f) {
       if (!f.include_hidden && HIDDEN.indexOf(row.status) >= 0) return false;
+      if (f.starred_only && row.starred !== true) return false;
       if (f.sources.length && f.sources.indexOf(row.source) < 0) return false;
       var lo = f.years[0], hi = f.years[1];
       if (lo !== null || hi !== null) {
@@ -616,7 +745,7 @@ a{color:inherit;text-decoration:none}
         if (String(row.category || "").toLowerCase() !== f.category.toLowerCase()) return false;
       }
       if (f.search) {
-        var hay = casefold(["title", "why_line", "excerpt"].map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
+        var hay = casefold(SEARCH_FIELDS.map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
         var terms = casefold(f.search).split(PY_WS).filter(function (t) { return t !== ""; });
         for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) < 0) return false;
       }
@@ -624,6 +753,8 @@ a{color:inherit;text-decoration:none}
     }
     function compare(a, b) {
       if (a.score !== b.score) return b.score - a.score;
+      var aa = achievableUsed(a), ab = achievableUsed(b);
+      if (aa !== ab) return ab - aa;
       var pa = a.proof || 0, pb = b.proof || 0;
       if (pa !== pb) return pb - pa;
       var na = isNone(a.cost_usd), nb = isNone(b.cost_usd);
@@ -643,6 +774,7 @@ a{color:inherit;text-decoration:none}
         if (!passesNormalized(row, f)) return;
         var r = Object.assign({}, row);
         r.score = scoreRow(r, opts);
+        r.achievable_used = achievableUsed(r);
         out.push(r);
       });
       out.sort(compare);
@@ -650,6 +782,7 @@ a{color:inherit;text-decoration:none}
       return out;
     }
     return {weights: weights, cheapness: cheapness, rankValues: rankValues, scoreRow: scoreRow,
+      valueRow: valueRow, achievableUsed: achievableUsed, explain: EXPLAIN,
       normalizeOptions: normalizeOptions, normalizeFilters: normalizeFilters,
       passes: function (row, filters) { return passesNormalized(row, normalizeFilters(filters)); },
       rank: rank, compare: compare};
@@ -694,6 +827,12 @@ a{color:inherit;text-decoration:none}
       try { R.normalizeFilters(f); } catch (e) { threw = true; }
       if (!threw) fails.push("budget " + JSON.stringify(f) + " should be refused");
     });
+    (cases.starred_only_bad || []).forEach(function (f) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters(f); } catch (e) { threw = true; }
+      if (!threw) fails.push("starred_only " + JSON.stringify(f) + " should be refused");
+    });
     (cases.rank || []).forEach(function (c) {
       n++;
       var rows = c.rows || (cases.rowsets || {})[c.rowset] || [];
@@ -713,8 +852,8 @@ a{color:inherit;text-decoration:none}
      links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
   var STORE = "archived.filters.v1";
   var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", skyplates: "sky plates"};
-  var STATUS_TABS = [["new", "new"], ["starred", "starred"], ["working", "working"], ["solved", "solved"],
-    ["skip", "skipped"], ["dead", "dead"]];
+  var STATUS_TABS = [["new", "new"], ["working", "working"], ["solved", "solved"], ["skip", "skipped"], ["dead", "dead"]];
+  var NOT_NEXT = ["solved", "skipped", "dead"];  /* models.NOT_NEXT_STATUSES: the NEXT tag skips these */
   var BAR_LABELS = {solvable_now: "solvable now", uncrowded: "not crowded"};
   var FOCUS_HELP = {"y-from": "earliest · -500 = 500 BC", "y-to": "latest · -500 = 500 BC",
     "b-min": "least it should cost", "b-max": "most you'd spend to try"};  /* <= 25ch: the column's width */
@@ -729,7 +868,7 @@ a{color:inherit;text-decoration:none}
   var W = null, R = null, RANK_OPTS = [];
   var S = {all: [], inBudget: null, counts: null, loaded: false, loadError: null,
     opts: [], sources: [], years: ["", ""], difficulty: [], budgetMin: "", budgetMax: "", category: null,
-    search: "", showHidden: false,
+    search: "", showHidden: false, starredOnly: false,
     view: null, detailId: null, backOk: false, boardScroll: null, lastOpened: null, lastIndex: -1,
     drafts: {}, saved: {}, evOpen: null, job: null, jobText: ""};
   var $ = function (id) { return document.getElementById(id); };
@@ -838,13 +977,13 @@ a{color:inherit;text-decoration:none}
     return {sources: S.sources, years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
       budget_min: bound(S.budgetMin), budget_max: bound(S.budgetMax),
       category: S.sources.length === 1 ? S.category : null, search: S.search,
-      include_hidden: S.showHidden};
+      include_hidden: S.showHidden, starred_only: S.starredOnly};
   }
   function save() {
     try {
       localStorage.setItem(STORE, JSON.stringify({opts: S.opts, sources: S.sources, years: S.years,
         difficulty: S.difficulty, budgetMin: S.budgetMin, budgetMax: S.budgetMax, category: S.category,
-        search: S.search, showHidden: S.showHidden}));
+        search: S.search, showHidden: S.showHidden, starredOnly: S.starredOnly}));
     } catch (e) { /* storage off: filters just don't persist */ }
   }
   function canon(list, all) { /* W's own order, no duplicates, nothing unknown */
@@ -868,6 +1007,7 @@ a{color:inherit;text-decoration:none}
     S.category = typeof d.category === "string" && d.category ? d.category : null;
     S.search = typeof d.search === "string" ? d.search.slice(0, 200) : "";
     S.showHidden = d.showHidden === true;
+    S.starredOnly = d.starredOnly === true;
   }
   function changed() { save(); render(); }
 
@@ -962,7 +1102,7 @@ a{color:inherit;text-decoration:none}
   }
   function nSet() { /* everything in the form, search included: reset clears all of it */
     return [S.opts.length, S.sources.length, S.years[0] || S.years[1], S.difficulty.length,
-      S.budgetMin || S.budgetMax, S.sources.length === 1 && S.category, S.search.trim()].filter(Boolean).length;
+      S.budgetMin || S.budgetMax, S.sources.length === 1 && S.category, S.search.trim(), S.starredOnly].filter(Boolean).length;
   }
   function fieldValue(g, i) { return g === "yrs" ? S.years[i] : (i ? S.budgetMax : S.budgetMin); }
   function setField(g, i, v) {
@@ -1046,6 +1186,8 @@ a{color:inherit;text-decoration:none}
       rk.appendChild(document.createTextNode("ranked by "));
       rk.appendChild(el("b", null, S.opts.map(function (v) { return groupLabel("rank", v); }).join(" + ")));
     } else rk.textContent = "ranked best overall";
+    rk.title = W.explain || "";
+    document.querySelector(".hdr span:nth-child(2)").title = W.explain || "";
     $("k-src").classList.toggle("on", S.sources.length > 0);
     $("k-lvl").classList.toggle("on", S.difficulty.length > 0);
     ["yrs", "bud"].forEach(function (g) {
@@ -1061,6 +1203,7 @@ a{color:inherit;text-decoration:none}
     renderCats();
     if ($("q").value !== S.search) $("q").value = S.search;
     $("k-q").classList.toggle("on", S.search.trim() !== "");
+    $("f-star").checked = S.starredOnly;
     renderFacets();
     var n = nSet();
     $("g-f").classList.toggle("set", n > (S.opts.length ? 1 : 0));
@@ -1071,7 +1214,7 @@ a{color:inherit;text-decoration:none}
   function resetFrame() {
     var had = document.activeElement === $("reset");
     S.opts = []; S.sources = []; S.years = ["", ""]; S.difficulty = []; S.budgetMin = ""; S.budgetMax = ""; S.category = null;
-    S.search = "";
+    S.search = ""; S.starredOnly = false;
     budgetChanged();
     changed();
     if (had) boxes("rank")[0].focus();  /* reset hides itself: keep focus in the form */
@@ -1082,6 +1225,7 @@ a{color:inherit;text-decoration:none}
     ctl.addEventListener("change", function (e) {
       var b = e.target;
       if (b.id === "f-cat") { S.category = b.value || null; changed(); return; }
+      if (b.id === "f-star") { S.starredOnly = b.checked; changed(); return; }
       if (!b.closest || !b.closest(".ck")) return;
       var g = b.name, on = groupOn(g);
       var next = groupAll(g).filter(function (x) { return x === b.value ? b.checked : on.indexOf(x) >= 0; });
@@ -1182,9 +1326,34 @@ a{color:inherit;text-decoration:none}
     if (title) s.title = title;
     return s;
   }
-  function rowEl(r) {
+  function starEl(r) {
+    /* a GitHub-style star: a text glyph, never a box. On the board it sits inside the row's link,
+       so its click must not reach the link. */
+    var on = r.starred === true, b = el("button", "star", on ? "\u2605" : "\u2606");
+    b.type = "button";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    b.setAttribute("aria-label", "star");
+    b.title = on ? "starred (click to unstar)" : "star this project";
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      var again = document.activeElement === b;
+      setStar(r.id, !on).then(function () {
+        render();
+        var q = S.view === "detail" ? "#detail .star" : '#rows .r[data-id="' + CSS.escape(String(r.id)) + '"] .star';
+        var next = again ? document.querySelector(q) : null;
+        if (next) next.focus({preventScroll: true});
+      }, showError);
+    });
+    return b;
+  }
+  function nextId(list) { /* NEXT = the first open row (archived top), never solved, skipped or dead */
+    for (var i = 0; i < list.length; i++) if (NOT_NEXT.indexOf(list[i].status) < 0) return list[i].id;
+    return null;
+  }
+  function rowEl(r, next) {
     /* the whole row is one link (click, Enter, middle-click / new tab all open the project) */
-    var first = r.rank === 1, a = el("a", "r" + (first ? " one" : ""));
+    var first = r.id === next, a = el("a", "r" + (first ? " one" : ""));
     a.href = "#/p/" + encodeURIComponent(String(r.id));
     a.dataset.id = String(r.id);
     a.appendChild(cell("n", r.rank));
@@ -1199,6 +1368,7 @@ a{color:inherit;text-decoration:none}
     a.appendChild(cell("lv", r.difficulty));
     a.appendChild(cell("c", fmtCost(r.cost_usd), costTitle(r)));
     a.appendChild(cell("pay", r.payoff));
+    a.appendChild(starEl(r));
     return a;
   }
   function emptyEl(kind) {
@@ -1259,7 +1429,8 @@ a{color:inherit;text-decoration:none}
       var list = ranked();
       if (!S.all.length) frag.appendChild(emptyEl("nothing"));
       else if (!list.length) frag.appendChild(emptyEl("filtered"));
-      list.forEach(function (r) { frag.appendChild(rowEl(r)); });
+      var next = nextId(list);
+      list.forEach(function (r) { frag.appendChild(rowEl(r, next)); });
     }
     host.replaceChildren(frag);
     if (focusId) {
@@ -1358,7 +1529,18 @@ a{color:inherit;text-decoration:none}
       var row = current(id), body = {id: id, status: status || (row && row.status) || "new"};
       if (note !== undefined) body.note = note;
       return post("/api/status", body).then(function (res) {
-        eachCopy(id, function (x) { x.status = res.status; x.note = res.note; });
+        eachCopy(id, function (x) { x.status = res.status; x.note = res.note; x.starred = res.starred === true; });
+        return refreshCounts();
+      });
+    };
+    var p = statusQueue.then(run, run);
+    statusQueue = p.catch(function () { /* reported by the caller */ });
+    return p;
+  }
+  function setStar(id, starred) { /* the star is a flag beside the status (POST /api/star), same queue */
+    var run = function () {
+      return post("/api/star", {id: id, starred: starred}).then(function (res) {
+        eachCopy(id, function (x) { x.starred = res.starred === true; });
         return refreshCounts();
       });
     };
@@ -1401,6 +1583,14 @@ a{color:inherit;text-decoration:none}
   }
   function barsEl(r) {
     var box = el("div", "bars"), v = R.rankValues(r, []);  /* raw sub-scores: no option halves anything */
+    var ach = r.achievable, achKnown = typeof ach === "number" && Number.isFinite(ach);
+    box.appendChild(el("span", "l", "achievable"));  /* first: the score is multiplied by it */
+    var abar = el("span", "bar"), afill = el("span", "fill");
+    afill.style.width = (achKnown ? Math.max(0, Math.min(100, ach)) : 0) + "%";
+    abar.appendChild(afill);
+    box.appendChild(abar);
+    box.appendChild(el("span", "v" + (achKnown ? "" : " na"), achKnown ? Math.round(ach) : "\u2014"));
+    box.appendChild(el("span", "est", achKnown ? "" : "est. from solvable now"));
     W.rank_fields.forEach(function (f) {
       var val = v[f], known = typeof val === "number" && Number.isFinite(val);
       box.appendChild(el("span", "l", BAR_LABELS[f] || words(f)));
@@ -1411,6 +1601,7 @@ a{color:inherit;text-decoration:none}
       var num = el("span", "v" + (known ? "" : " na"), known ? Math.round(val) : "—");
       if (!known) num.title = "not scored (this card is older than the " + words(f) + " score)";
       box.appendChild(num);
+      box.appendChild(el("span", "est"));
     });
     return box;
   }
@@ -1485,7 +1676,10 @@ a{color:inherit;text-decoration:none}
     var dh = el("div", "dh"), left = el("div"), h1 = el("h1", null, r.title);
     h1.id = "d-title";
     h1.tabIndex = -1;
-    left.appendChild(h1);
+    var dt = el("div", "dt");
+    dt.appendChild(h1);
+    dt.appendChild(starEl(r));
+    left.appendChild(dt);
     left.appendChild(metaEl(r));
     dh.appendChild(left);
     var big = el("div", "big", R.scoreRow(r, S.opts));
@@ -1683,7 +1877,7 @@ a{color:inherit;text-decoration:none}
     job.replaceChildren();
     job.title = S.jobText || "";
     if (S.jobText) job.appendChild(el("span", null, S.jobText));
-    var star = $("star"), starred = S.all.filter(function (r) { return r.status === "starred"; }).length;
+    var star = $("star"), starred = S.all.filter(function (r) { return r.starred === true; }).length;
     star.replaceChildren();
     if (starred) {
       var ex = el("button", "lk", starred + " starred · export");

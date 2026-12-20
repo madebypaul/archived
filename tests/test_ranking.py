@@ -24,6 +24,11 @@ def row(i: int = 1, **kw) -> dict:
     return base
 
 
+def mean(r: dict, options=None) -> int:
+    """The weighted mean (the `value`), rounded half up: what score was before the achievability factor."""
+    return ranking.round_half_up(ranking.value_row(r, options))
+
+
 @pytest.mark.parametrize("cost,expected", [
     (0, 100), (-3, 100), (50, 100), (100, 100), (1000, 50), (10_000, 0), (1_000_000, 0), (None, 50),
 ])
@@ -42,9 +47,9 @@ def test_weights():
     assert ranking.weights(None) == BASE_WEIGHTS
     assert ranking.weights(["overall"]) == BASE_WEIGHTS
     w = ranking.weights(["money", "recognition"])
-    assert w["payout"] == 2.0 and w["recognition"] == 2.0 and w["proof"] == 1.5 and w["impact"] == 1.0
-    assert ranking.weights("money,cheapest")["cheapness"] == 2.0
-    assert ranking.weights(["money", "money"])["payout"] == 2.0  # duplicates count once
+    assert w["payout"] == 4.0 and w["recognition"] == 4.0 and w["proof"] == 2.5 and w["impact"] == 1.0
+    assert ranking.weights("money,cheapest")["cheapness"] == 4.0
+    assert ranking.weights(["money", "money"])["payout"] == 4.0  # duplicates count once
     with pytest.raises(ValueError):
         ranking.weights(["fame"])
 
@@ -53,28 +58,28 @@ def test_score_formula_overall():
     r = row(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60,
             crowded=20, cost_usd=0)
     # (80+70+40+50+30+60+80+100)/8 = 63.75
-    assert ranking.score_row(r) == 64
+    assert mean(r) == 64
 
 
 def test_score_formula_with_boosts():
     r = row(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60,
             crowded=20, cost_usd=0)
-    # money: payout weight 2 -> (510 + 40) / 9 = 61.1
-    assert ranking.score_row(r, ["money"]) == 61
-    # recognition: recognition 2, proof 1.5 -> (510 + 30 + 35) / 9.5 = 60.53 -> 61
-    assert ranking.score_row(r, ["recognition"]) == 61
+    # money: payout weight 4 -> (510 + 3*40) / 11 = 57.27
+    assert mean(r, ["money"]) == 57
+    # recognition: recognition 4, proof 2.5 -> (510 + 3*30 + 1.5*70) / 12.5 = 56.4
+    assert mean(r, ["recognition"]) == 56
 
 
 def test_rounding_is_half_up():
     # all 50 except solvable_now 54 -> 404 / 8 = 50.5 -> 51 (Python's round() would give 50)
     r = row(solvable_now=54, cost_usd=1000)
-    assert ranking.score_row(r) == 51
+    assert mean(r) == 51
     assert ranking.round_half_up(72.5) == 73 and ranking.round_half_up(72.49) == 72
 
 
 def test_patent_halves_ownable_only_for_obvious_combination():
-    obvious = row(ownable=80, obvious_combination=True)
-    specific = row(ownable=80, obvious_combination=False)
+    obvious = row(ownable=80, obvious_combination=True, payoff="patent?")
+    specific = row(ownable=80, obvious_combination=False, payoff="patent?")
     assert ranking.rank_values(obvious, ["patent"])["ownable"] == 40
     assert ranking.rank_values(obvious, ["money"])["ownable"] == 80
     assert ranking.rank_values(specific, ["patent"])["ownable"] == 80
@@ -99,21 +104,38 @@ def test_rank_adds_score_and_rank_and_does_not_mutate():
 
 def test_tie_breaks():
     rows = [
-        row(1, title="b", proof=50, cost_usd=None, impact=50),
-        row(2, title="a", proof=50, cost_usd=None, impact=50),
-        row(3, title="z", proof=50, cost_usd=500, impact=50),
-        row(4, title="y", proof=50, cost_usd=100, impact=50),
-        row(5, title="x", proof=60, cost_usd=None, impact=40),
+        row(1, title="b", proof=50, cost_usd=None, impact=50, achievable=50),
+        row(2, title="a", proof=50, cost_usd=None, impact=50, achievable=50),
+        row(3, title="z", proof=50, cost_usd=500, impact=50, achievable=50),
+        row(4, title="y", proof=50, cost_usd=100, impact=50, achievable=50),
+        row(5, title="x", proof=60, cost_usd=None, impact=40, achievable=50),
     ]
     # equalize scores: tweak so every row scores the same
-    scores = {r["id"]: ranking.score_row(r) for r in rows}
-    target = max(scores.values())
-    for r in rows:
-        r["solvable_now"] += (target - scores[r["id"]]) * 8
+    target = min(ranking.score_row(r) for r in rows)
+    for r in rows:  # solvable_now only moves the mean here: achievable is fixed at 50
+        r["solvable_now"] = next(v for v in range(101) if ranking.score_row({**r, "solvable_now": v}) == target)
     assert len({ranking.score_row(r) for r in rows}) == 1
     out = ranking.rank(rows)
-    # higher proof first, then known cost ascending, unknown last, then title A-Z
+    # same score and same achievable: higher proof first, then known cost ascending, unknown last, then title A-Z
     assert [r["id"] for r in out] == [5, 4, 3, 2, 1]
+
+
+def test_tie_break_achievable_before_proof():
+    # same score, different achievable: the more achievable row first, even with less proof
+    def pair():
+        for hi_impact in range(101):
+            for lo_impact in range(101):
+                hi = row(1, title="zz", proof=10, achievable=100, solvable_now=100, payout=0, ownable=0,
+                         recognition=0, impact=hi_impact)
+                lo = row(2, title="aa", proof=90, achievable=60, impact=lo_impact)
+                if ranking.score_row(hi) == ranking.score_row(lo):
+                    return hi, lo
+        raise AssertionError("no tied pair")
+
+    hi, lo = pair()
+    out = ranking.rank([lo, hi])
+    assert out[0]["score"] == out[1]["score"]
+    assert [r["id"] for r in out] == [1, 2] and [r["achievable_used"] for r in out] == [100, 60]
 
 
 def test_title_tie_is_case_insensitive():
@@ -225,14 +247,33 @@ def test_filter_search_and_hidden():
     assert ids({"search": "mesh", "include_hidden": True}) == [1, 4]
 
 
+def test_filter_starred_only():
+    rows = [row(1, starred=True), row(2, starred=False), row(3), row(4, starred=True, status="working"),
+            row(5, starred=True, status="skipped"), row(6, status="dead")]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({}) == [1, 2, 3, 4]
+    assert ids({"starred_only": False}) == ids({"starred_only": None}) == [1, 2, 3, 4]
+    assert ids({"starred_only": True}) == [1, 4]  # a hidden status still needs include_hidden
+    assert ids({"starred_only": True, "include_hidden": True}) == [1, 4, 5]
+    assert ids({"starred_only": True, "search": "row 4"}) == [4]
+    assert ranking.passes(row(7, starred=1), {"starred_only": True}) is False  # only True counts, as in JS
+
+
+@pytest.mark.parametrize("bad", [1, 0, "true", "yes", "", [True], {"on": True}])
+def test_starred_only_rejects_non_booleans(bad):
+    with pytest.raises(ValueError, match="starred_only"):
+        ranking.normalize_filters({"starred_only": bad})
+
+
 def test_make_filters_normalizes():
     f = ranking.make_filters(sources=["patents,ciphers"], years="1800-1950",
                              difficulty="easy,medium", budget_min="1,000", budget_max=100, category="cooling",
                              search=" mesh ")
     assert f == {"sources": ["patents", "ciphers"], "years": (1800, 1950),
                  "difficulty": ["easy", "medium"], "budget_min": 100, "budget_max": 1000,
-                 "category": "cooling", "search": "mesh", "include_hidden": False}
+                 "category": "cooling", "search": "mesh", "include_hidden": False, "starred_only": False}
     assert ranking.make_filters(sources="all")["sources"] == []
+    assert ranking.make_filters(starred_only=True)["starred_only"] is True
     assert ranking.make_filters()["budget_min"] is None and ranking.make_filters()["budget_max"] is None
 
 
@@ -241,11 +282,11 @@ def test_market_counts_in_the_mean_and_money_boosts_it():
                 cost_usd=0)
     r = row(**base, market=90)
     # nine fields: (80+70+40+90+50+30+60+80+100)/9 = 66.67
-    assert ranking.score_row(r) == 67
-    # money: payout 2, market 2 -> (600 + 40 + 90) / 11 = 66.36
-    assert ranking.score_row(r, ["money"]) == 66
-    assert ranking.weights(["money"])["market"] == 2.0 and ranking.weights(["money"])["payout"] == 2.0
-    assert ranking.score_row(row(**base, market=0), ["money"]) == 50  # 0 is a real score, not unknown
+    assert mean(r) == 67
+    # money: payout 4, market 4 -> (600 + 3*40 + 3*90) / 15 = 66.0
+    assert mean(r, ["money"]) == 66
+    assert ranking.weights(["money"])["market"] == 4.0 and ranking.weights(["money"])["payout"] == 4.0
+    assert mean(row(**base, market=0), ["money"]) == 42  # 0 is a real score, not unknown
 
 
 def test_unknown_market_leaves_the_mean():
@@ -254,10 +295,10 @@ def test_unknown_market_leaves_the_mean():
     unknown = row(**base, market=None)
     missing = row(**base)  # an old row without the key at all
     # market's weight leaves both sums: the same as the eight-field score
-    assert ranking.score_row(unknown) == ranking.score_row(missing) == 64  # 510 / 8 = 63.75
-    assert ranking.score_row(unknown, ["money"]) == 61  # (510 + 40) / 9, never 0 or 50 for market
-    assert ranking.score_row(unknown) != ranking.score_row(row(**base, market=0))
-    assert ranking.score_row(unknown) != ranking.score_row(row(**base, market=50))
+    assert mean(unknown) == mean(missing) == 64  # 510 / 8 = 63.75
+    assert mean(unknown, ["money"]) == 57  # (510 + 3*40) / 11, never 0 or 50 for market
+    assert mean(unknown) != mean(row(**base, market=0))
+    assert mean(unknown) != mean(row(**base, market=50))
     assert ranking.rank_values(unknown)["market"] is None
     assert ranking.rank_values(row(**base, market="junk"))["market"] is None
     assert ranking.rank_values(row(**base, market=float("nan")))["market"] is None

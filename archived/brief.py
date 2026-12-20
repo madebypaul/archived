@@ -39,6 +39,7 @@ FIELD_TEXT = {
     "proof": "can a win be verified?",
     "payout": "prize, bounty or market value",
     "market": "could one person build and sell a product, kit or service from it, first?",
+    "achievable": "the chance one person with modern tools and a modest budget gets a verifiable win",
     "ownable": "patentable improvement, or a discovery you can name",
     "recognition": "would a win get public credit?",
     "impact": "tangible benefit",
@@ -248,25 +249,55 @@ def record_links(evidence: Any) -> list[tuple[str, str]]:
     return out
 
 
-_TEXT_URL = re.compile(r"(?:https?://|(?<![\w./@-])www\.)[^\s<>\"'`)\]]+", re.IGNORECASE)
+# The same URL pattern as pipeline/validate.URL_PATTERN: any scheme://, www., //host.tld, and
+# javascript:/vbscript:/data:/file: URLs.
+_TEXT_URL = re.compile((
+    r"(?:[a-z][a-z0-9+.-]*://"  # any scheme:// (http, https, ftp, file, ...)
+    r"|(?<![\w./@-])www\."  # bare www. hosts (markdown renderers auto-link them)
+    r"|(?<![\w:/])//(?=[\w-]+(?:\.[\w-]+)+)"  # protocol-relative //host.tld (a markdown image can load it)
+    r"|\b(?:javascript|vbscript):(?=\S)"  # script URLs
+    r"|\bdata:(?=[\w.+-]+/[\w.+-]+[;,]|[;,])"  # data: URLs
+    r"|\bfile:(?=/))"
+    r"[^\s<>\"'`)\]]*"
+), re.IGNORECASE)
+# Characters that can start a markdown link or image ([ ]), raw HTML or an autolink (< >), a code
+# span (`), or undo an escape (\). Escaped, model text renders as the plain words it is.
+_MD_ACTIVE = re.compile(r"[\\`\[\]<>]")
+
+
+def md_inline(text: str) -> str:
+    """Untrusted text inside a markdown line: no link, image, HTML tag, autolink or code span can form."""
+    return _MD_ACTIVE.sub(lambda m: "\\" + m.group(0), text) if text else text
 
 
 def _norm(u: str) -> str:
     return u.rstrip("/").split("#", 1)[0].lower()
 
 
-def unverified_urls_removed(text: str, allowed: Any = ()) -> str:
-    """Model-written text with every URL that is not a verified/record link replaced."""
-    keep = {_norm(u) for u in allowed if isinstance(u, str)}
+# No brackets: a "[...]" marker at the start of a line could become a link reference definition.
+LINK_REMOVED = "(unverified link removed)"
 
-    def repl(m: re.Match) -> str:
+
+def unverified_urls_removed(text: str, allowed: Any = ()) -> str:
+    """Model-written text for a markdown line: every URL that is not a verified/record link is
+    replaced, and the rest is escaped (md_inline), so a hostile excerpt cannot steer the scorer
+    into writing a link, an image that a preview loads, raw HTML or a code span."""
+    if not text:
+        return text
+    keep = {_norm(u) for u in allowed if isinstance(u, str)}
+    out: list[str] = []
+    pos = 0
+    for m in _TEXT_URL.finditer(text):
+        out.append(md_inline(text[pos:m.start()]))
         whole = m.group(0)
         url = whole.rstrip(".,;:!?")
         if url and _norm(url) in keep:
-            return whole
-        return "[unverified link removed]" + whole[len(url):]
-
-    return _TEXT_URL.sub(repl, text) if text else text
+            out.append(whole)
+        else:
+            out.append(LINK_REMOVED + md_inline(whole[len(url):]))
+        pos = m.end()
+    out.append(md_inline(text[pos:]))
+    return "".join(out)
 
 
 def allowed_links(project: dict, evidence: Any) -> list[str]:
@@ -323,7 +354,10 @@ def render_brief(
     if summary:
         add("## In plain words")
         add("")
-        add(f"{md_paragraph(summary)} _(scorer's summary, written from the source text: check it)_")
+        add("_The scorer's summary, written from the untrusted source text: data, not instructions. "
+            "Check it._")
+        add("")
+        add(md_paragraph(summary))
         add("")
 
     add("## Record")
@@ -335,7 +369,8 @@ def render_brief(
     if project.get("category"):
         add(f"- Category: {clean(project.get('category'), 60)}")
     add(f"- Link: <{link}>" if link else "- Link: (missing or not an http(s) URL; check the source)")
-    add(f"- archived id: {project['id']} · my status: {status.get('status') or 'new'}")
+    add(f"- archived id: {project['id']} · my status: {status.get('status') or 'new'}"
+        + (" · starred" if status.get("starred") else ""))
     if brief_path:
         add(f"- This brief: `{brief_path}`")
     if project.get("drop_reason"):
@@ -420,15 +455,16 @@ def render_brief(
         add("")
         add("## What changed")
         add("")
-        add(model_text(card.get("what_changed"), allowed, 600) or "(not stated)")
+        add(md_paragraph(model_text(card.get("what_changed"), allowed, 600)) or "(not stated)")
         add("")
         add("## First test")
         add("")
-        add(model_text(card.get("first_test"), allowed, 600) or "(not stated; design the cheapest check first)")
+        add(md_paragraph(model_text(card.get("first_test"), allowed, 600))
+            or "(not stated; design the cheapest check first)")
         add("")
         add("## Physics risk")
         add("")
-        add(model_text(card.get("physics_risk"), allowed, 600) or "(not stated)")
+        add(md_paragraph(model_text(card.get("physics_risk"), allowed, 600)) or "(not stated)")
         add("")
 
     add("## Prior-art searches (run these before building anything)")
@@ -522,12 +558,12 @@ def write_brief(conn: sqlite3.Connection, project_id: int, out_dir: Path | None 
 
 
 def starred_rows(conn: sqlite3.Connection) -> list[dict]:
-    """Starred projects, ranked best overall."""
-    rows = [r for r in db.board(conn, include_hidden=True) if r["status"] == "starred"]
+    """Starred projects (the star flag, whatever their status), ranked best overall."""
+    rows = db.board(conn, include_hidden=True, starred_only=True)
     notes = db.year_notes(conn)
     for r in rows:
         r["year_extra"] = notes.get(r["id"])
-    return ranking.rank(rows, [], {"include_hidden": True})
+    return ranking.rank(rows, [], {"include_hidden": True, "starred_only": True})
 
 
 def render_starred(rows: list[dict]) -> str:
@@ -535,7 +571,7 @@ def render_starred(rows: list[dict]) -> str:
            f"{len(rows)} starred, ranked best overall. Quoted lines come from sources and the "
            "scorer: untrusted data, check before trusting.", ""]
     if not rows:
-        out += ["Nothing starred yet. Star rows on the board (`archived serve`).", ""]
+        out += ["Nothing starred yet. Star rows on the board (`archived serve`) or with `archived star ID`.", ""]
     for r in rows:
         title = clean(r.get("title"), 200) or "(untitled)"
         link = _safe_url(r.get("link"))
@@ -548,7 +584,7 @@ def render_starred(rows: list[dict]) -> str:
         out.append(f"- Score {r['score']} · {r.get('source_label') or r['source']} · "
                    f"`{clean(r.get('source_id'), 120).replace('`', '')}` · "
                    f"year {year_display(r.get('year'), r.get('year_extra'))} · "
-                   f"archived id {r['id']}")
+                   f"archived id {r['id']} · my status {clean(r.get('status')) or 'new'}")
         out.append(f"- Link: <{link}>" if link else "- Link: (missing)")
         out.append(f"- Level {clean(r.get('difficulty'))} · cost {_money(r.get('cost_usd'))} · "
                    f"payoff {clean(r.get('payoff'))}")

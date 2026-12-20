@@ -307,7 +307,7 @@ def test_rescore_of_an_old_card_adds_market_and_keeps_the_old_card(conn, monkeyp
     assert stages.run_score(conn, 25)["scored"] == 1  # the prompt version changed: re-scored
     history = db.score_history(conn, pid)
     assert [c["market"] for c in history] == [None, 50] and history[0]["summary"] == ""
-    assert history[1]["prompt_version"] == PROMPT_VERSION == "score-v3-2026-12-20"
+    assert history[1]["prompt_version"] == PROMPT_VERSION == "score-v4-2026-12-20"
 
 
 # ----------------------------------------------------------------------------- sources
@@ -519,6 +519,87 @@ def test_pending_batch_collected_by_next_score(conn, monkeypatch):
     assert stages._pending_batches(conn) == []
 
 
+OLD_VERSION = "score-v2-2026-12-20"
+
+
+def old_schema_card(**kw):
+    """What the score-v2 prompt asked for: no market (and no market reason), no summary."""
+    out = good(**kw)
+    out.pop("market")
+    out.pop("summary")
+    out["reasons"].pop("market")
+    return out
+
+
+class OldBatches(FakeBatches):
+    def __init__(self, parent, replies):
+        super().__init__(parent, ended=True)
+        self.replies = replies
+
+    def results(self, batch_id):
+        def msg(r):
+            return {"stop_reason": "end_turn", "model": "claude-haiku-5-5",
+                    "content": [{"type": "text", "text": json.dumps(r)}]}
+
+        return [{"custom_id": cid, "result": {"type": "succeeded", "message": msg(r)}}
+                for cid, r in self.replies.items()]
+
+
+def pending_from_old_code(conn, n):
+    """A batch submitted by the code before the upgrade, still pending (as its _pipeline row has it)."""
+    for i in range(1, n + 1):
+        db.upsert_project(conn, rec(i))
+    items = {f"p{i}": {"project_id": i, "signals": {}, "flags": [], "junk": None, "user": f"old user text {i}"}
+             for i in range(1, n + 1)}
+    stages._set_pending_batches(conn, [{"id": "msgbatch_old", "model": "claude-haiku-5-5",
+                                        "prompt_version": OLD_VERSION, "submitted_at": db.now(), "items": items}])
+
+
+def test_batch_from_an_older_prompt_is_collected_for_free(conn, monkeypatch):
+    # regression: the old batch's already-paid results failed the new validator (no market), so
+    # every item was retried synchronously (paid again) or, with --max-calls 0, thrown away
+    pending_from_old_code(conn, 4)
+    client = FakeClient()
+    client.messages.batches = OldBatches(client.messages, {f"p{i}": old_schema_card(proof=60 + i) for i in range(1, 5)})
+    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)  # any sync call raises
+    use(monkeypatch, backend=backend)
+    s = stages.run_score(conn, 0)
+    assert s["batches_collected"] == 1 and s["scored"] == 4 and s["calls_used"] == 0 and not s.get("errors")
+    assert stages._pending_batches(conn) == [] and stages._failures(conn) == {}
+    for i in range(1, 5):
+        card = db.latest_score(conn, i)
+        assert card["proof"] == 60 + i and card["market"] is None and card["summary"] == ""
+        assert card["prompt_version"] == OLD_VERSION  # an old card: `archived score` re-scores it later
+        assert "market" not in card["evidence"]["reasons"]
+    assert {p["id"] for p in db.projects_to_score(conn, PROMPT_VERSION, 10)} == {1, 2, 3, 4}
+
+
+def test_unusable_item_of_an_older_batch_is_not_retried(conn, monkeypatch):
+    pending_from_old_code(conn, 2)
+    client = FakeClient()
+    client.messages.batches = OldBatches(client.messages, {"p1": old_schema_card(), "p2": old_schema_card(why_line="")})
+    backend = S.AnthropicBackend(model="claude-haiku-5-5", client=client)
+    use(monkeypatch, backend=backend)
+    s = stages.run_score(conn, 0)  # no retry, so no call even with a budget of 0
+    assert s["scored"] == 1 and s["errors"] == 1 and s["calls_used"] == 0 and OLD_VERSION in s["last_error"]
+    assert db.latest_score(conn, 2) is None and stages._failures(conn) == {}  # no penalty: the queue scores it
+    assert [p["id"] for p in db.projects_to_score(conn, PROMPT_VERSION, 10)] == [1, 2]
+
+
+def test_legacy_validation_only_relaxes_market():
+    from archived.pipeline.validate import InvalidOutput, validate_scorecard
+
+    out = validate_scorecard(old_schema_card(), legacy=True)
+    assert out["market"] is None and out["summary"] == "" and "market" not in out["reasons"]
+    assert validate_scorecard(good(market=70), legacy=True)["market"] == 70
+    with pytest.raises(InvalidOutput, match="market"):
+        validate_scorecard(old_schema_card())  # the current prompt must return market
+    bad = old_schema_card()
+    bad.pop("proof")
+    with pytest.raises(InvalidOutput, match="proof"):
+        validate_scorecard(bad, legacy=True)
+
+
 def test_broken_source_does_not_sink_all_sources_run(conn, monkeypatch):
     class Broken(FakeSource):
         def fetch(self, limit, state):
@@ -617,15 +698,15 @@ def test_invalid_output_goes_last_then_is_skipped(conn, monkeypatch):
     assert stages._failures(conn) == {} and db.latest_score(conn, 1) is not None
 
 
-def test_find_more_drains_the_unscored_backlog_oldest_first(conn, monkeypatch):
+def test_find_more_scores_its_own_new_records_first_then_drains_the_backlog(conn, monkeypatch):
     src = FakeSource(records=[rec(n) for n in range(1, 11)])
     use(monkeypatch, src, backend=FakeBackend())
     s1 = stages.run_find_more(conn, "patents", 5, 2)
     assert s1["scored"] == 2 and s1["unscored_left"] == 3 and s1["stopped"] == "max-calls reached"
-    s2 = stages.run_find_more(conn, "patents", 5, 2)  # left-over records 3 and 4 come before the new ones
+    s2 = stages.run_find_more(conn, "patents", 5, 2)  # what this run just kept (6, 7) comes before the left-overs
     assert s2["scored"] == 2 and s2["unscored_left"] == 6
     scored = [p["source_id"] for p in (db.get_project(conn, r["id"]) for r in db.board(conn))]
-    assert scored == ["TEST-1", "TEST-2", "TEST-3", "TEST-4"]
+    assert scored == ["TEST-1", "TEST-2", "TEST-6", "TEST-7"]
     s3 = stages.run_score(conn, 25)
     assert s3["scored"] == 6 and s3["unscored_left"] == 0
 

@@ -35,7 +35,7 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - `cp .env.example .env`, then fill in what you use. Every value is optional.
 - Real environment variables win over `.env`.
 - Main keys: `ARCHIVED_SCORER`, `ARCHIVED_SCORE_MODEL` (default `claude-haiku-5-5`),
-  `ARCHIVED_VERIFY_MODEL` (default `claude-sonnet-5-5`), `ANTHROPIC_API_KEY`,
+  `ARCHIVED_VERIFY_MODEL` (default `claude-haiku-5-5`), `ANTHROPIC_API_KEY`,
   `OLLAMA_URL` / `OLLAMA_MODEL`, `GOOGLE_CLOUD_PROJECT`, `ARCHIVED_BQ_MAX_GB`,
   `ARCHIVED_BQ_CACHE_TABLE` (see "One-time BigQuery cache"), `ARCHIVED_FINDINGS_DIR`
   (default `./findings`).
@@ -111,15 +111,16 @@ your own project, and later fetches read only that table.
   `maximum_bytes_billed` = dry run + 10%, never above `--max-gb`. Exit 1 = refused or
   cancelled, nothing created. Re-running replaces the table and is billed again.
 - The table: `publication_number`, `grant_date`, `filing_date`, `priority_date`, `title`
-  (English), `cpc_codes`, `cpc_first`, `text` (first 2000 characters of the English
-  description, else of the abstract), `text_source`, `has_abstract`; clustered by
+  (English), `cpc_codes`, `cpc_first`, `abstract` (English) and `description` (the first 6000
+  characters of the English description, the same text the public fetch reads); clustered by
   `grant_date`.
 - With `ARCHIVED_BQ_CACHE_TABLE` set, a patents fetch is ONE query on the cache: the same
   category, deny-class and title filters, the same cursor, the same records and Google
-  Patents links, dry-run first and capped by `ARCHIVED_BQ_MAX_GB`. Differences: excerpts
-  come from at most 2000 characters (the description first, so 1976-1995 patents show
-  their description, not their abstract), and there is no claims fallback for patents
-  with no text. Unset it to go back to the public table.
+  Patents links, dry-run first and capped by `ARCHIVED_BQ_MAX_GB`. The one difference: there
+  is no claims fallback for a patent with neither an abstract nor a description. Unset it to go
+  back to the public table.
+- A cache built by an older archived (it has a 2000-character `text` column) is refused with
+  the rebuild step: run `archived patents build-cache` again (billed once more).
 - If your project uses BigQuery capacity (slot) pricing, the dollar estimate does not apply.
 
 ## CLI
@@ -127,15 +128,19 @@ your own project, and later fetches read only that table.
 ```
 archived find-more [--source S] [--limit 100] [--max-calls 25]   fetch new records -> stages 0-2
 archived import --source S FILE [--max-calls 25]                  local bulk file -> stages 0-2
-archived score [--source S] [--max-calls 25]                       score records with no current card (oldest first)
+archived score [--source S] [--max-calls 25]                       score records with no current card
+archived score --top N [--rank-by ...] [filters] [--max-calls 25]  re-score only the top N rows that lack `achievable`
+archived retitle --source patents      recompute derived patent titles and queue keys (code only)
+archived compact-db                    shrink dropped rows to a few fields, VACUUM (code only)
 archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
 archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
              [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
-             [--category C] [--search TEXT] [--all]
+             [--category C] [--search TEXT] [--all] [--starred]
 archived brief ID                     findings/briefs/<id>-<slug>.md (the SOLVE brief)
-archived export-starred               findings/starred.md
+archived export-starred               findings/starred.md (every starred project, any status)
 archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
-archived status ID STATUS [--note T]  new | starred | skipped | working | solved | dead
+archived status ID STATUS [--note T]  new | skipped | working | solved | dead
+archived star ID [--off]              star (or unstar) a project; its status stays
 archived counts                       scanned | dropped | scored | ranked (+ how many wait for a score)
 archived patents build-cache [--project P] [--dataset D] [--table T] [--location US]
                              [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
@@ -150,7 +155,11 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 - `--budget-min 100 --budget-max 1000` keeps costs from $100 to $1,000 (both inclusive; text
   like `1,000` or `$250` works; min > max is swapped). Either flag hides rows whose cost is
   unknown; with neither, every row stays. The old `--budget 1k` is refused (exit 2).
-- `--all` shows skipped/dead too.
+- `--all` shows skipped/dead too. `--starred` keeps starred projects only (add `--all` for
+  starred ones you skipped or marked dead).
+- The star is a flag beside the status, so a project can be `working` and starred.
+  `archived status ID starred` (the old status) still works: it stars the project and leaves
+  its status as it was. `POST /api/star {id, starred}` does the same from the board.
 - Exit codes: 0 ok, 1 error (a run that reports an error, a malformed import file, a
   source unavailable), 2 bad usage, 3 missing part/package.
 
@@ -162,7 +171,9 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 - **Stage 1, ollama (optional):** "is this junk?" for borderline records only.
 - **Stage 2, scorecard:** one call per record returns the whole ScoreCard as strict
   JSON (no id or URL fields), with a `market` score (can one person build and sell a
-  product, kit or service from it, first?) and a 2-3 sentence plain-English `summary`
+  product, kit or service from it, first?), an `achievable` score (the chance ONE person with
+  modern tools and a modest budget gets a verifiable win, not just runs a first test; P vs NP
+  scores 0-5, a weekend build of a known mechanism 70-90) and a 2-3 sentence plain-English `summary`
   (what it is, why it might be doable now; URLs removed, about 420 characters at most).
   Payoff is one of `patent?`, `prize`, `name it`, `build`, `sell`. Code signals (prize_usd,
   has_wikipedia, years_open, CPC codes...) go in as facts and are stored in `evidence`, with
@@ -170,47 +181,73 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
   `None` in a signal means unknown (the code-only scorer says "unknown", never false or 0).
   Source guidance is constant per kind of record; record values reach the model only as
   escaped data blocks.
-- **Stage 3, verify:** `archived verify --top 10` has a Sonnet 5.5 agent with web search
+- **Stage 3, verify:** `archived verify --top 10` has a Haiku agent (effort medium) with web search
   re-check crowded, recognition, prize reality, prior art and difficulty. It writes a
   new `verified` card and keeps only URLs the search actually returned. It never
   touches a record's link.
 - Nothing re-runs: records dedupe on `(source, source_id)`; stage 2 skips records whose
-  newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
+  newest card has an accepted prompt version (`ACCEPTED_PROMPT_VERSIONS` in
+  `archived/pipeline/prompts.py`: the current `score-v4` and the previous `score-v3`).
 - Upgrading keeps your data: opening an older `findings/archived.db` adds the new columns in
-  place (old cards get an unknown market and an empty summary; the board shows their excerpt).
-  `archived score` re-scores old cards (new `PROMPT_VERSION`) and keeps the old ones.
-- Stage 2 is a queue, oldest record first. `find-more` and `import` spend their calls on
-  records with no card yet (what earlier runs left over comes before what they just
-  fetched) and report `unscored_left`; `archived score`, or "N unscored · score" in the
-  board's footer, takes the rest. `score` also re-scores cards from an older prompt version.
+  place (old cards get an unknown market and achievable, and an empty summary; the board shows
+  their excerpt). An empty `achievable` is read as `solvable_now` when ranking.
+  A project with the old `starred` status becomes starred with status `new`, note kept.
+  Old cards are NOT re-scored just because the prompt grew a field (that would cost real money for
+  rows nobody looks at): `archived score --top 20` gives only the top 20 rows of a ranking their
+  `achievable`, and keeps the old cards. A Message
+  Batch the old version left pending is still collected for free (as old cards).
+- Stage 2 is a queue. `find-more` and `import` score the records they just kept FIRST, then
+  the backlog of records with no card yet, and report `unscored_left`; `archived score`, or
+  "N unscored · score" in the board's footer, takes the rest. With one source the backlog is
+  served in that source's queue order; with no source the sources are interleaved round-robin,
+  so 14,000 old patents never starve a new cipher. Patents get a code-only queue key at ingest
+  (`extra.queue_bucket` = category and 5-year grant bucket, `extra.queue_priority` rewarding a
+  readable claim 1 and specific category keywords), and the patent backlog is served round-robin
+  over the buckets, best priority first, then `sha256(source_id)`: deterministic, no randomness.
+  `archived retitle --source patents` sets the key on rows imported earlier.
+- Patent titles: the Zenodo claims file has no titles. A kept patent without one is labelled from
+  its lowest-numbered claim ("Grain-separator (from claim 1)": legal boilerplate removed, OCR-split
+  word endings rejoined by a closed table, nothing invented). When nothing readable remains the
+  title stays "US 223,815 (untitled in source)". `archived retitle --source patents` redoes this for
+  stored rows in place, with no model calls.
+- Dropped records keep only source, source_id, title, year, link and the reason (no excerpt, a
+  trimmed `extra`); `archived compact-db` does that to old rows and VACUUMs (a real import went
+  from 641 MB to about 134 MB). Both commands are code only.
 - A record the model refuses is skipped until the prompt version or the model changes; one
   whose output stays invalid goes to the back of the queue and is skipped after 3 runs.
 - Re-scoring a verified record keeps its web-verified fields and evidence (verify never pays
   for the same record twice).
-- URLs a model writes are never trusted: scorer text has them removed, and verify text keeps
-  only URLs its searches returned. Briefs and the board link only those verified sources and
-  URL code signals from the source record.
+- URLs a model writes are never trusted: scorer text has them removed (any `scheme://`, `www.`,
+  `//host`, `javascript:`, `data:`, `file:`), and verify text keeps only URLs its searches
+  returned. Briefs and the board link only those verified sources and URL code signals from the
+  source record; in briefs, model text is escaped so it cannot become a link, image, HTML or
+  code span.
 - Validation clamps scores to 0-100, normalises choices, retries invalid output once,
   and stops after 3 failed calls in a row.
 
 ## Ranking math
 
-- Fields: `solvable_now, proof, payout, market, ownable, recognition, impact, uncrowded, cheapness`.
+- Fields in the mean: `solvable_now, proof, payout, market, ownable, recognition, impact, uncrowded, cheapness`.
 - `uncrowded = 100 - crowded`.
 - `cheapness = clamp(200 - 50*log10(cost_usd), 0, 100)`: 100 at $100 or less, 50 at
   $1,000, 0 at $10,000+; unknown cost = 50.
 - `weights = 1.0 per field + the boosts of every chosen option`:
-  money +1 payout and +1 market (prizes and build-and-sell); patent +1 ownable;
-  recognition +1 recognition, +0.5 proof; cheapest +1 cheapness; impact +1 impact;
-  overall = no boost.
+  money +1 payout and +1 market (prizes and build-and-sell); patent +1 ownable, only for rows
+  whose payoff is `patent?`; recognition +1 recognition, +0.5 proof; cheapest +1 cheapness;
+  impact +1 impact; overall = no boost.
 - Unknown market (cards scored before market existed): market is left out of that row's
   mean, its weight removed from both sums; never counted as 0 or 50.
-- `score = floor(sum(w*v) / sum(w) + 0.5)` (half-up, identical in Python and the browser).
+- `value = sum(w*v) / sum(w)`. **`score = round_half_up(value * f(a) * f(option) for each picked option)`**, `f(x) = 0.05 + 0.95 * x / 100`, where
+  `a = achievable` (or `solvable_now` when `achievable` is empty), clamped to 0-100 and
+  `round_half_up(x) = floor(x + 0.5)` (identical in Python and the browser). So a project nobody can
+  win scores low whatever it pays: "score = value × achievability". Board rows carry the factor as
+  `achievable_used`.
 - `patent` chosen and `obvious_combination` set: `ownable` is halved first (market is not).
-- Ties: higher proof, then lower cost (unknown last), then title A-Z.
+- Ties: higher score, higher `achievable_used`, higher proof, then lower cost (unknown last), then
+  title A-Z.
 - Filters: sources, years, difficulty, budget min/max (either bound drops unknown cost),
-  category (one source only), search;
-  skipped/dead hidden unless asked. The UI re-ranks in the browser with the same math
+  category (one source only), search (title, why, summary, excerpt, source id), starred only;
+  skipped/dead hidden unless asked (starred or not). The UI re-ranks in the browser with the same math
   (it self-checks against Python's results on load).
 
 ## Add a source
@@ -231,15 +268,15 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 | source | live `fetch` | needs credentials | offline |
 |---|---|---|---|
 | patents | BigQuery two-stage fetch (metadata by CPC/category, then text for candidates), or one query on the optional compact cache (`archived patents build-cache`, `ARCHIVED_BQ_CACHE_TABLE`). **Not yet run against real BigQuery** (neither the fetch nor the cache build): the SQL follows Google's schema docs. | yes: `GOOGLE_CLOUD_PROJECT` + `gcloud auth application-default login` + `google-cloud-bigquery` | `import` CSV/TSV/JSON/JSONL/Parquet, Google Patents CSV exports, and the Zenodo "U.S. Historic Patent Claims 1836-1975" files (doi:10.5281/zenodo.22309679; tested on the real 1870-1899 file, about 480k patents, ~1.2 GB RAM). No seed. |
-| ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
+| ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Rows the list marks Solved are skipped before they count toward `--limit`; a page naming no cipher, code or script is dropped. Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
 | prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 9-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards); `import` YAML/JSON/JSONL/CSV/Parquet |
 | skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
 
 ## Known limits
 
-- "Best overall" weighs all nine fields equally, so a famous, $0, huge-prize problem
-  (P vs NP) can rank first even with `solvable_now` near 0. Use the difficulty filter
-  (easy, medium) until the ranking gets a feasibility gate.
+- Ranking multiplies by `achievable`, but cards scored before that field existed use
+  `solvable_now` instead, which scores "the blocker is gone" rather than "one person can win";
+  run `archived score --top N` to give the rows that matter a real `achievable`.
 - The anthropic backend, `verify` (both backends) and Ollama have only been tested
   with mocks; `claude-cli` scoring has been run live.
 - `import_file` loads a whole file into memory; split multi-GB bulk files first.

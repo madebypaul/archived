@@ -212,7 +212,7 @@
     },
     {
       "id": "eff-coop-100m-digit-prime",
-      "title": "EFF Cooperative Computing Award: first prime with 100,000,000 decimal digits",
+      "title": "100-million-digit prime (EFF Cooperative Computing Award)",
       "sponsor": "Electronic Frontier Foundation",
       "prize_stated": "$150,000",
       "prize_amount": 150000,
@@ -239,7 +239,7 @@
     },
     {
       "id": "eff-coop-1b-digit-prime",
-      "title": "EFF Cooperative Computing Award: first prime with 1,000,000,000 decimal digits",
+      "title": "1-billion-digit prime (EFF Cooperative Computing Award)",
       "sponsor": "Electronic Frontier Foundation",
       "prize_stated": "$250,000",
       "prize_amount": 250000,

@@ -16,7 +16,13 @@ import math
 import re
 from typing import Any
 
-from archived.models import DIFFICULTY, PAYOFF, SCORE_FIELDS, WHY_DIED
+from archived.models import (
+    DIFFICULTY,
+    NULLABLE_SCORE_FIELDS,
+    PAYOFF,
+    SCORE_FIELDS,
+    WHY_DIED,
+)
 from archived.pipeline.prompts import PRIZE_REALITY, REASON_FIELDS, VERIFY_FIELDS
 
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
@@ -30,8 +36,19 @@ class InvalidOutput(ValueError):
     """Model output that cannot be turned into a valid scorecard."""
 
 
-# http(s) URLs and bare www. hosts (markdown renderers auto-link both).
-_URL = re.compile(r"(?:https?://|(?<![\w./@-])www\.)[^\s<>\"'`)\]]+", re.IGNORECASE)
+# Every URL: any scheme://, bare www. hosts (markdown renderers auto-link them), protocol-relative
+# //host.tld links (a markdown image or link resolves them), and javascript:/vbscript:/data:/file: URLs.
+# brief._TEXT_URL is the same pattern.
+URL_PATTERN = (
+    r"(?:[a-z][a-z0-9+.-]*://"  # any scheme:// (http, https, ftp, file, ...)
+    r"|(?<![\w./@-])www\."  # bare www. hosts (markdown renderers auto-link them)
+    r"|(?<![\w:/])//(?=[\w-]+(?:\.[\w-]+)+)"  # protocol-relative //host.tld (a markdown image can load it)
+    r"|\b(?:javascript|vbscript):(?=\S)"  # script URLs
+    r"|\bdata:(?=[\w.+-]+/[\w.+-]+[;,]|[;,])"  # data: URLs
+    r"|\bfile:(?=/))"
+    r"[^\s<>\"'`)\]]*"
+)
+_URL = re.compile(URL_PATTERN, re.IGNORECASE)
 LINK_REMOVED = "[link removed]"
 
 
@@ -49,9 +66,20 @@ def strip_urls(text: str, keep: Any = ()) -> str:
     return _URL.sub(repl, text) if text else text
 
 
+# Proper names the model often writes without their accent; the board's titles carry the accent.
+# A small closed table (name as written -> name as shown). Not applied inside URLs or identifiers.
+NAME_FIXES = {"Erdos": "Erdős"}
+_NAME_FIX_RE = re.compile(r"(?<![\w/_=.#%~])(" + "|".join(map(re.escape, NAME_FIXES)) + r")(?![\w/_=#%~]|\.\w)")
+
+
+def fix_names(text: str) -> str:
+    """Apply NAME_FIXES to model text ("Erdos" -> "Erdős")."""
+    return _NAME_FIX_RE.sub(lambda m: NAME_FIXES[m.group(1)], text) if text else text
+
+
 def model_line(value: Any, max_len: int = MAX_LINE, keep: Any = ()) -> str:
-    """One clean line of model text with unverified URLs removed."""
-    return clean_line(strip_urls(clean_line(value, 4 * max_len), keep), max_len)
+    """One clean line of model text with unverified URLs removed and names normalised."""
+    return clean_line(fix_names(strip_urls(clean_line(value, 4 * max_len), keep)), max_len)
 
 
 def model_summary(value: Any, max_len: int = MAX_SUMMARY, keep: Any = ()) -> str:
@@ -60,7 +88,7 @@ def model_summary(value: Any, max_len: int = MAX_SUMMARY, keep: Any = ()) -> str
     Too long: cut after the last full sentence that fits (when that keeps at least a third),
     else at max_len with an ellipsis. Missing or empty -> "" (displays fall back to the excerpt).
     """
-    text = clean_line(strip_urls(clean_line(value, 4 * max_len), keep), 4 * max_len)
+    text = clean_line(fix_names(strip_urls(clean_line(value, 4 * max_len), keep)), 4 * max_len)
     if len(text) <= max_len:
         return text
     head = text[:max_len]
@@ -195,13 +223,21 @@ def _reasons(raw: Any, required: tuple[str, ...], optional: tuple[str, ...] = ()
     return out
 
 
-def validate_scorecard(raw: Any) -> dict[str, Any]:
-    """Turn raw model output into clean ScoreCard fields + reasons. Raises InvalidOutput."""
+def validate_scorecard(raw: Any, *, legacy: bool = False) -> dict[str, Any]:
+    """Turn raw model output into clean ScoreCard fields + reasons. Raises InvalidOutput.
+
+    legacy=True is for output an OLDER prompt version asked for (a Message Batch submitted
+    before an upgrade, already paid for): a sub-score that prompt did not have
+    (models.NULLABLE_SCORE_FIELDS, i.e. market) may be missing or null and is then None
+    (unknown), and its reason is optional. The summary is "" when missing, as always."""
     data = parse_json_object(raw)
-    missing = [f for f in SCORE_FIELDS if f not in data]
+    optional_scores = NULLABLE_SCORE_FIELDS if legacy else ()
+    missing = [f for f in SCORE_FIELDS if f not in data and f not in optional_scores]
     if missing:
         raise InvalidOutput(f"missing fields: {', '.join(missing)}")
-    out: dict[str, Any] = {f: clamp_score(f, data[f]) for f in SCORE_FIELDS}
+    out: dict[str, Any] = {
+        f: None if f in optional_scores and data.get(f) is None else clamp_score(f, data[f]) for f in SCORE_FIELDS
+    }
     out["cost_usd"] = _cost(data.get("cost_usd"))
     out["difficulty"] = choice("difficulty", data.get("difficulty"), DIFFICULTY)
     out["payoff"] = choice("payoff", data.get("payoff"), PAYOFF)
@@ -214,11 +250,14 @@ def validate_scorecard(raw: Any) -> dict[str, Any]:
     out["physics_risk"] = model_line(data.get("physics_risk"))
     out["obvious_combination"] = _bool("obvious_combination", data.get("obvious_combination", False))
     out["summary"] = model_summary(data.get("summary"))
-    optional = tuple(f for f in REASON_FIELDS if f not in SCORE_FIELDS)
-    out["reasons"] = _reasons(data.get("reasons"), SCORE_FIELDS, optional)
+    required = tuple(f for f in SCORE_FIELDS if f not in optional_scores)
+    optional = tuple(f for f in REASON_FIELDS if f not in required)
+    out["reasons"] = _reasons(data.get("reasons"), required, optional)
     # Physics-limited ideas are not solvable now, whatever else the model said.
     if out["why_it_died"] == "PHYSICS_LIMITED":
         out["solvable_now"] = min(out["solvable_now"], 5)
+        if out.get("achievable") is not None:
+            out["achievable"] = min(out["achievable"], 5)
     return out
 
 

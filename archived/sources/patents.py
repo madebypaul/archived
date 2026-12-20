@@ -26,10 +26,12 @@ categories.
 
 Compact cache (optional, one-time cost): ``archived patents build-cache``
 (``archived/sources/patents_cache.py``) copies this source's scope into a small
-table in your own project, with the first 2000 characters of text per patent.
+table in your own project, with the text the public text stage reads (the English
+abstract and the first ``DESCRIPTION_CHARS`` characters of the English description).
 With ``ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`` set, ``fetch`` runs ONE
-query on that table instead (same filters, same cursor, same record shape,
-dry-run first and capped by ``ARCHIVED_BQ_MAX_GB``); there is no claims stage.
+query on that table instead (same filters, same cursor, same records and links,
+dry-run first and capped by ``ARCHIVED_BQ_MAX_GB``); there is no claims stage, so a
+patent with neither an abstract nor a description gets no excerpt.
 
 Cursor: rows are walked in ``FARM_FINGERPRINT(publication_number)`` order per
 category (a stable pseudo-random order, so a batch spreads over all years);
@@ -72,6 +74,7 @@ import gzip
 import io
 import itertools
 import json
+import math
 import os
 import re
 from collections.abc import Callable, Iterable, Iterator
@@ -445,21 +448,86 @@ def title_from_description(description: str) -> str | None:
     return None
 
 
-_PREAMBLE_RE = re.compile(
-    r"^\W*1\s*[.)]?\s*[-'\"`,]*\s*"
-    r"(?:as\s+an?\s+improvement\s+in\s+|the\s*improvement\s*in\s*|an?\s+improvement\s+in\s+|in\s+(?:an?|the)\s+|an?\s+|the\s+)?"
-    r"(?P<p>[a-z][a-z0-9 '\-]{2,60}?)"
-    r"(?=,|;|:|\s+the\s+combination|\s+consisting|\s+comprising|\s+having|\s+wherein|\s+in\s+which|\s+substantially|\s+provided)",
-    re.I,
-)
+# --------------------------------------------------------------------------- claim-derived labels
+#
+# Old bulk files (the Zenodo claims file) carry no title. The label is the subject of the
+# lowest-numbered claim present, cut by a closed set of rules; nothing is invented: every word of
+# the label is a word of the claim (OCR-split word endings are rejoined by a closed table).
+
+_CLAIM_LEAD = re.compile(r"^\W*(?P<n>\d{1,3})\s*[.)\-]?\s*[-'\"`,.]*\s*(?:[a-z]{1,3}-\s+)?", re.I)
+_LABEL_PREFIX = re.compile(
+    r"^(?:(?:as\s+)?an?\s+improvement\s+(?:in|on)\s+|the\s+improvement\s+(?:in|of)\s+|improvements?\s+in\s+|"
+    r"in\s+combination\s+with\s+|the\s+combination\s+(?:of|with)\s+|combination\s+of\s+|"
+    r"in\s+(?:an?|the)\s+|i[nu]a\s+|tn\s+(?:an?\s+)?|an?\s+|the\s+|as\s+an?\s+|"
+    r"the\s+(?:herein|within)[- ]?described\s+|herein[- ]?described\s+)+", re.I)
+# legal boilerplate removed wherever it sits in the label (incl. the usual OCR slips)
+_LABEL_BOILERPLATE = re.compile(
+    r"\b(?:here|with)in[- ]?(?:before[- ]?)?(?:described|deseribed|descrihed|desoribed|set\s+forth|shown)\b"
+    r"|\bas\s+(?:herein\s+)?(?:described|shown|set\s+forth|specified)\b|\bdescribed\b|\bsubstantially\b", re.I)
+_LABEL_STOP = re.compile(
+    r",|;|:|\.|\s'|'\s|\s(?:the\s+combination|of\s+the\s+(?:type|class|kind)|consisting|comprising|having|wherein|in\s+which|which|whereby|provided|"
+    r"constructed|formed|composed|adapted|arranged|characterized|by\s+(?:coating|means|passing|mixing|the)|"
+    r"from\s+a\s+mixture|as\s+set\s+forth|with\s+(?:the|a|an)\b|of\s+the\s+class|for\s+the\s+purpose)\b", re.I)
+# OCR split a word's ending off: "ornamentin g" -> "ornamenting" (closed table: stem ending, letter)
+_OCR_SPLIT_ENDINGS = (("in", "g"), ("tio", "n"), ("sio", "n"))
+_OCR_SPLIT_RE = re.compile(r"\b([a-z]{3,}(?:" + "|".join(a for a, _ in _OCR_SPLIT_ENDINGS) + r"))\s([a-z])\b")
+_FUNCTION_WORDS = {"a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "of", "on", "or", "said",
+                   "that", "the", "to", "with", "whereby", "which", "is", "its", "his", "their"}
+LABEL_MAX_WORDS = 9
+_GENERIC_LABELS = {"combination", "improvement", "improvements", "apparatus", "machine", "device", "article",
+                   "invention", "method", "process", "construction", "arrangement"}
 
 
-def claim_preamble(claims: str) -> str | None:
-    m = _PREAMBLE_RE.match(claims.strip())
+def _rejoin_ocr_splits(text: str) -> str:
+    def fix(m: re.Match[str]) -> str:
+        stem, letter = m.group(1), m.group(2)
+        return stem + letter if any(stem.endswith(a) and letter == b for a, b in _OCR_SPLIT_ENDINGS) else m.group(0)
+
+    return _OCR_SPLIT_RE.sub(fix, text)
+
+
+def claim_label(text: str) -> tuple[str, int] | None:
+    """(label, claim number) from the lowest-numbered claim at the start of `text`, or None.
+
+    The text starts with a claim number ("1. in a grain-separator, ..."). Steps: drop the number and
+    a leading OCR fragment, drop legal boilerplate ("in a ...", "the improvement in", "herein
+    described", "substantially"), cut at the first delimiter (comma, "consisting", "comprising",
+    "which", "by means of", ...), rejoin OCR-split word endings (closed table), drop trailing
+    reference letters ("churn-body a"), at most LABEL_MAX_WORDS words. A label with digits or
+    brackets, no 4-letter word, or ending in a function word is refused (None)."""
+    m = _CLAIM_LEAD.match(text.strip()) if text else None
     if not m:
         return None
-    p = _squash(m.group("p"))
-    return p if len(p) >= 3 else None
+    number = int(m.group("n"))
+    rest = _squash(text.strip()[m.end():])
+    rest = _LABEL_PREFIX.sub("", rest)
+    rest = _squash(_LABEL_BOILERPLATE.sub(" ", rest))
+    rest = _LABEL_PREFIX.sub("", rest)
+    cut = _LABEL_STOP.search(rest)
+    label = rest[: cut.start()] if cut else rest[:90]
+    label = _rejoin_ocr_splits(label.lower()) if label.islower() else _rejoin_ocr_splits(label)
+    label = re.sub(r"'(?!s\b)", " ", label)  # a stray quote is OCR noise; keep possessive 's
+    label = _squash(label)
+    label = re.sub(r"(?:\s+[a-z](?!\w)){1,2}$", "", label.strip(" -'.\""))  # trailing reference letters
+    words = label.split()
+    while words and words[-1].lower() in _FUNCTION_WORDS:
+        words.pop()
+    label = " ".join(words[:LABEL_MAX_WORDS]).strip(" -'\"")
+    if len(label) < 5 or not re.search(r"[A-Za-z]{4,}", label):
+        return None
+    if re.search(r"[\d()\[\]{}]", label) or label.split()[-1].lower() in _FUNCTION_WORDS:
+        return None
+    if label.lower() in _GENERIC_LABELS:
+        return None
+    return label[0].upper() + label[1:], number
+
+
+def derived_claim_title(text: str) -> tuple[str, int] | None:
+    """(title, claim number): the label plus the visible mark "(from claim N)"."""
+    got = claim_label(text)
+    if got is None:
+        return None
+    return f"{got[0]} (from claim {got[1]})", got[1]
 
 
 def _title_is_weak(title: str, better: str) -> bool:
@@ -543,6 +611,68 @@ def title_drop_hit(title: str) -> tuple[str, str] | None:
 
 # --------------------------------------------------------------------------- record building
 
+# --------------------------------------------------------------------------- scoring queue key
+#
+# `archived score` and the find-more backlog serve patents spread across buckets, best first:
+# extra.queue_bucket = "<category>|<grant year // 5 * 5>", extra.queue_priority = an integer from
+# code only (no clock, no randomness). Within a bucket the order is priority descending, then
+# sha256(source_id) (db.queue_order); buckets are visited round-robin.
+
+QUEUE_BUCKET_YEARS = 5
+# keywords that name one device: a hit says what the patent is about
+SPECIFIC_KEYWORDS = frozenset({
+    "refrigerat", "ice-box", "icebox", "ice-house", "ice-machine", "cold-storage", "evaporative", "freezing",
+    "cistern", "water-filter", "filtering water", "purifying water", "purification of water", "desalin",
+    "distilling water", "rain-water", "irrigat", "secondary batter", "storage-batter", "storage batter",
+    "electrophore", "accumulator", "heat-storage", "storing heat", "flywheel", "fly-wheel", "fruit-drier",
+    "drying fruit", "incubator", "greenhouse", "hot-bed", "artificial stone", "cement", "concrete",
+    "windmill", "wind-wheel", "wind-engine", "wind-motor", "solar", "sun's rays", "wave-motor",
+    "current-motor", "hot-air engine", "caloric engine", "thermo-electric", "thermoelectric",
+})
+# generic words that hit many unrelated patents (60% of one real import came from seven of them)
+GENERIC_KEYWORDS = frozenset({"grain", "plow", "plough", "seed", "harvest", "glass", "steel", "brick", "tile",
+                              "tide", "balloon", "cooling", "cooler", "churn", "alloy", "plaster", "mortar"})
+# phrases that are known misfires of the keyword filter
+_MISFIRE_RE = re.compile(
+    r"\b(?:snow[- ]?plow|opera|eye[- ]?glass|spy[- ]?glass|watch[- ]?glass|drinking[- ]?glass|lamp[- ]?glass|"
+    r"glass[- ]?eye|corset|clamp|grain of the wood|tide[- ]?gage|dust[- ]?catching)", re.I)
+
+
+def queue_priority(category_from: str | None, matched: str | None, title_source: str | None, excerpt: str,
+                   claim_count: int | None, title_claim: int | None) -> int:
+    """Integer queue priority (higher = scored earlier), computed from stored fields only.
+
+    +30 a present, readable claim 1 (a label derived from claim 1); +15 another readable claim;
+    +25 a CPC category or a specific category keyword, +10 other keywords, 0 generic keywords;
+    +min(10, claim count); +min(10, excerpt length // 150); -40 for a known keyword misfire."""
+    pts = 0
+    if title_source == "claim_label":
+        pts += 30 if title_claim == 1 else 15
+    elif title_source in ("source", "ocr_header"):
+        pts += 30
+    if category_from == "cpc" or matched in SPECIFIC_KEYWORDS:
+        pts += 25
+    elif matched and matched not in GENERIC_KEYWORDS:
+        pts += 10
+    pts += min(10, int(claim_count or 0))
+    pts += min(10, len(excerpt or "") // 150)
+    if _MISFIRE_RE.search((excerpt or "")[:200]):
+        pts -= 40
+    return pts
+
+
+def queue_fields(category: str | None, matched: str | None, category_from: str | None, year: int | None,
+                 title_source: str | None, excerpt: str, claim_count: int | None,
+                 title_claim: int | None) -> dict[str, Any]:
+    """{"queue_bucket", "queue_priority"} for a record, or {} when it has no category or year."""
+    if not category or year is None:
+        return {}
+    return {
+        "queue_bucket": f"{category}|{year // QUEUE_BUCKET_YEARS * QUEUE_BUCKET_YEARS}",
+        "queue_priority": queue_priority(category_from, matched, title_source, excerpt, claim_count, title_claim),
+    }
+
+
 _EXTRA_PASSTHROUGH = ("filing_date", "priority_date", "verified_url", "verified_on", "application_number")
 
 
@@ -570,13 +700,15 @@ def build_record(fields: dict[str, Any], origin: str) -> RawRecord | None:
     display = f"US {int(num):,}" if num.isdigit() and cc == "US" else f"{cc} {num}"
 
     title, title_source = title_raw, "source"
+    title_claim: int | None = None
     derived = title_from_description(description) if description else None
     if derived and _title_is_weak(title_raw, derived):
         title, title_source = derived, "ocr_header"
     elif not title_raw:
-        pre = claim_preamble(claims) if claims else None
-        if pre:
-            title, title_source = f"{pre[0].upper()}{pre[1:]} (from claim 1)", "claim_preamble"
+        derived_claim = derived_claim_title(claims) if claims else None
+        if derived_claim:
+            title, title_claim = derived_claim
+            title_source = "claim_label"
         else:
             title, title_source = f"{display} (untitled in source)", "number_only"
 
@@ -584,7 +716,7 @@ def build_record(fields: dict[str, Any], origin: str) -> RawRecord | None:
     category_from = "cpc" if category else None
     if category is None and not codes:
         # No CPC (old bulk files): the title, or claim 1's preamble, names the device.
-        basis = title if title_source in ("source", "ocr_header", "claim_preamble") else excerpt[:200]
+        basis = title if title_source in ("source", "ocr_header") else excerpt[:200]
         category, matched = categorize_keywords(basis)
         category_from = "keywords" if category else None
 
@@ -610,6 +742,10 @@ def build_record(fields: dict[str, Any], origin: str) -> RawRecord | None:
         extra["title_raw"] = title_raw
     if fields.get("claim_count"):
         extra["claim_count"] = int(fields["claim_count"])
+    if title_claim is not None:
+        extra["title_claim"] = title_claim
+    extra.update(queue_fields(category, matched, category_from, year, title_source, excerpt,
+                              extra.get("claim_count"), title_claim))
     for key in _EXTRA_PASSTHROUGH:
         val = fields.get(key)
         if val not in (None, ""):
@@ -921,6 +1057,14 @@ def scope_where(date_from: str = "@date_from", date_to: str = "@date_to") -> str
 TITLE_EN_SQL = "(SELECT t.text FROM UNNEST(title_localized) AS t WHERE t.language = 'en' LIMIT 1)"
 CPC_CODES_SQL = "ARRAY(SELECT c.code FROM UNNEST(cpc) AS c)"
 CPC_FIRST_SQL = "(SELECT c.code FROM UNNEST(cpc) AS c WHERE c.`first` LIMIT 1)"
+# The text stage's columns, shared with the compact cache so both read exactly the same text.
+ABSTRACT_EN_SQL = "(SELECT a.text FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1)"
+
+
+def description_en_sql(max_chars: str | int) -> str:
+    """The first max_chars characters of the English description (an int, or a @param name)."""
+    return (f"(SELECT SUBSTR(d.text, 1, {max_chars}) FROM UNNEST(description_localized) AS d "
+            "WHERE d.language = 'en' LIMIT 1)")
 
 # BigQuery table ids: project (domain-scoped ok), dataset, table. Checked before they go into SQL.
 _TABLE_ID_RE = re.compile(r"^(?P<project>[a-z0-9][a-z0-9.:-]*[a-z0-9])\.(?P<dataset>[A-Za-z0-9_]{1,1024})"
@@ -954,7 +1098,8 @@ def stage1_sql(categories: tuple[str, ...], cache_table: str | None = None) -> s
     """Metadata only: number, dates, English title, CPC codes. No text columns.
 
     With `cache_table` (built by `archived patents build-cache`) the same filters run on
-    that compact table instead, and its short `text` column comes back in the same query.
+    that compact table instead, and its `abstract` and `description` columns (the same text
+    the public text stage reads) come back in the same query.
     """
     first_whens, any_whens = [], []
     for prefix, cat in _ALLOW_SORTED:
@@ -978,12 +1123,11 @@ def stage1_sql(categories: tuple[str, ...], cache_table: str | None = None) -> s
     cpc_codes,
     cpc_first,
     FARM_FINGERPRINT(publication_number) AS fp,
-    text,
-    text_source,
-    has_abstract
+    abstract,
+    description
   FROM `{cache_table}`
   WHERE grant_date BETWEEN @date_from AND @date_to"""
-        text_cols = ", text, text_source, has_abstract"
+        text_cols = ", abstract, description"
     else:
         base = f"""
   SELECT
@@ -1026,8 +1170,8 @@ ORDER BY category, fp
 STAGE2_SQL = f"""
 SELECT
   publication_number,
-  (SELECT a.text FROM UNNEST(abstract_localized) AS a WHERE a.language = 'en' LIMIT 1) AS abstract,
-  (SELECT SUBSTR(d.text, 1, @max_chars) FROM UNNEST(description_localized) AS d WHERE d.language = 'en' LIMIT 1) AS description
+  {ABSTRACT_EN_SQL} AS abstract,
+  {description_en_sql("@max_chars")} AS description
 FROM `{BQ_TABLE}`
 WHERE publication_number IN UNNEST(@ids)
 """.strip()
@@ -1041,15 +1185,36 @@ WHERE publication_number IN UNNEST(@ids)
 """.strip()
 
 
+INT64_MAX = 2**63 - 1  # BigQuery's maximum_bytes_billed is an INT64
+
+
+def gb_to_bytes(gb: Any) -> int:
+    """A byte cap from a number of GB (10^9 bytes). ValueError unless it is a finite number
+    above 0 whose bytes fit BigQuery's INT64 maximum_bytes_billed (so inf, nan or 1e300 never
+    reach int() as an OverflowError)."""
+    try:
+        v = math.nan if isinstance(gb, bool) else float(gb)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"must be a number of GB, got {gb!r}") from None
+    if not math.isfinite(v) or not v > 0:
+        raise ValueError(f"must be a finite number of GB above 0, got {gb!r}")
+    n = v * GB
+    if not math.isfinite(n) or n > INT64_MAX:
+        raise ValueError(f"is too large: {gb!r} GB (BigQuery caps a job at {INT64_MAX // GB:,} GB)")
+    return int(n)
+
+
 def max_bytes_from_env() -> int:
     raw = os.environ.get("ARCHIVED_BQ_MAX_GB", "").strip()
     try:
         gb = float(raw) if raw else DEFAULT_MAX_GB
     except ValueError as exc:
         raise SourceUnavailable(f"patents: ARCHIVED_BQ_MAX_GB must be a number of GB, got {raw!r}") from exc
-    if gb <= 0:
-        raise SourceUnavailable("patents: ARCHIVED_BQ_MAX_GB must be > 0 (GB of BigQuery scan allowed per fetch)")
-    return int(gb * GB)
+    try:
+        return gb_to_bytes(gb)
+    except ValueError as exc:
+        raise SourceUnavailable(f"patents: ARCHIVED_BQ_MAX_GB {exc} (GB of BigQuery scan allowed per fetch); "
+                                "fix it in .env") from exc
 
 
 def categories_from_env() -> tuple[str, ...]:
@@ -1125,10 +1290,6 @@ class PatentsSource(Source):
                 new_after[cat] = max(int(new_after.get(cat, INT64_MIN)), int(r["fp"]))
             rec = build_record(fields, origin="bigquery")
             if rec is not None:
-                if t.get("has_abstract") is not None:
-                    # The cache keeps one text (the description, else the abstract) plus a flag
-                    # saying whether the patent has an abstract at all: keep that fact exact.
-                    rec.extra["has_abstract"] = bool(t["has_abstract"])
                 records.append(rec)
         returned = {c: sum(1 for r in rows if r.get("category") == c) for c in cats}
         state["exhausted"] = sorted(set(state.get("exhausted", [])) | {c for c in cats if returned[c] == 0})
@@ -1140,8 +1301,20 @@ class PatentsSource(Source):
     def _fetch_from_cache(self, runner: BigQueryRunner, sql: str, params: list[Param], cats: tuple[str, ...],
                           limit: int, cap: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
                                                          dict[str, dict[str, Any]], int, list[str]]:
-        """One query on the compact cache table: the stage-1 filters plus its short text column."""
-        need = runner.dry_run(sql, params)
+        """One query on the compact cache table: the stage-1 filters plus its text columns, which
+        hold exactly what the public text stage reads (the abstract, and the first
+        DESCRIPTION_CHARS characters of the description), so records come out the same."""
+        try:
+            need = runner.dry_run(sql, params)
+        except SourceUnavailable as exc:
+            if "unrecognized name" not in str(exc).lower():
+                raise
+            raise SourceUnavailable(
+                "patents: ARCHIVED_BQ_CACHE_TABLE lacks a column this version reads (abstract, description): "
+                "it was built by an older archived, which kept only a 2000-character text. Rebuild it with "
+                "`archived patents build-cache` (dry-run first; billed once more), or remove "
+                f"ARCHIVED_BQ_CACHE_TABLE from .env to use the public table. ({exc})"
+            ) from exc
         if need > cap:
             raise SourceUnavailable(
                 f"patents: this fetch would scan {_gb(need)} of the cache table (ARCHIVED_BQ_CACHE_TABLE), "
@@ -1153,13 +1326,8 @@ class PatentsSource(Source):
         texts: dict[str, dict[str, Any]] = {}
         bare = 0
         for r in picked:
-            text = r.get("text")
-            t: dict[str, Any] = {"has_abstract": r.get("has_abstract")}
-            if text and r.get("text_source") == "abstract":
-                t["abstract"] = text
-            elif text:
-                t["description"] = text
-            else:
+            t = {"abstract": r.get("abstract"), "description": r.get("description")}
+            if not any(_squash(localized_text(v)) for v in t.values()):
                 bare += 1
             texts[r["publication_number"]] = t
         notes = [f"{bare} records have no text in the cache table (it keeps no claims)"] if bare else []
@@ -1260,7 +1428,7 @@ class PatentsSource(Source):
             return False, "no target category (no CPC codes, no category keywords)"
         if rec.category not in self.categories:
             return False, f"unknown category {rec.category!r}"
-        if len(rec.excerpt) < 80 and extra.get("title_source") in ("number_only", "claim_preamble"):
+        if len(rec.excerpt) < 80 and extra.get("title_source") in ("number_only", "claim_label"):
             return False, "no readable text (no title, excerpt under 80 chars)"
         how = extra.get("category_match")
         via = f"CPC {how}" if extra.get("category_from") == "cpc" else f"keyword '{how}'"
@@ -1315,6 +1483,61 @@ class PatentsSource(Source):
 
     def default_payoff(self, rec: RawRecord) -> str:
         return "patent?" if rec.category in ("materials", "storage") else "build"
+
+
+def retitle_stored(conn: Any) -> dict[str, int]:
+    """`archived retitle --source patents`: recompute, in place and from stored text only (no model,
+    no network), the derived titles of kept patents and their scoring-queue key.
+
+    A title is re-derived only when it was itself derived from a claim ("claim_label", the old
+    "claim_preamble", or "number_only") and the excerpt is the claims text; titles that came from the
+    source or the patent's printed header are never touched. extra.title_raw is kept. Returns counts."""
+    from archived import db
+
+    counts = {"examined": 0, "retitled": 0, "queue_keys": 0, "unchanged": 0}
+    rows = conn.execute(
+        "SELECT id, source_id, title, year, category, excerpt, extra_json FROM projects"
+        " WHERE source = 'patents' AND drop_reason IS NULL ORDER BY id").fetchall()
+    for r in rows:
+        counts["examined"] += 1
+        extra = db._loads(r["extra_json"])
+        if not isinstance(extra, dict):
+            extra = {}
+        title, source_kind = r["title"], extra.get("title_source")
+        title_claim = extra.get("title_claim") if isinstance(extra.get("title_claim"), int) else None
+        if source_kind in ("claim_preamble", "number_only", "claim_label") and extra.get("excerpt_source") == "claims":
+            got = derived_claim_title(r["excerpt"] or "")
+            if got:
+                title, title_claim = got
+                source_kind = "claim_label"
+            else:
+                cc, num, _ = _split_id(r["source_id"])
+                title = extra.get("uspto_display") or (f"US {int(num):,}" if num.isdigit() and cc == "US" else r["source_id"])
+                title = f"{title} (untitled in source)"
+                source_kind, title_claim = "number_only", None
+        new = dict(extra)
+        new["title_source"] = source_kind
+        if title_claim is None:
+            new.pop("title_claim", None)
+        else:
+            new["title_claim"] = title_claim
+        fields = queue_fields(r["category"], extra.get("category_match"), extra.get("category_from"), r["year"],
+                              source_kind, r["excerpt"] or "", extra.get("claim_count"), title_claim)
+        new.pop("queue_bucket", None)
+        new.pop("queue_priority", None)
+        new.update(fields)
+        title = title[:300]
+        if title == r["title"] and new == extra:
+            counts["unchanged"] += 1
+            continue
+        if title != r["title"]:
+            counts["retitled"] += 1
+        if fields and not (extra.get("queue_bucket") == fields["queue_bucket"]
+                           and extra.get("queue_priority") == fields["queue_priority"]):
+            counts["queue_keys"] += 1
+        conn.execute("UPDATE projects SET title = ?, extra_json = ? WHERE id = ?", (title, db._dumps(new), r["id"]))
+    conn.commit()
+    return counts
 
 
 def _round_robin(rows: list[dict[str, Any]], cats: tuple[str, ...], limit: int) -> list[dict[str, Any]]:

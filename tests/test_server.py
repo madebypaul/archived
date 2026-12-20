@@ -261,7 +261,7 @@ def test_weights_serve_the_models_constants(client, seeded):
     assert w["hidden_statuses"] == ["skipped", "dead"]
     assert "budget_limit_usd" not in w  # budget is budget_min / budget_max now, no fixed limit
     assert "market" in w["rank_fields"] and w["base"]["market"] == 1.0
-    assert w["boosts"]["money"] == {"payout": 1.0, "market": 1.0}
+    assert w["boosts"]["money"] == {"payout": 3.0, "market": 3.0}
     assert w["cheapness"]["unknown"] == ranking.UNKNOWN_COST_CHEAPNESS
     # categories stored in the DB show up even when the source module is not installed
     assert "cooling" in w["categories"]["patents"]
@@ -272,8 +272,9 @@ def test_weights_serve_the_models_constants(client, seeded):
 
 def test_status_roundtrip_and_hiding(client, seeded):
     pid = seeded["top"]
-    r = client.post("/api/status", json={"id": pid, "status": "starred", "note": "fake private note"})
-    assert r.status_code == 200 and r.json() == {"id": pid, "status": "starred", "note": "fake private note"}
+    r = client.post("/api/status", json={"id": pid, "status": "solved", "note": "fake private note"})
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake private note", "starred": False}
     r = client.post("/api/status", json={"id": pid, "status": "working"})  # note kept
     assert r.json()["note"] == "fake private note"
     r = client.post("/api/status", json={"id": pid, "status": "working", "note": ""})  # "" clears
@@ -285,8 +286,54 @@ def test_status_roundtrip_and_hiding(client, seeded):
     assert pid in {row["id"] for row in client.get("/api/board").json()}
 
 
+def test_status_starred_is_an_alias_for_the_star(client, seeded):
+    pid = seeded["top"]
+    client.post("/api/status", json={"id": pid, "status": "working", "note": "fake note"})
+    r = client.post("/api/status", json={"id": pid, "status": "starred"})  # stars it, the status stays
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "working", "note": "fake note", "starred": True}
+    row = next(x for x in client.get("/api/board").json() if x["id"] == pid)
+    assert row["status"] == "working" and row["starred"] is True
+
+
+def test_star_api(client, seeded):
+    pid = seeded["cipher"]
+    client.post("/api/status", json={"id": pid, "status": "working", "note": "fake note"})
+    r = client.post("/api/star", json={"id": pid, "starred": True})
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "working", "note": "fake note", "starred": True}
+    r = client.post("/api/star", json={"id": seeded["plate"], "starred": True})  # no status row yet
+    assert r.json() == {"id": seeded["plate"], "status": "new", "note": None, "starred": True}
+    rows = {x["id"]: x for x in client.get("/api/board").json()}
+    assert rows[pid]["starred"] is True and rows[seeded["top"]]["starred"] is False
+    r = client.post("/api/status", json={"id": pid, "status": "solved"})  # a status change keeps the star
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake note", "starred": True}
+    r = client.post("/api/star", json={"id": pid, "starred": False})
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake note", "starred": False}
+    assert client.post("/api/star", json={"id": 424242, "starred": True}).status_code == 404
+    for bad in ({"id": pid}, {"starred": True}, {"id": 0, "starred": True}, {"id": pid, "starred": "yes"},
+                {"id": pid, "starred": 1}, {"id": pid, "starred": None}):
+        assert client.post("/api/star", json=bad).status_code == 422, bad
+    body = {"id": pid, "starred": True}
+    assert client.post("/api/star", json=body, headers={"Origin": "http://evil.example"}).status_code == 403
+    assert client.post("/api/star", content=json.dumps(body), headers={"Content-Type": "text/plain"}).status_code == 415
+
+
+def test_board_starred_only(client, seeded):
+    client.post("/api/star", json={"id": seeded["top"], "starred": True})
+    client.post("/api/star", json={"id": seeded["skip"], "starred": True})  # skipped AND starred
+    ids = lambda q: {r["id"] for r in client.get("/api/board" + q).json()}  # noqa: E731
+    assert ids("") == {seeded["top"], seeded["cipher"], seeded["plate"]}
+    assert ids("?starred_only=1") == {seeded["top"]}
+    assert ids("?starred_only=true&include_hidden=1") == {seeded["top"], seeded["skip"]}
+    assert ids("?starred_only=0") == ids("")
+    assert ids("?starred_only=1&budget_max=50") == set()  # the top row costs $90
+    assert client.get("/api/board?starred_only=maybe").status_code == 422
+
+
 def test_status_rejects_bad_input(client, seeded):
-    assert client.post("/api/status", json={"id": seeded["top"], "status": "famous"}).status_code == 422
+    r = client.post("/api/status", json={"id": seeded["top"], "status": "famous"})
+    assert r.status_code == 422 and "starred" in r.json()["detail"]  # the error names the alias
     assert client.post("/api/status", json={"id": 424242, "status": "starred"}).status_code == 404
     assert client.post("/api/status", json={"status": "starred"}).status_code == 422
     assert client.post("/api/status", json={"id": seeded["top"], "status": "new", "note": "x" * 10_001}).status_code == 422
@@ -310,10 +357,12 @@ def test_brief_is_written_and_returned(client, seeded, findings):
 
 
 def test_export_starred(client, seeded, findings):
-    client.post("/api/status", json={"id": seeded["cipher"], "status": "starred"})
+    client.post("/api/star", json={"id": seeded["cipher"], "starred": True})
+    client.post("/api/status", json={"id": seeded["cipher"], "status": "working"})
     r = client.post("/api/export-starred", json={})
     assert r.status_code == 200 and r.json() == {"path": "findings/starred.md", "count": 1}
-    assert "Fake field message" in (findings / "starred.md").read_text(encoding="utf-8")
+    md = (findings / "starred.md").read_text(encoding="utf-8")
+    assert "Fake field message" in md and "my status working" in md
 
 
 # ----------------------------------------------------------------------------- find-more jobs
@@ -490,6 +539,15 @@ def test_page_self_check_cases_hold_in_ranking_py():
     for f in cases["budget_bad"]:
         with pytest.raises(ValueError):
             ranking.normalize_filters(f)
+    # starred_only: on, on + include_hidden, off, null; non-booleans are refused in both languages
+    assert any(r.get("starred") is True for r in cases["rowsets"]["starred"])
+    assert any("starred" not in r for r in cases["rowsets"]["starred"])  # an old row shape
+    assert {"starred_only": True} in rank_filters and {"starred_only": False} in rank_filters
+    assert any(f.get("starred_only") is True and f.get("include_hidden") for f in rank_filters)
+    assert len(cases["starred_only_bad"]) >= 5
+    for f in cases["starred_only_bad"]:
+        with pytest.raises(ValueError, match="starred_only"):
+            ranking.normalize_filters(f)
     # year text: BCE suffixes, leading minus, "..", "to", dashes; the page parses them like parse_years
     assert len(cases["years"]) >= 15 and len(cases["years_bad"]) >= 5
     for text, want in cases["years"]:
@@ -510,7 +568,7 @@ NODE_RUNNER = textwrap.dedent("""
     const R = ctx.Ranker.make(d.weights);
     const out = {
       selfcheck: ctx.Ranker.selfCheck(d.weights, d.cases),
-      runs: d.runs.map(run => R.rank(d.rows, run.options, run.filters).map(r => [r.id, r.score, r.rank])),
+      runs: d.runs.map(run => R.rank(d.rows, run.options, run.filters).map(r => [r.id, r.score, r.rank, r.achievable_used])),
       cheap: d.costs.map(c => R.cheapness(c)),
       fold: d.fold.map(s => ctx.Ranker.casefold(s)),
       years: d.years.map(s => { try { return R.normalizeFilters({years: s}).years; } catch (e) { return "error"; } }),
@@ -532,15 +590,26 @@ def random_rows(rng: random.Random, n: int) -> list[dict]:
                "why_line": rng.choice(["", "sim it", "Night sky", "prize still open"]),
                "excerpt": rng.choice(["", "short text", "FOG and sky"]),
                "cost_usd": cost, "difficulty": rng.choice(DIFFICULTY),
-               "status": rng.choice(["new", "new", "new", "starred", "working", "skipped", "dead", "solved"]),
-               "obvious_combination": rng.random() < 0.3}
+               "status": rng.choice(["new", "new", "new", "working", "working", "skipped", "dead", "solved"]),
+               "obvious_combination": rng.random() < 0.3,
+               "source_id": rng.choice(["US-223275-A", "enwiki:9", "DASCH-77", f"TEST-{i}"]),
+               "summary": rng.choice(["", "Harvard plate of a variable star", "A glass-blowing aid", "night sky survey"]),
+               "payoff": rng.choice(["build", "patent?", "prize", "sell", "name it", ["build", "patent?"], ["sell"], None])}
         for f in ("solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded"):
             row[f] = rng.choice([0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
         market = rng.choice([None, None, "absent", 0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
         if market != "absent":  # None = an old card (unknown market); "absent" = no key at all
             row["market"] = market
+        achievable = rng.choice([None, None, "absent", 0, 50, 100, 140, "40", "0x10", rng.randint(0, 100), rng.randint(0, 100)])
+        if achievable != "absent":  # None = an old card (falls back to solvable_now); "absent" = no key at all
+            row["achievable"] = achievable
         row["cheapness"] = ranking.cheapness(cost)  # as /api/board sends it
         rows.append(row)
+    star_rng = random.Random(n)  # its own stream: rng's draws (and the runs drawn after) stay as they were
+    for row in rows:
+        starred = star_rng.choice([True, False, False, "absent"])
+        if starred != "absent":  # "absent" = a row without the key (treated as not starred)
+            row["starred"] = starred
     return rows
 
 
@@ -564,10 +633,17 @@ def random_runs(rng: random.Random, n: int) -> list[dict]:
         if rng.random() < 0.3:
             f["category"] = rng.choice(["cooling", "WATER", "storage"])
         if rng.random() < 0.3:
-            f["search"] = rng.choice(["sky", "night  sky", "FOG", "strasse", "apple 2", "ﬁ"])
+            f["search"] = rng.choice(["sky", "night  sky", "FOG", "strasse", "apple 2", "ﬁ", "harvard", "223275", "GLASS blowing", "dasch"])
         if rng.random() < 0.3:
             f["include_hidden"] = True
         runs.append({"options": opts, "filters": f})
+    star_rng = random.Random(n)  # its own stream: rng's draws stay as they were
+    for run in runs[1:]:
+        pick = star_rng.random()
+        if pick < 0.3:
+            run["filters"]["starred_only"] = True
+        elif pick < 0.4:
+            run["filters"]["starred_only"] = star_rng.choice([False, None])
     return runs
 
 
@@ -598,11 +674,18 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
     assert out["selfcheck"]["ok"], out["selfcheck"]["fails"]
     nonempty = 0
     for run, js in zip(runs, out["runs"]):
-        py = [[r["id"], r["score"], r["rank"]] for r in ranking.rank(rows, run["options"], run["filters"])]
+        py = [[r["id"], r["score"], r["rank"], r["achievable_used"]]
+              for r in ranking.rank(rows, run["options"], run["filters"])]
         assert js == py, run
         nonempty += bool(py)
     assert nonempty > 60  # the random filters still leave most runs with rows to compare
+    starred_runs = [i for i, r in enumerate(runs) if r["filters"].get("starred_only") is True]
+    assert len(starred_runs) > 20 and sum(1 for i in starred_runs if out["runs"][i]) > 10
     assert sum(1 for r in runs if "budget_min" in r["filters"] or "budget_max" in r["filters"]) > 30
+    assert sum(1 for r in rows if r.get("achievable") is None) > 30  # old cards: the solvable_now fallback
+    assert sum(1 for r in rows if "patent" in str(r.get("payoff"))) > 20
+    assert sum(1 for run in runs if "patent" in run["options"]) > 15
+    assert sum(1 for run in runs if run["filters"].get("search") in ("harvard", "223275", "dasch")) > 3
     unknown_market = sum(1 for r in rows if r.get("market") is None)
     assert unknown_market > 20 and len(rows) - unknown_market > 60
     for cost, js in zip(costs, out["cheap"]):
@@ -619,6 +702,50 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
 
     mismatched = [(t, js, py_years(t)) for t, js in zip(year_texts, out["years"]) if js != py_years(t)]
     assert len(year_texts) > 500 and mismatched == []
+
+
+# Text the two number parsers once read differently (JS Number vs Python float): hex, digit
+# underscores, other scripts' digits, inf/nan spellings, signs, exponents, junk.
+NUMBER_TEXTS = ["0x10", "0X1f", "0b1", "0o7", "1_0", "1__0", "_1", "1_", "1_0.5_5", "1e1_0", "1_e1", "١٢", "٣.٥",
+                "１０", "inf", "-inf", "+INF", "Infinity", "-infinity", "iNfInItY", "nan", "-NaN", "1e400", "-1e400",
+                " 42 ", "\u00a045\u2003", "+7", "-0", ".5", "5.", ".", "e5", "1e", "1e+2", "1E-2", "1.5e1", "12abc",
+                "", " ", "1 0", "$5", "5%", "true", "None", "null", "0.0", "100", "250", "1000", "9999.5", "-20"]
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_js_number_text_matches_python_float(tmp_path):
+    # regression: market '0x10' counted as 16 in JS but was unknown in Python ('1_0' the other way round),
+    # so the same raw rows ranked differently (up to 10 points)
+    rows = []
+    for i, text in enumerate(NUMBER_TEXTS, start=1):
+        base = {"id": i, "title": f"row {i}", "source": "patents", "year": 1930, "difficulty": "easy",
+                "category": None, "why_line": "", "excerpt": "", "status": "new", "obvious_combination": False}
+        rows.append({**base, "solvable_now": 60, "proof": 40, "payout": 30, "market": text, "ownable": 50,
+                     "recognition": 20, "impact": 70, "crowded": 10, "cost_usd": 300})
+        # proof and cost_usd stay numbers: the tie-breaks compare them raw (real rows hold integers)
+        rows.append({**base, "id": 1000 + i, "title": f"row {1000 + i}", "solvable_now": text, "proof": 40,
+                     "payout": text, "market": 50, "ownable": text, "recognition": 20, "impact": text,
+                     "crowded": text, "cost_usd": 300})
+    runs = [{"options": opts, "filters": {}} for opts in ([], ["money"], ["cheapest", "patent"])]
+    payload = {"weights": ranking.weights_payload({}), "cases": rank_cases(), "rows": rows, "runs": runs,
+               "costs": NUMBER_TEXTS, "fold": [], "years": []}
+    (tmp_path / "in.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    (tmp_path / "ranker.js").write_text(block(page_html(), "ranker"), encoding="utf-8")
+    (tmp_path / "run.js").write_text(NODE_RUNNER, encoding="utf-8")
+    res = subprocess.run([NODE, str(tmp_path / "run.js"), str(tmp_path / "ranker.js"), str(tmp_path / "in.json")],
+                         capture_output=True, text=True, timeout=60, check=False)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    for run, js in zip(runs, out["runs"]):
+        py = [[r["id"], r["score"], r["rank"], r["achievable_used"]]
+              for r in ranking.rank(rows, run["options"], run["filters"])]
+        assert js == py, run
+    for text, js in zip(NUMBER_TEXTS, out["cheap"]):
+        assert js == pytest.approx(ranking.cheapness(text), rel=1e-12, abs=1e-12), text
+    by_id = {r["id"]: r for r in ranking.rank(rows, [], {})}
+    assert by_id[1 + NUMBER_TEXTS.index("0x10")]["score"] == by_id[1 + NUMBER_TEXTS.index("")]["score"]  # unknown
+    assert ranking.rank_values({"market": "1_0"})["market"] == 10.0
+    assert ranking.rank_values({"proof": "inf", "market": "nan"})["proof"] == 0.0  # not a crash
 
 
 # ----------------------------------------------------------------------------- browser render
@@ -708,50 +835,36 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
 
       // rank by money: instant re-rank in the browser; the hint goes, the frame counts it
       out.hintBefore = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
-      await page.click(".opts.rank .o:has-text('money')");
+      await page.click("#g-rank .ck:has-text('money')");
       out.moneyRows = await titles();
-      out.hintAfter = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
+      out.hintAfter = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);  // the line stays
       out.frameMoney = await vis(".ctl .stat");
-      out.optionX = await page.evaluate(() => ["rank", "src", "lvl"].map(g =>
-        Array.from(document.querySelectorAll(`.ctl [data-g="${g}"] .o`)).map(b => b.getBoundingClientRect().left)));
-      out.projectX = await page.$eval(".hdr span:nth-child(3)", e => e.getBoundingClientRect().left);
 
       // "/" focuses search, typing filters, esc clears it
       await page.keyboard.press("/");
       out.focused = await page.evaluate(() => document.activeElement.id);
       await page.keyboard.type("night");
       out.searchRows = (await titles()).length;
-      out.searchHas = await page.$eval("#srch", e => e.classList.contains("has"));
+      out.searchHas = await page.$eval("#k-q", e => e.classList.contains("on"));
       await page.keyboard.press("Escape");
       out.afterEsc = [await page.inputValue("#q"), (await titles()).length,
                       await page.evaluate(() => document.activeElement === document.body)];
 
       // one source: the category row shows; every source picked = none picked
-      await page.click(".ctl [data-g='src'] .o:has-text('patents')");
+      await page.click(".ctl [data-g='src'] .ck:has-text('patents')");
       out.catVisible = await page.isVisible("#f-cat");
       out.patentRows = await page.$$eval("#rows .r .src", els => els.map(e => e.textContent.split(" · ")[0]));
-      for (const s of ["ciphers", "prizes", "sky plates"]) await page.click(`.ctl [data-g='src'] .o:has-text('${s}')`);
-      out.allSources = [await page.$$eval(".ctl [data-g='src'] .o.on", els => els.length), (await titles()).length];
+      for (const s of ["ciphers", "prizes", "sky plates"]) await page.click(`.ctl [data-g='src'] .ck:has-text('${s}')`);
+      out.allSources = [await page.$$eval(".ctl [data-g='src'] .ck input:checked", els => els.length), (await titles()).length];
       out.catHidden = !(await page.isVisible("#f-cat"));
-
-      // keyboard: one tab stop per group, arrows move, up/down keep the column
-      await page.focus(".opts.rank .o:has-text('money')");
-      const act = () => page.evaluate(() => [document.activeElement.textContent, document.activeElement.parentNode.dataset.g]);
-      out.kbd = [];
-      for (const k of ["ArrowRight", "ArrowDown", "ArrowDown", "End", "ArrowRight", "Home", "ArrowUp"]) {
-        await page.keyboard.press(k);
-        out.kbd.push(await act());
-      }
-      out.tabStops = await page.$$eval(".ctl .o", els => els.filter(e => e.tabIndex === 0).map(e => e.parentNode.dataset.g));
 
       // years: raw while editing, the board's notation at rest; esc = undo
       await page.click("#y-from");
       await page.keyboard.type("-500");
       out.yearEditing = await page.inputValue("#y-from");
-      out.help = await text("#help");
+      out.help = await text("#s-yrs");
       await page.keyboard.press("Enter");
       out.yearShown = await page.inputValue("#y-from");
-      out.helpHidden = await page.isHidden("#help");
       await page.click("#y-from");
       await page.keyboard.press("Control+A");
       await page.keyboard.type("1990");
@@ -786,7 +899,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.fill("#q", "fake");
       await page.click("#reset");
       out.afterReset = [await vis(".ctl .stat"), await page.inputValue("#q"), await page.inputValue("#b-max"),
-                        await page.$$eval(".ctl .o.on", els => els.length)];
+                        await page.$$eval(".ctl .ck input:checked", els => els.length)];
       await page.fill("#q", "");
       await page.waitForTimeout(350);
       const mark2 = boardReqs.length;
@@ -799,7 +912,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       const mark3 = boardReqs.length;
       await page.click("#b-max");
       await page.keyboard.insertText("$250,000");
-      out.budgetBig = [await page.inputValue("#b-max"), await text("#help")];
+      out.budgetBig = [await page.inputValue("#b-max"), await text("#s-bud")];
       await page.keyboard.type("2500.50");  // cents are dropped at the point, never joined to the dollars
       out.budgetCents = await page.inputValue("#b-max");
       await page.waitForTimeout(400);
@@ -815,7 +928,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
 
       // whole-row click (on the PAYOFF cell, nowhere near the title) opens the project page
       await page.setViewportSize({ width: 1320, height: 420 });
-      await page.click(".opts.rank .o:has-text('impact')");
+      await page.click("#g-rank .ck:has-text('impact')");
       await page.evaluate(() => window.scrollTo(0, 260));
       const scrolled = await page.evaluate(() => window.scrollY);
       const second = await page.$eval("#rows .r:nth-child(2)", e => [e.dataset.id, e.querySelector(".t").textContent]);
@@ -826,7 +939,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.click("#detail .back a");
       await page.waitForSelector("#board:not([hidden])");
       out.back = {hash: await page.evaluate(() => location.hash), scroll: await page.evaluate(() => window.scrollY), want: scrolled,
-                  impactOn: await page.$eval(".opts.rank .o:has-text('impact')", b => b.classList.contains("on")),
+                  impactOn: await page.isChecked("#g-rank .ck:has-text('impact') input"),
                   focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
       // a reload on the project page keeps the way back to the same spot (sessionStorage)
       await page.evaluate(() => window.scrollTo(0, 260));
@@ -839,7 +952,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.reloadBack = {scroll: await page.evaluate(() => window.scrollY), want: scrolled, id: second[0],
                         focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
       await page.setViewportSize({ width: 1320, height: 1000 });
-      await page.click(".opts.rank .o:has-text('impact')");
+      await page.click("#g-rank .ck:has-text('impact')");
       // Enter on a focused row opens it; Esc comes back
       await page.focus("#rows .r:nth-child(3)");
       const third = await page.$eval("#rows .r:nth-child(3) .t", e => e.textContent);
@@ -888,6 +1001,9 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
                 html: document.querySelectorAll("#detail img, #detail script, #detail b").length,
                 links: Array.from(document.querySelectorAll("#detail a")).map(a => a.href)};
       });
+      out.achInject = await page.evaluate(() => ({l: document.querySelector("#detail .bars .l").textContent, v: document.querySelector("#detail .bars .v").textContent,
+                                                  na: document.querySelector("#detail .bars .v").classList.contains("na"), est: document.querySelector("#detail .bars .est").textContent,
+                                                  w: document.querySelector("#detail .bars .fill").style.width}));
       out.pwned2 = await page.evaluate(() => window.__pwned === 1);
       const evState = () => page.evaluate(() => { const ev = document.getElementById("d-ev"), tg = document.getElementById("ev-toggle");
         return {hidden: ev.hidden, label: tg.textContent, expanded: tg.getAttribute("aria-expanded"), text: ev.innerText,
@@ -899,6 +1015,8 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.evaluate(id => { location.hash = "#/p/" + id; }, ids.summary);
       await page.waitForSelector("#d-title");
       out.summaryDetail = await page.$$eval("#detail section", ss => ss.map(s => [s.querySelector("h2").textContent, s.textContent]));
+      out.achSummary = await page.evaluate(() => ({v: document.querySelector("#detail .bars .v").textContent, est: document.querySelector("#detail .bars .est").textContent,
+                                                   w: document.querySelector("#detail .bars .fill").style.width}));
       out.bars = await page.$$eval("#detail .bars .l", els => els.map(e => e.textContent));
       out.barValues = await page.$$eval("#detail .bars .v", els => els.map(e => e.textContent));
       out.meta = await text("#detail .meta");
@@ -915,13 +1033,15 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       // star the NEXT row from its project page + a note, then reload: status and filters persist
       await page.evaluate(() => { location.hash = "#/"; });
       await page.waitForSelector("#board:not([hidden])");
-      await page.click(".opts.rank .o:has-text('money')");
+      await page.click("#g-rank .ck:has-text('money')");
       const top = await page.$eval(".r.one", e => e.dataset.id);
       await page.click(".r.one");
       await page.waitForSelector("#d-title");
       out.statusTabs = await page.$$eval("#detail .st button", els => els.map(e => [e.textContent, e.classList.contains("on")]));
-      await page.click("#detail .st button:has-text('starred')");
-      await page.waitForSelector("#detail .st button.on:has-text('starred')");
+      out.detailStar0 = await page.$eval("#detail .star", e => [e.getAttribute("aria-pressed"), e.getAttribute("aria-label"), e.textContent, e.closest("h1") === null,
+                                                                  e.parentNode.querySelector("h1") !== null]);
+      await page.click("#detail .star");
+      await page.waitForSelector("#detail .star[aria-pressed=true]");
       await page.fill("#detail textarea.note", "fake note from the browser test");
       await page.click("#detail h1");
       await page.waitForSelector("#d-msg:has-text('saved')");
@@ -929,15 +1049,60 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.reload();
       await page.waitForSelector("#d-title");
       out.reloadDetail = [await text("#d-title"), await page.inputValue("#detail textarea.note"),
+                          await page.$eval("#detail .star", e => [e.getAttribute("aria-pressed"), e.textContent]),
                           await page.$eval("#detail .st button.on", e => e.textContent)];
       await page.click("#detail .back a");
       await page.waitForSelector("#board:not([hidden]) .r.one");
       out.backAfterReload = await page.evaluate(() => location.hash);
-      out.moneyStillOn = await page.$eval(".opts.rank .o:has-text('money')", b => b.classList.contains("on"));
+      out.moneyStillOn = await page.isChecked("#g-rank .ck:has-text('money') input");
       const board = await page.evaluate(() => fetch("/api/board").then(r => r.json()));
-      out.starred = board.filter(r => r.status === "starred").map(r => [String(r.id), r.note]);
+      out.starred = board.filter(r => r.starred === true).map(r => [String(r.id), r.note, r.status]);
       out.top = top;
       out.foot = await text("#star");
+
+      // row stars: a click toggles without opening the project; the keyboard works; the footer counts
+      const starState = id => page.$eval(`#rows .r[data-id="${id}"] .star`, e => [e.getAttribute("aria-pressed"), e.textContent, e.getAttribute("aria-label")]);
+      const hash0 = await page.evaluate(() => location.hash);
+      const rowB = await page.$eval("#rows .r:nth-child(2)", e => e.dataset.id);
+      out.rowStarTop = await starState(top);
+      out.rowStarOff = await starState(rowB);
+      await page.click(`#rows .r[data-id="${rowB}"] .star`);
+      await page.waitForSelector(`#rows .r[data-id="${rowB}"] .star[aria-pressed=true]`);
+      out.rowStarClick = {state: await starState(rowB), hash: [hash0, await page.evaluate(() => location.hash)],
+                          board: await page.isVisible("#board"), foot: await text("#star"),
+                          api: (await page.evaluate(() => fetch("/api/board").then(r => r.json()))).filter(r => r.starred).length};
+      await page.focus(`#rows .r[data-id="${rowB}"] .star`);
+      await page.keyboard.press("Enter");
+      await page.waitForSelector(`#rows .r[data-id="${rowB}"] .star[aria-pressed=false]`);
+      out.rowStarKbd = {state: await starState(rowB), hash: await page.evaluate(() => location.hash),
+                        focus: await page.evaluate(() => document.activeElement.className + "|" + document.activeElement.closest(".r").dataset.id),
+                        foot: await text("#star")};
+
+      // starred only: a checkbox in the filter, counted in "N set", kept across a reload
+      await page.click("#k-star");
+      out.starOnly = {rows: await titles(), frame: await vis(".ctl .stat"), checked: await page.isChecked("#f-star"),
+                      count: await text("#cnt")};
+      await page.reload();
+      await page.waitForSelector("#rows .r");
+      out.starOnlyReload = {rows: await titles(), checked: await page.isChecked("#f-star")};
+      await page.click("#k-star");
+      out.starOnlyOff = [(await titles()).length, await vis(".ctl .stat")];
+
+      // NEXT never goes to a solved row: the first open row takes it
+      const topBefore = await page.$eval(".r.one", e => e.dataset.id);
+      await page.evaluate(id => fetch("/api/status", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify({id: Number(id), status: "solved"})}), top);
+      await page.reload();
+      await page.waitForSelector(".r.one");
+      out.nextSolved = await page.evaluate(top => ({tags: document.querySelectorAll("#rows .tag").length, one: document.querySelector(".r.one").dataset.id,
+                                                    first: document.querySelector("#rows .r").dataset.id, top,
+                                                    topTag: !!document.querySelector(`#rows .r[data-id="${top}"] .tag`)}), top);
+      await page.evaluate(id => fetch("/api/status", {method: "POST", headers: {"Content-Type": "application/json"},
+                                                      body: JSON.stringify({id: Number(id), status: "new"})}), top);
+      await page.reload();
+      await page.waitForSelector(".r.one");
+      out.nextBack = [await page.$eval(".r.one", e => e.dataset.id), topBefore];
+      out.scoreTitle = [await page.getAttribute(".hdr span:nth-child(2)", "title"), await page.getAttribute("#q", "aria-label")];
 
       // an unknown id: plain "not found", with the way back
       await page.evaluate(() => { location.hash = "#/p/987654"; });
@@ -951,7 +1116,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.notFoundBack = await page.evaluate(() => location.hash);
 
       // the screenshot: rank by money + recognition, like the mockup
-      await page.click(".opts.rank .o:has-text('recognition')");
+      await page.click("#g-rank .ck:has-text('recognition')");
       await page.mouse.move(0, 0);
       await page.screenshot({ path: shot, fullPage: true });
 
@@ -1018,7 +1183,7 @@ def screenshot_rows(conn) -> dict:
             ownable=80, recognition=75, impact=40, crowded=20)
     fog = add_row(conn, 5, title="Fog-catching mesh frame", year=1934, cost=90, category="water",
                   why="sim the mesh, print it", solvable_now=80, proof=70, payout=40, ownable=55, recognition=30,
-                  impact=75, crowded=50, market=65, payoff="sell",
+                  impact=75, crowded=50, market=65, payoff="sell", achievable=70,
                   summary="Fake summary: a mesh that pulls drinking water out of fog. A weekend build tells you if it works.",
                   excerpt="A NIGHT and fog collecting frame (fake excerpt).")
     add_row(conn, 6, title="Night-sky radiative panel", year=1936, cost=260, difficulty="medium",
@@ -1109,41 +1274,32 @@ def test_page_renders_in_chromium(ui):
     assert ui["afterEsc"] == ["", 8, True]  # esc clears the search and leaves the field
     assert ui["catVisible"] and ui["catHidden"]
     assert set(ui["patentRows"]) == {"patent"}
-    assert ui["allSources"] == [0, 8]  # every source picked = none picked
+    assert ui["allSources"] == [4, 8]  # every source ticked = no source filter: same rows
     # an approximate year reads "~1834", the source's own wording on hover
     assert ["cipher · ~1834", "c. 1834 (approximate; the source says: 1830s)"] in ui["rowSrc"]
     assert ui["moneyStillOn"]
     assert ui["top"] == str(next(r["id"] for r in ranking.rank(rows, ["money"])))
-    assert ui["starred"] == [[ui["top"], "fake note from the browser test"]]
-    assert ui["reloadDetail"][1:] == ["fake note from the browser test", "starred"]
+    assert ui["starred"] == [[ui["top"], "fake note from the browser test", "new"]]  # a star, not a status
+    assert ui["reloadDetail"][1:] == ["fake note from the browser test", ["true", "\u2605"], "new"]
     assert "1 starred" in ui["foot"]
     assert Path(ui["shot"]).stat().st_size > 10_000
 
 
 def test_filter_frame_counts_keyboard_and_fields(ui):
     assert ui["frame"] == "nothing set" and ui["frameMoney"] == "1 set · reset"
-    assert ui["hintBefore"] == "visible" and ui["hintAfter"] == "hidden"
-    # option words start on the PROJECT column and share one column grid across the groups
-    rank_x, src_x, lvl_x = ui["optionX"]
-    assert abs(rank_x[0] - ui["projectX"]) < 1
-    assert src_x == rank_x[:len(src_x)] and lvl_x == rank_x[:len(lvl_x)]
-    assert all(x - rank_x[0] == int(x - rank_x[0]) for x in rank_x)  # whole-pixel tracks: crisp 1px underlines
-    # one tab stop per group; arrows move, up/down keep the column, Home/End jump
-    assert ui["kbd"] == [["recognition", "rank"], ["ciphers", "src"], ["medium", "lvl"], ["extreme", "lvl"],
-                         ["easy", "lvl"], ["easy", "lvl"], ["patents", "src"]]
-    assert ui["tabStops"] == ["rank", "src", "lvl"]
+    assert ui["hintBefore"] == "visible" and ui["hintAfter"] == "visible"
     assert ui["yearEditing"] == "-500" and ui["yearShown"] == "500BC" and ui["yearUndo"] == "500BC"
-    assert ui["help"].startswith("-500 = 500BC") and ui["helpHidden"]
-    assert ui["frameYear"] == "2 set · reset"
-    # reset clears the frame (rank and budget too) and keeps the search
-    assert ui["afterReset"] == ["nothing set", "fake", "", 0]
+    assert ui["help"] == "500 BC or later"
+    assert ui["frameYear"] == "3 set · reset"  # the four ticked sources count
+    # reset clears the whole frame: rank, budget and the search
+    assert ui["afterReset"] == ["nothing set", "", "", 0]
 
 
 def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
-    assert ui["budgetEditing"] == "$"  # the $ stays put while typing
+    assert ui["budgetEditing"] == ""  # the $ sits outside the box
     assert ui["budgetReqs"] == ["/api/board?include_hidden=1&budget_max=500"]
     assert ui["budgetBoth"] == "/api/board?include_hidden=1&budget_min=100&budget_max=500"
-    assert ui["budgetShown"] == ["$100", "$500"]
+    assert ui["budgetShown"] == ["100", "500"]
     rows = ui["rows_py"]
     want = [r["title"] for r in ranking.rank(rows, ["money"], {"budget_max": 500, "years": [-500, None]})]
     assert ui["budgetRows"] == want and 0 < len(want) < 8
@@ -1153,17 +1309,17 @@ def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
 
 
 def test_budget_fields_refuse_what_is_not_a_dollar_amount(ui):
-    # "$250,000" is over the $99,999 cap: refused (the field keeps "$"), the help line says why
+    # "$250,000" is over the $99,999 cap: refused (the box stays empty), the sentence says why
     big, help_line = ui["budgetBig"]
-    assert big == "$" and help_line.startswith("whole dollars, up to $99,999")
+    assert big == "" and help_line == "whole dollars to $99,999"
     # typed "2500.50": the cents stop at the point and never join the dollars
-    assert ui["budgetCents"] == "$2500.5"
-    assert ui["budgetPaste"] == "$1234"  # a pasted "$1,234.56"
+    assert ui["budgetCents"] == "2500.5"
+    assert ui["budgetPaste"] == "1234"  # a pasted "$1,234.56"
     bad = ui["budgetBad"]
     sent = [re.search(r"budget_max=([^&]*)", u).group(1) for u in bad["reqs"] if "budget_max=" in u]
     assert "2500" in sent and sent[-1] == "1234", sent
     assert not set(sent) & {"25000", "250000", "25005", "250050", "123456", "12345"}, sent
-    assert bad["shown"] == "$1,234"
+    assert bad["shown"] == "1,234"
 
 
 def test_rows_open_the_project_page_on_click_and_enter(ui):
@@ -1228,13 +1384,13 @@ def test_project_page_falls_back_to_the_excerpt(ui):
     assert "from the sourceA NIGHT and fog collecting frame (fake excerpt)." in plain["source"]
     assert list(plain)[:6] == ["what it is", "why nobody did it", "first test", "scores", "source", "status"]
     # every rank field is a bar: market (known here), "not crowded" = 100 - crowded, cheapness
-    assert ui["bars"] == ["solvable now", "proof", "payout", "market", "ownable", "recognition", "impact",
+    assert ui["bars"] == ["achievable", "solvable now", "proof", "payout", "market", "ownable", "recognition", "impact",
                           "not crowded", "cheapness"]
-    assert ui["barValues"][3] == "65" and ui["barValues"][7] == "50" and ui["barValues"][8] == "100"
+    assert ui["barValues"][4] == "65" and ui["barValues"][8] == "50" and ui["barValues"][9] == "100"
     assert ui["meta"] == "patent · 1934 · easy · $90 to try · payoff: sell"
     assert ui["fromGap"] == "16px"  # the excerpt's label under SOURCE does not stick to the prior-art line
     tabs = [t for t, _ in ui["statusTabs"]]
-    assert tabs == ["new", "starred", "working", "solved", "skip", "dead"]
+    assert tabs == ["new", "working", "solved", "skip", "dead"]  # the star is its own toggle now
 
 
 def test_copy_text_copies_the_brief(ui):
@@ -1295,3 +1451,44 @@ def test_unknown_project_id_shows_not_found(ui):
     assert ui["notFound"] == ["not found · ← board", "#/"]
     assert ui["notFound2"] == "not found · ← board"
     assert ui["notFoundBack"] == "#/"
+
+
+def test_row_stars_toggle_without_opening_the_project(ui):
+    assert ui["rowStarTop"] == ["true", "\u2605", "star"] and ui["rowStarOff"] == ["false", "\u2606", "star"]
+    click = ui["rowStarClick"]
+    assert click["state"] == ["true", "\u2605", "star"] and click["hash"][0] == click["hash"][1] and click["board"]
+    assert click["foot"] == "2 starred · export" and click["api"] == 2
+    kbd = ui["rowStarKbd"]  # Enter on the focused star unstars; focus stays on that star, the page stays on the board
+    assert kbd["state"] == ["false", "\u2606", "star"] and kbd["hash"] == ui["rowStarClick"]["hash"][0]
+    assert kbd["focus"].startswith("star|") and kbd["foot"] == "1 starred · export"
+
+
+def test_project_page_has_a_star_next_to_the_title(ui):
+    pressed, label, glyph, _, beside = ui["detailStar0"]
+    assert (pressed, label, glyph) == ("false", "star", "\u2606") and beside
+
+
+def test_starred_only_view(ui):
+    only = ui["starOnly"]
+    assert only["checked"] and only["rows"] == [r["title"] for r in ui["rows_py"] if str(r["id"]) == ui["top"]]
+    assert only["frame"] == "2 set · reset" and only["count"] == "1 of 8 match"
+    assert ui["starOnlyReload"] == {"rows": only["rows"], "checked": True}  # persists like the other filters
+    assert ui["starOnlyOff"] == [8, "1 set · reset"]
+
+
+def test_next_tag_skips_a_solved_row(ui):
+    n = ui["nextSolved"]
+    assert n["first"] == n["top"] and not n["topTag"] and n["tags"] == 1 and n["one"] != n["top"]
+    assert ui["nextBack"][0] == ui["nextBack"][1]
+
+
+def test_score_explanation_and_search_label(ui):
+    explain, label = ui["scoreTitle"]
+    assert explain == ranking.SCORE_EXPLAIN
+    assert all(w in label for w in ("title", "why", "summary", "excerpt", "id"))
+
+
+def test_achievable_bar_comes_first_on_the_project_page(ui):
+    assert ui["achSummary"] == {"v": "70", "est": "", "w": "70%"}
+    inj = ui["achInject"]  # no achievable on this card: a dash and a dim note, no bar fill
+    assert inj == {"l": "achievable", "v": "\u2014", "na": True, "est": "est. from solvable now", "w": "0%"}

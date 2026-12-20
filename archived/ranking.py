@@ -1,7 +1,12 @@
 """Ranking: weights, cheapness, filters and tie-breaks (mirrored in JS from /api/weights).
 
-score   = round_half_up(sum(w[f] * v[f]) / sum(w[f])) over models.RANK_FIELDS
+value   = sum(w[f] * v[f]) / sum(w[f]) over models.RANK_FIELDS (achievable is NOT in the mean)
+a       = achievable, or solvable_now when achievable is NULL (cards made before it existed)
+score   = round_half_up(value * f(a) * f(option value) per picked option), f(x) = 0.05 + 0.95 * x / 100
+          (a and option values clamped to 0..100)
 weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt] for opt in options)   (empty = overall)
+          an option in models.CONDITIONAL_BOOSTS ("patent") adds its boost only to rows whose
+          payoff is (or lists) the tag "patent?"; other rows get no boost from it.
 
 Unknown market (NULL on cards scored before market existed): market is left out of that
 row's weighted mean, its weight removed from both sums. It is never read as 0 or 50.
@@ -15,7 +20,7 @@ Derived values:
 Rounding is half-up (floor(x + 0.5)) so it matches JavaScript's Math.round exactly;
 Python's built-in round() would round 72.5 to 72.
 
-Ties: higher score, then higher proof, then lower cost_usd (unknown last), then
+Ties: higher score, then higher achievable_used, then higher proof, then lower cost_usd (unknown last), then
 title A-Z (case-insensitive), then id.
 
 Filters (a dict; every key optional):
@@ -32,8 +37,10 @@ Filters (a dict; every key optional):
                  (The old "budget" key ("<1k"/"any") is gone: a value other than "any" raises.)
   category       applied only when exactly one source is selected
   search         text; every whitespace-separated term must appear (case-insensitive)
-                 in title, why_line or excerpt
+                 in title, why_line, summary, excerpt or source_id
   include_hidden bool; skipped/dead rows are excluded unless True
+  starred_only   bool (None = False); True keeps only rows whose `starred` is exactly True. Hidden
+                 statuses still follow include_hidden. Any other value raises ValueError.
 """
 
 from __future__ import annotations
@@ -45,6 +52,7 @@ from typing import Any
 
 from archived.models import (
     BASE_WEIGHTS,
+    CONDITIONAL_BOOSTS,
     DIFFICULTY,
     HIDDEN_STATUSES,
     RANK_BOOSTS,
@@ -54,6 +62,9 @@ from archived.models import (
     SOURCES,
 )
 
+ACHIEVABLE_FLOOR = 0.05  # f(x) = FLOOR + SLOPE * x / 100: achievability and each picked option
+ACHIEVABLE_SLOPE = 0.95
+SCORE_EXPLAIN = "score = value × achievability × each rank-by you pick: a project you can't win, or that can't pay off the way you picked, scores low"
 UNKNOWN_COST_CHEAPNESS = 50.0
 CHEAPNESS_AT_1USD = 200.0  # cheapness = clamp(CHEAPNESS_AT_1USD - CHEAPNESS_PER_DECADE * log10(cost), 0, 100)
 CHEAPNESS_PER_DECADE = 50.0
@@ -81,6 +92,8 @@ def cheapness(cost_usd: float | int | None) -> float:
         cost = float(cost_usd)
     except (TypeError, ValueError):
         return UNKNOWN_COST_CHEAPNESS
+    except OverflowError:  # an int too big for a float: JSON gives the browser +-Infinity
+        cost = math.inf if cost_usd > 0 else -math.inf
     if math.isnan(cost):
         return UNKNOWN_COST_CHEAPNESS
     if cost <= 0:
@@ -118,28 +131,58 @@ def normalize_options(options: Any) -> list[str]:
     return out
 
 
-def weights(options: Any = None) -> dict[str, float]:
-    """BASE_WEIGHTS + the boosts of every selected option (empty selection = overall)."""
+def has_payoff(row: Mapping[str, Any], tag: str) -> bool:
+    """True when the row's payoff is `tag`, or its payoff list contains it."""
+    payoff = row.get("payoff")
+    if isinstance(payoff, (list, tuple)):
+        return tag in payoff
+    return payoff == tag
+
+
+def weights(options: Any = None, row: Mapping[str, Any] | None = None) -> dict[str, float]:
+    """BASE_WEIGHTS + the boosts of every selected option (empty selection = overall).
+
+    An option in models.CONDITIONAL_BOOSTS counts only for a row carrying its payoff tag; with
+    row=None the boost counts (the option's plain weights)."""
     w = dict(BASE_WEIGHTS)
     for opt in normalize_options(options):
+        tag = CONDITIONAL_BOOSTS.get(opt)
+        if tag is not None and row is not None and not has_payoff(row, tag):
+            continue
         for field, boost in RANK_BOOSTS[opt].items():
             w[field] = w.get(field, 0.0) + boost
     return w
+
+
+def _known(row: Mapping[str, Any], key: str) -> float | None:
+    v = row.get(key)
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def achievable_used(row: Mapping[str, Any]) -> float:
+    """The achievability factor input a (0..100): `achievable`, or `solvable_now` when achievable is
+    missing / NULL / not a finite number (old cards), or 0 when neither is known. Clamped to 0..100."""
+    a = _known(row, "achievable")
+    if a is None:
+        a = _known(row, "solvable_now")
+    if a is None:
+        a = 0.0
+    return max(0.0, min(100.0, a))
 
 
 def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float | None]:
     """The 0-100 value of every RANK_FIELD for one board row.
 
     market (models.NULLABLE_SCORE_FIELDS) that is missing, None or not a finite number is None
-    (unknown) and score_row leaves it out. Other missing values count as 0, as before."""
+    (unknown) and score_row leaves it out. Other values that are missing or not a finite number
+    count as 0. Text is read the way float() reads it (the browser mirror does the same)."""
     opts = normalize_options(options)
-
-    def num(key: str) -> float:
-        v = row.get(key)
-        try:
-            return float(v) if v is not None else 0.0
-        except (TypeError, ValueError):
-            return 0.0
 
     def known(key: str) -> float | None:
         v = row.get(key)
@@ -147,9 +190,13 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float 
             return None
         try:
             f = float(v)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return None
         return f if math.isfinite(f) else None
+
+    def num(key: str) -> float:
+        f = known(key)
+        return 0.0 if f is None else f
 
     values: dict[str, float | None] = {
         "solvable_now": num("solvable_now"),
@@ -167,19 +214,49 @@ def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float 
     return {f: values[f] for f in RANK_FIELDS}
 
 
-def score_row(row: Mapping[str, Any], options: Any = None) -> int:
-    """round_half_up of the weighted mean over RANK_FIELDS, in that order. A field whose value
-    is None (unknown market) leaves the mean: its weight is removed from both sums."""
-    w = weights(options)
+def value_row(row: Mapping[str, Any], options: Any = None) -> float:
+    """The weighted mean over RANK_FIELDS, in that order (no achievability factor). A field whose
+    value is None (unknown market) leaves the mean: its weight is removed from both sums."""
+    w = weights(options, row)
     v = rank_values(row, options)
     present = [f for f in RANK_FIELDS if v[f] is not None]
     total_w = sum(w[f] for f in present)
     if total_w <= 0:
-        return 0
-    return round_half_up(sum(w[f] * v[f] for f in present) / total_w)
+        return 0.0
+    return sum(w[f] * v[f] for f in present) / total_w
+
+
+def option_value(row: Mapping[str, Any], opt: str, options: Any = None) -> float:
+    """How well a row delivers one picked option (0-100): the boost-weighted mean of that option's
+    fields (a None field leaves it). A conditional option ("patent") is 0 for a row without its
+    payoff tag; an option with no known field is 0. Clamped to 0-100 like achievable_used."""
+    tag = CONDITIONAL_BOOSTS.get(opt)
+    if tag is not None and not has_payoff(row, tag):
+        return 0.0
+    v = rank_values(row, options)
+    boosts = RANK_BOOSTS[opt]
+    present = [f for f in boosts if v.get(f) is not None]
+    total_w = sum(boosts[f] for f in present)
+    if total_w <= 0:
+        return 0.0
+    return max(0.0, min(100.0, sum(boosts[f] * v[f] for f in present) / total_w))
+
+
+def score_row(row: Mapping[str, Any], options: Any = None) -> int:
+    """round_half_up(value * f(a) * f(option_value) for each picked option), f(x) = 0.05 + 0.95 * x / 100.
+
+    a = achievable_used(row). The factors multiply in this order (achievability, then options in
+    normalize_options order) so the JS mirror rounds identically."""
+    s = value_row(row, options)
+    s *= ACHIEVABLE_FLOOR + ACHIEVABLE_SLOPE * achievable_used(row) / 100
+    for opt in normalize_options(options):
+        s *= ACHIEVABLE_FLOOR + ACHIEVABLE_SLOPE * option_value(row, opt, options) / 100
+    return round_half_up(s)
 
 
 # ----------------------------------------------------------------------------- filters
+
+SEARCH_FIELDS = ("title", "why_line", "summary", "excerpt", "source_id")
 
 
 def normalize_source(name: str) -> str:
@@ -346,12 +423,23 @@ def make_filters(
     category: str | None = None,
     search: str | None = None,
     include_hidden: bool = False,
+    starred_only: bool = False,
 ) -> dict[str, Any]:
     """Build a normalized filters dict (raises ValueError on bad values)."""
     return normalize_filters({
         "sources": sources, "years": years, "difficulty": difficulty, "budget_min": budget_min,
         "budget_max": budget_max, "category": category, "search": search, "include_hidden": include_hidden,
+        "starred_only": starred_only,
     })
+
+
+def normalize_starred_only(value: Any) -> bool:
+    """The starred_only filter: True / False, None = False. Anything else (1, "yes", ...) raises."""
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise ValueError(f"starred_only must be true or false, got {value!r}")
+    return value
 
 
 def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -371,6 +459,7 @@ def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
         "category": category,
         "search": search,
         "include_hidden": bool(f.get("include_hidden", False)),
+        "starred_only": normalize_starred_only(f.get("starred_only")),
     }
 
 
@@ -381,6 +470,8 @@ def passes(row: Mapping[str, Any], filters: Mapping[str, Any] | None) -> bool:
 
 def _passes(row: Mapping[str, Any], f: Mapping[str, Any]) -> bool:
     if not f["include_hidden"] and row.get("status") in HIDDEN_STATUSES:
+        return False
+    if f["starred_only"] and row.get("starred") is not True:
         return False
     if f["sources"] and row.get("source") not in f["sources"]:
         return False
@@ -401,7 +492,7 @@ def _passes(row: Mapping[str, Any], f: Mapping[str, Any]) -> bool:
         if (row.get("category") or "").lower() != f["category"].lower():
             return False
     if f["search"]:
-        hay = " ".join(str(row.get(k) or "") for k in ("title", "why_line", "excerpt")).casefold()
+        hay = " ".join(str(row.get(k) or "") for k in SEARCH_FIELDS).casefold()
         if not all(term in hay for term in f["search"].casefold().split()):
             return False
     return True
@@ -415,6 +506,7 @@ def _sort_key(row: Mapping[str, Any]) -> tuple:
     title = str(row.get("title") or "")
     return (
         -row["score"],
+        -row["achievable_used"],
         -(row.get("proof") or 0),
         cost is None,
         cost if cost is not None else 0,
@@ -434,6 +526,8 @@ def rank(rows: Iterable[Mapping[str, Any]], options: Any = None, filters: Mappin
             continue
         r = dict(row)
         r["score"] = score_row(r, opts)
+        a = achievable_used(r)
+        r["achievable_used"] = int(a) if a.is_integer() else a
         out.append(r)
     out.sort(key=_sort_key)
     for i, r in enumerate(out, start=1):
@@ -468,6 +562,9 @@ def weights_payload(categories: Mapping[str, Iterable[str]] | None = None) -> di
         "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "at_1usd": CHEAPNESS_AT_1USD,
                       "per_decade": CHEAPNESS_PER_DECADE,
                       "formula": "clamp(200 - 50*log10(cost), 0, 100); cost<=0 -> 100"},
+        "conditional_boosts": {k: {"payoff": v} for k, v in CONDITIONAL_BOOSTS.items()},
+        "achievable": {"floor": ACHIEVABLE_FLOOR, "slope": ACHIEVABLE_SLOPE, "fallback": "solvable_now"},
+        "explain": SCORE_EXPLAIN,
         "hidden_statuses": list(HIDDEN_STATUSES),
         "rounding": "half-up (Math.round)",
     }

@@ -10,12 +10,14 @@ Rules this module enforces:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import sqlite3
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Collection
 from typing import Any
 
 from archived import config
@@ -28,13 +30,15 @@ from archived.models import (
     SOURCE_LABELS,
     SOURCES,
     STAGES,
+    STAR_STATUS_ALIAS,
     STATUSES,
     WHY_DIED,
     RawRecord,
     ScoreCard,
 )
 
-SCHEMA_VERSION = 2  # 2: scores.market (NULL on older cards) and scores.summary
+SCHEMA_VERSION = 4  # 2: scores.market (NULL on older cards) and scores.summary; 3: my_status.starred;
+# 4: scores.achievable (NULL on older cards)
 
 _SCORE_COLUMNS = ",\n  ".join(
     f"{f} INTEGER" if f in NULLABLE_SCORE_FIELDS else f"{f} INTEGER NOT NULL" for f in SCORE_FIELDS
@@ -80,7 +84,8 @@ CREATE TABLE IF NOT EXISTS my_status (
   project_id INTEGER PRIMARY KEY REFERENCES projects(id),
   status TEXT NOT NULL,
   note TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  starred INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS source_state (
   source TEXT PRIMARY KEY,
@@ -98,21 +103,26 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 # Columns added after v1. connect() adds any that an existing database lacks (ALTER TABLE
-# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and "" summary.
+# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and achievable, "" summary,
+# old status rows get starred = 0 (then migrate_star() turns the old "starred" status into the flag).
 MIGRATIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "scores": (
         ("market", "INTEGER"),
         ("summary", "TEXT NOT NULL DEFAULT ''"),
+        ("achievable", "INTEGER"),
+    ),
+    "my_status": (
+        ("starred", "INTEGER NOT NULL DEFAULT 0"),
     ),
 }
 
 # The board-row keys, in the order the spec lists them. market may be None (old cards) and
-# summary may be "" (old and code-only cards: displays fall back to the excerpt).
+# summary may be "" (old and code-only cards: displays fall back to the excerpt). starred is a bool.
 BOARD_KEYS = (
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary",
     "category", *SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died",
     "what_changed", "why_line", "first_test", "physics_risk", "obvious_combination",
-    "evidence", "stage", "model", "status", "note",
+    "evidence", "stage", "model", "status", "note", "starred",
 )
 
 
@@ -138,6 +148,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
     migrate(conn)
+    migrate_star(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
@@ -172,6 +183,28 @@ def migrate(conn: sqlite3.Connection) -> list[str]:
         conn.rollback()
         raise
     return added
+
+
+def migrate_star(conn: sqlite3.Connection) -> int:
+    """Turn the old "starred" status (schema < 3) into the star flag: starred = 1, status "new".
+
+    The note and updated_at are kept. Run after migrate() (it needs my_status.starred). Idempotent
+    and safe on every connect: once converted no row matches, so it only reads. Returns the rows
+    converted.
+    """
+    probe = "SELECT 1 FROM my_status WHERE status = ? LIMIT 1"
+    if conn.execute(probe, (STAR_STATUS_ALIAS,)).fetchone() is None:
+        return 0
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:  # the WHERE re-checks under the write lock: another connection may have won
+        cur = conn.execute("UPDATE my_status SET starred = 1, status = 'new' WHERE status = ?",
+                           (STAR_STATUS_ALIAS,))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return cur.rowcount
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -215,6 +248,26 @@ def record_from_project(project: dict[str, Any]) -> RawRecord:
         category=project.get("category"),
         extra=dict(project.get("extra") or {}),
     )
+
+
+# A dropped project keeps source, source_id, title, year, link, category, drop_reason and the
+# approximate-year note (extra.year_approx / year_text); its excerpt is cleared and the rest of
+# extra_json is cut. Nothing reads a dropped row's text again: re-seen records skip stages 0-1, and
+# the drop decision is already stored in drop_reason.
+LEAN_EXTRA_KEYS = ("year_approx", "year_text")
+
+
+def lean_extra(extra: Any) -> dict[str, Any]:
+    """The part of a dropped project's extra that is kept (LEAN_EXTRA_KEYS, short scalar values)."""
+    if not isinstance(extra, dict):
+        return {}
+    out = {}
+    for k in LEAN_EXTRA_KEYS:
+        v = extra.get(k)
+        if v is None or isinstance(v, (bool, int, float)) or (isinstance(v, str) and len(v) <= 80):
+            if k in extra:
+                out[k] = v
+    return out
 
 
 def _validate_record(rec: RawRecord) -> None:
@@ -264,17 +317,17 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     drop_reason is recorded (an existing drop_reason is never cleared here).
     """
     _validate_record(rec)
-    extra_json = _dumps(rec.extra or {})
     row = conn.execute(
-        "SELECT id, extra_json FROM projects WHERE source = ? AND source_id = ?",
+        "SELECT id, extra_json, drop_reason FROM projects WHERE source = ? AND source_id = ?",
         (rec.source, rec.source_id),
     ).fetchone()
     if row is None:
+        lean = drop_reason is not None  # a dropped record is stored lean: no excerpt, a few extra keys
         cur = conn.execute(
             "INSERT INTO projects (source, source_id, title, year, link, excerpt, category,"
             " extra_json, drop_reason, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (rec.source, rec.source_id, rec.title, rec.year, rec.link, rec.excerpt or "",
-             rec.category, extra_json, drop_reason, now()),
+            (rec.source, rec.source_id, rec.title, rec.year, rec.link, "" if lean else (rec.excerpt or ""),
+             rec.category, _dumps(lean_extra(rec.extra) if lean else (rec.extra or {})), drop_reason, now()),
         )
         conn.commit()
         return int(cur.lastrowid), True
@@ -284,6 +337,14 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     if not isinstance(merged, dict):
         merged = {}
     merged.update(rec.extra or {})
+    if drop_reason is not None or row["drop_reason"] is not None:  # dropped: stays lean
+        conn.execute(
+            "UPDATE projects SET title = ?, year = COALESCE(?, year), link = ?, category = COALESCE(?, category),"
+            " extra_json = ?, drop_reason = COALESCE(?, drop_reason) WHERE id = ?",
+            (rec.title, rec.year, rec.link, rec.category, _dumps(lean_extra(merged)), drop_reason, project_id),
+        )
+        conn.commit()
+        return project_id, False
     conn.execute(
         "UPDATE projects SET"
         " title = ?, year = COALESCE(?, year), link = ?,"
@@ -302,10 +363,45 @@ def set_drop_reason(conn: sqlite3.Connection, project_id: int, reason: str) -> N
     """Mark a stored project as dropped (junk). It stays in the database."""
     if not reason:
         raise ValueError("drop reason must be non-empty")
-    cur = conn.execute("UPDATE projects SET drop_reason = ? WHERE id = ?", (reason, project_id))
-    if cur.rowcount == 0:
+    row = conn.execute("SELECT extra_json FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if row is None:
         raise KeyError(f"no project with id {project_id}")
+    conn.execute("UPDATE projects SET drop_reason = ?, excerpt = '', extra_json = ? WHERE id = ?",
+                 (reason, _dumps(lean_extra(_loads(row["extra_json"]))), project_id))
     conn.commit()
+
+
+def compact(conn: sqlite3.Connection, *, vacuum: bool = True) -> dict[str, int]:
+    """Make every dropped project lean (clear its excerpt, trim extra_json to lean_extra) and
+    VACUUM the file. Code only, no model or network. Kept projects and scorecards are untouched.
+    Returns {"dropped": rows seen, "trimmed": rows changed, "bytes_before", "bytes_after"}."""
+    conn.commit()
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    if path:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # sizes below are the main file's
+    size = (lambda: Path(path).stat().st_size if path else 0)
+    before = size()
+    seen = trimmed = 0
+    last = 0
+    while True:
+        rows = conn.execute(
+            "SELECT id, excerpt, extra_json FROM projects WHERE drop_reason IS NOT NULL AND id > ?"
+            " ORDER BY id LIMIT 5000", (last,)).fetchall()
+        if not rows:
+            break
+        for r in rows:
+            seen += 1
+            lean = _dumps(lean_extra(_loads(r["extra_json"])))
+            if r["excerpt"] or lean != r["extra_json"]:
+                conn.execute("UPDATE projects SET excerpt = '', extra_json = ? WHERE id = ?", (lean, r["id"]))
+                trimmed += 1
+        last = rows[-1]["id"]
+        conn.commit()
+    if vacuum:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the vacuumed pages are in the WAL until now
+    return {"dropped": seen, "trimmed": trimmed, "bytes_before": before, "bytes_after": size()}
 
 
 def get_project(conn: sqlite3.Connection, project_id: int) -> dict | None:
@@ -320,35 +416,108 @@ def find_project(conn: sqlite3.Connection, source: str, source_id: str) -> dict 
     return _project_dict(row) if row else None
 
 
+def _stable_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def queue_order(rows: list[dict[str, Any]]) -> list[int]:
+    """Project ids of ONE source's waiting rows in the order they should be scored.
+
+    Rows carrying a queue key (extra.queue_bucket, extra.queue_priority; patents get one at
+    ingest) are served round-robin over their buckets, buckets in sorted order, each bucket by
+    priority descending then sha256(source_id). Rows without a key keep project-id order and come
+    first in the same cycle as a bucket of their own. Deterministic: no clock, no randomness.
+    rows: dicts with id, source_id, bucket (str|None), priority (number|None)."""
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        buckets.setdefault(r["bucket"] if r.get("bucket") else "", []).append(r)
+    for key, items in buckets.items():
+        if key:
+            items.sort(key=lambda r: (-(r.get("priority") or 0), _stable_hash(str(r["source_id"])), r["id"]))
+        else:
+            items.sort(key=lambda r: r["id"])
+    queues = [buckets[k] for k in sorted(buckets)]
+    out: list[int] = []
+    depth = 0
+    while True:
+        took = False
+        for q in queues:
+            if depth < len(q):
+                out.append(q[depth]["id"])
+                took = True
+        if not took:
+            return out
+        depth += 1
+
+
+def interleave(per_source: dict[str, list[int]]) -> list[int]:
+    """Round-robin across sources (SOURCES order, then name): one per source per cycle."""
+    order = [s for s in SOURCES if s in per_source] + sorted(s for s in per_source if s not in SOURCES)
+    out: list[int] = []
+    depth = 0
+    while True:
+        took = False
+        for s in order:
+            if depth < len(per_source[s]):
+                out.append(per_source[s][depth])
+                took = True
+        if not took:
+            return out
+        depth += 1
+
+
 def projects_to_score(
-    conn: sqlite3.Connection, prompt_version: str, limit: int, source: str | None = None,
-    *, unscored_only: bool = False,
+    conn: sqlite3.Connection, prompt_version: str | Collection[str], limit: int, source: str | None = None,
+    *, unscored_only: bool = False, first_ids: Collection[int] = (),
 ) -> list[dict]:
     """Non-dropped projects whose newest card is missing or has another prompt_version.
 
+    prompt_version may be one version or several (cards of any listed version are current).
     Projects the user marked skipped/dead are not worth a call and are left out.
-    Oldest first. unscored_only=True: only projects with no card at all.
-    """
+    unscored_only=True: only projects with no card at all.
+
+    Order: the ids in first_ids (what this run just kept) come first, by id; then the backlog.
+    One source: its own queue order (queue_order: patents spread over category and 5-year
+    buckets in priority order, the rest oldest first). No source: those per-source queues
+    interleaved round-robin, so one big source cannot starve the others."""
     if limit is None or limit <= 0:
         return []
+    versions = [prompt_version] if isinstance(prompt_version, str) else list(prompt_version)
     hidden = ",".join("?" for _ in HIDDEN_STATUSES)
     sql = (
-        "SELECT p.* FROM projects p"
+        "SELECT p.id AS id, p.source AS source, p.source_id AS source_id,"
+        " json_extract(p.extra_json, '$.queue_bucket') AS bucket,"
+        " json_extract(p.extra_json, '$.queue_priority') AS priority FROM projects p"
         " LEFT JOIN my_status ms ON ms.project_id = p.id"
         " LEFT JOIN scores s ON s.id = (SELECT MAX(id) FROM scores WHERE project_id = p.id)"
         " WHERE p.drop_reason IS NULL"
         f" AND (ms.status IS NULL OR ms.status NOT IN ({hidden}))"
-        " AND (s.id IS NULL OR s.prompt_version <> ?)"
+        f" AND (s.id IS NULL OR s.prompt_version NOT IN ({','.join('?' for _ in versions)}))"
     )
     if unscored_only:
         sql += " AND s.id IS NULL"
-    params: list[Any] = [*HIDDEN_STATUSES, prompt_version]
+    params: list[Any] = [*HIDDEN_STATUSES, *versions]
     if source is not None:
         sql += " AND p.source = ?"
         params.append(source)
-    sql += " ORDER BY p.id LIMIT ?"
-    params.append(int(limit))
-    return [_project_dict(r) for r in conn.execute(sql, params).fetchall()]
+    sql += " ORDER BY p.id"
+    waiting = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    first = set(first_ids or ())
+    head = [r["id"] for r in waiting if r["id"] in first]
+    per_source: dict[str, list[dict[str, Any]]] = {}
+    for r in waiting:
+        if r["id"] not in first:
+            per_source.setdefault(r["source"], []).append(r)
+    ordered = head + interleave({src: queue_order(rows) for src, rows in per_source.items()})
+    ids = ordered[: int(limit)]
+    if not ids:
+        return []
+    out: dict[int, dict] = {}
+    for k in range(0, len(ids), 500):
+        chunk = ids[k:k + 500]
+        for r in conn.execute(f"SELECT * FROM projects WHERE id IN ({','.join('?' for _ in chunk)})", chunk):
+            out[int(r["id"])] = _project_dict(r)
+    return [out[i] for i in ids]
 
 
 # ----------------------------------------------------------------------------- scores
@@ -397,11 +566,12 @@ def score_history(conn: sqlite3.Connection, project_id: int) -> list[dict]:
 # ----------------------------------------------------------------------------- board
 
 
-def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
-    """One row per non-dropped project with a scorecard (newest card), by project id."""
+def board(conn: sqlite3.Connection, include_hidden: bool = False, starred_only: bool = False) -> list[dict]:
+    """One row per non-dropped project with a scorecard (newest card), by project id.
+    starred_only=True keeps only starred projects (hidden ones still need include_hidden)."""
     sql = (
         "SELECT p.id AS id, p.source, p.source_id, p.title, p.year, p.link, p.excerpt,"
-        " p.category, s.*, ms.status AS my_status, ms.note AS my_note"
+        " p.category, s.*, ms.status AS my_status, ms.note AS my_note, ms.starred AS my_starred"
         " FROM projects p"
         " JOIN scores s ON s.id = (SELECT MAX(id) FROM scores WHERE project_id = p.id)"
         " LEFT JOIN my_status ms ON ms.project_id = p.id"
@@ -411,6 +581,8 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
     if not include_hidden:
         sql += f" AND (ms.status IS NULL OR ms.status NOT IN ({','.join('?' for _ in HIDDEN_STATUSES)}))"
         params.extend(HIDDEN_STATUSES)
+    if starred_only:
+        sql += " AND ms.starred = 1"
     sql += " ORDER BY p.id"
     out = []
     for r in conn.execute(sql, params).fetchall():
@@ -421,6 +593,7 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
         d["obvious_combination"] = bool(d["obvious_combination"])
         d["status"] = d.get("my_status") or "new"
         d["note"] = d.get("my_note")
+        d["starred"] = bool(d.get("my_starred"))
         d["summary"] = d.get("summary") or ""
         out.append({k: d.get(k) for k in BOARD_KEYS})
     return out
@@ -458,31 +631,53 @@ def count_unscored(conn: sqlite3.Connection) -> int:
 # ----------------------------------------------------------------------------- status
 
 
-def set_status(conn: sqlite3.Connection, project_id: int, status: str, note: str | None = None) -> None:
-    """Set my status for a project. note=None keeps the existing note; "" clears it."""
-    _choice("status", status, STATUSES)
+def _require_project(conn: sqlite3.Connection, project_id: int) -> None:
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
         raise KeyError(f"no project with id {project_id}")
-    if note is None:
-        conn.execute(
-            "INSERT INTO my_status (project_id, status, note, updated_at) VALUES (?, ?, NULL, ?)"
-            " ON CONFLICT(project_id) DO UPDATE SET status = excluded.status,"
-            " updated_at = excluded.updated_at",
-            (project_id, status, now()),
-        )
-    else:
-        conn.execute(
-            "INSERT INTO my_status (project_id, status, note, updated_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT(project_id) DO UPDATE SET status = excluded.status,"
-            " note = excluded.note, updated_at = excluded.updated_at",
-            (project_id, status, note if note != "" else None, now()),
-        )
+
+
+def set_status(conn: sqlite3.Connection, project_id: int, status: str, note: str | None = None) -> None:
+    """Set my status for a project. note=None keeps the existing note; "" clears it.
+
+    status "starred" (models.STAR_STATUS_ALIAS, a status before schema 3) is an alias: it stars
+    the project and leaves its status unchanged ("new" if it had none); a given note still applies.
+    """
+    star = status == STAR_STATUS_ALIAS
+    if not star:
+        _choice("status", status, STATUSES)
+    _require_project(conn, project_id)
+    sets = ["starred = 1" if star else "status = excluded.status", "updated_at = excluded.updated_at"]
+    if note is not None:
+        sets.append("note = excluded.note")
+    conn.execute(
+        "INSERT INTO my_status (project_id, status, note, updated_at, starred) VALUES (?, ?, ?, ?, ?)"
+        f" ON CONFLICT(project_id) DO UPDATE SET {', '.join(sets)}",
+        (project_id, "new" if star else status, note or None, now(), 1 if star else 0),
+    )
+    conn.commit()
+
+
+def set_star(conn: sqlite3.Connection, project_id: int, starred: bool) -> None:
+    """Star or unstar a project. Its status and note stay; a project with no status row gets
+    one with status "new". KeyError for an unknown id."""
+    if not isinstance(starred, bool):
+        raise ValueError(f"starred must be true or false, got {starred!r}")
+    _require_project(conn, project_id)
+    conn.execute(
+        "INSERT INTO my_status (project_id, status, note, updated_at, starred) VALUES (?, 'new', NULL, ?, ?)"
+        " ON CONFLICT(project_id) DO UPDATE SET starred = excluded.starred, updated_at = excluded.updated_at",
+        (project_id, now(), 1 if starred else 0),
+    )
     conn.commit()
 
 
 def get_status(conn: sqlite3.Connection, project_id: int) -> dict:
-    row = conn.execute("SELECT status, note FROM my_status WHERE project_id = ?", (project_id,)).fetchone()
-    return {"status": row["status"], "note": row["note"]} if row else {"status": "new", "note": None}
+    """{"status", "note", "starred"} for a project ("new", None, False when it has no status row)."""
+    row = conn.execute("SELECT status, note, starred FROM my_status WHERE project_id = ?",
+                       (project_id,)).fetchone()
+    if row is None:
+        return {"status": "new", "note": None, "starred": False}
+    return {"status": row["status"], "note": row["note"], "starred": bool(row["starred"])}
 
 
 # ----------------------------------------------------------------------------- source state
