@@ -1,0 +1,468 @@
+"""archived command line. Every start prints the findings/ privacy reminder (to stderr).
+
+    archived find-more [--source S] [--limit 100] [--max-calls 25]
+    archived import --source S FILE [--max-calls 25]
+    archived score [--max-calls 25]
+    archived verify [--top 10] [--rank-by money,recognition] [filters] [--max-calls 25]
+    archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950]
+                 [--difficulty easy,medium] [--budget 1k|any] [--category C] [--search TEXT] [--all]
+    archived brief ID
+    archived export-starred
+    archived serve [--port 8787]
+    archived status ID STATUS [--note TEXT]      (extra: set star/skip/working/solved/dead)
+    archived counts                              (extra: scanned / dropped / scored / ranked)
+
+The pipeline (archived.pipeline) and the server (archived.server) are imported
+lazily, so `top`, `brief` and friends work even before those parts exist.
+"""
+
+from __future__ import annotations
+
+import argparse
+import importlib
+import sys
+from pathlib import Path
+from typing import Any
+
+from archived import __version__, config
+
+EXIT_OK = 0
+EXIT_ERROR = 1
+EXIT_USAGE = 2
+EXIT_MISSING = 3
+
+
+class MissingPart(RuntimeError):
+    """A lazily imported part (pipeline, server, a dependency) is not available."""
+
+
+# ----------------------------------------------------------------------------- lazy imports
+
+
+def _lazy_module(module: str, what: str) -> Any:
+    try:
+        return importlib.import_module(module)
+    except ModuleNotFoundError as exc:
+        missing = exc.name or ""
+        if missing == module or missing.startswith(module + ".") or module.startswith(missing + "."):
+            raise MissingPart(
+                f"{module} is not built yet, so `{what}` cannot run. "
+                "Everything else (top, brief, export-starred, status, counts) still works."
+            ) from exc
+        raise MissingPart(
+            f"{module} needs the package {missing!r}, which is not installed. "
+            f"Install it (for example: pip install {missing.split('.')[0]}) and retry."
+        ) from exc
+
+
+def _pipeline(fn_name: str, what: str) -> Any:
+    mod = _lazy_module("archived.pipeline", what)
+    fn = getattr(mod, fn_name, None)
+    if not callable(fn):
+        raise MissingPart(
+            f"archived.pipeline has no {fn_name}() yet, so `{what}` cannot run. "
+            "Everything else (top, brief, export-starred, status, counts) still works."
+        )
+    return fn
+
+
+def _source_unavailable_type() -> type[BaseException] | None:
+    try:
+        from archived.sources.base import SourceUnavailable
+
+        return SourceUnavailable
+    except Exception:  # pragma: no cover - base.py is part of the scaffold
+        return None
+
+
+# ----------------------------------------------------------------------------- output helpers
+
+
+def _out(text: str = "") -> None:
+    print(text)
+
+
+def _err(text: str) -> None:
+    print(text, file=sys.stderr)
+
+
+def _clip(text: Any, width: int) -> str:
+    from archived.brief import clean  # strips control chars: scraped text can carry escape codes
+
+    s = clean(text)
+    if len(s) > width:
+        s = s[: max(0, width - 1)] + "~"
+    return s.ljust(width)
+
+
+def _print_result(result: Any) -> None:
+    if result is None:
+        return
+    if isinstance(result, dict):
+        for k, v in result.items():
+            _out(f"  {k}: {v}")
+    elif isinstance(result, (list, tuple)):
+        for item in result:
+            _out(f"  {item}")
+    else:
+        _out(str(result))
+
+
+def _print_counts(conn: Any) -> None:
+    from archived import db
+
+    c = db.counts(conn)
+    _out(f"{c['scanned']} scanned | {c['dropped']} dropped | {c['scored']} scored | "
+         f"{c['ranked']} ranked | findings/ is private")
+
+
+def _connect() -> Any:
+    from archived import db
+
+    return db.connect()
+
+
+# ----------------------------------------------------------------------------- argument types
+
+
+def _positive_int(text: str) -> int:
+    try:
+        v = int(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from exc
+    if v <= 0:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {v}")
+    return v
+
+
+def _non_negative_int(text: str) -> int:
+    try:
+        v = int(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {text!r}") from exc
+    if v < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, got {v}")
+    return v
+
+
+def _port(text: str) -> int:
+    v = _positive_int(text)
+    if v > 65535:
+        raise argparse.ArgumentTypeError(f"port must be 1-65535, got {v}")
+    return v
+
+
+def _one_source(text: str) -> str:
+    from archived.ranking import normalize_source
+
+    try:
+        return normalize_source(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
+def _add_max_calls(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--max-calls", type=_non_negative_int, default=config.DEFAULT_MAX_CALLS,
+                   help=f"cap on LLM calls for this run, all stages (default {config.DEFAULT_MAX_CALLS})")
+
+
+def _add_rank_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--rank-by", default="", metavar="OPTS",
+                   help="comma list of: overall, money, patent, recognition, cheapest, impact")
+    p.add_argument("--source", action="append", default=None, metavar="S",
+                   help="patents, ciphers, prizes, skyplates (comma list or repeat)")
+    p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
+    p.add_argument("--difficulty", default=None, metavar="LEVELS",
+                   help="comma list of: easy, medium, hard, extreme")
+    p.add_argument("--budget", default="any", metavar="1k|any",
+                   help="1k = cost <= $1,000 or unknown; any = no limit (default)")
+    p.add_argument("--category", default=None, help="only with exactly one --source")
+    p.add_argument("--search", default=None, metavar="TEXT", help="match title / why / excerpt")
+    p.add_argument("--all", dest="include_hidden", action="store_true",
+                   help="include skipped and dead projects")
+
+
+def _rank_inputs(args: argparse.Namespace) -> tuple[list[str], dict]:
+    from archived import ranking
+
+    options = ranking.normalize_options(args.rank_by)
+    filters = ranking.make_filters(
+        sources=args.source, years=args.years, difficulty=args.difficulty, budget=args.budget,
+        category=args.category, search=args.search, include_hidden=args.include_hidden,
+    )
+    if filters["category"] and len(filters["sources"]) != 1:
+        _err("note: --category only applies with exactly one --source; ignoring it")
+        filters["category"] = None
+    return options, filters
+
+
+def _describe(options: list[str], filters: dict) -> str:
+    parts = [f"rank by {', '.join(options) if options else 'best overall'}"]
+    if filters["sources"]:
+        parts.append("source " + ",".join(filters["sources"]))
+    lo, hi = filters["years"]
+    if lo is not None or hi is not None:
+        parts.append(f"years {lo if lo is not None else ''}-{hi if hi is not None else ''}")
+    if filters["difficulty"]:
+        parts.append("difficulty " + ",".join(filters["difficulty"]))
+    if filters["budget"] != "any":
+        parts.append("budget <= $1k or unknown")
+    if filters["category"]:
+        parts.append(f"category {filters['category']}")
+    if filters["search"]:
+        parts.append(f"search {filters['search']!r}")
+    if filters["include_hidden"]:
+        parts.append("including skipped/dead")
+    return " | ".join(parts)
+
+
+# ----------------------------------------------------------------------------- commands
+
+
+def cmd_find_more(args: argparse.Namespace) -> int:
+    run = _pipeline("run_find_more", "find-more")
+    conn = _connect()
+    try:
+        _print_result(run(conn, args.source, args.limit, args.max_calls))
+        _print_counts(conn)
+    finally:
+        conn.close()
+    return EXIT_OK
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    path = Path(args.file).expanduser()
+    if not path.is_file():
+        _err(f"error: no such file: {path}")
+        return EXIT_ERROR
+    run = _pipeline("run_import", "import")
+    conn = _connect()
+    try:
+        _print_result(run(conn, args.source, path, args.max_calls))
+        _print_counts(conn)
+    finally:
+        conn.close()
+    return EXIT_OK
+
+
+def cmd_score(args: argparse.Namespace) -> int:
+    run = _pipeline("run_score", "score")
+    conn = _connect()
+    try:
+        _print_result(run(conn, args.max_calls))
+        _print_counts(conn)
+    finally:
+        conn.close()
+    return EXIT_OK
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    options, filters = _rank_inputs(args)
+    run = _pipeline("run_verify", "verify")
+    conn = _connect()
+    try:
+        _out(f"verify top {args.top}: {_describe(options, filters)}")
+        _print_result(run(conn, args.top, options, filters, args.max_calls))
+        _print_counts(conn)
+    finally:
+        conn.close()
+    return EXIT_OK
+
+
+def cmd_top(args: argparse.Namespace) -> int:
+    from archived import db, ranking
+
+    options, filters = _rank_inputs(args)
+    conn = _connect()
+    try:
+        rows = ranking.rank(db.board(conn, include_hidden=filters["include_hidden"]), options, filters)
+        counts = db.counts(conn)
+    finally:
+        conn.close()
+    _out(_describe(options, filters))
+    if not rows:
+        if counts["ranked"] == 0:
+            _out("nothing ranked yet: run `archived find-more` (or `archived import`) first.")
+        else:
+            _out(f"no project matches these filters ({counts['ranked']} ranked in total).")
+        return EXIT_OK
+    _out("")
+    head = (f"{'#':>3}  {'SCORE':>5}  {'ID':>5}  {_clip('PROJECT', 40)}  {'YEAR':>4}  "
+            f"{_clip('SOURCE', 9)}  {_clip('LEVEL', 7)}  {'COST':>8}  {_clip('PAYOFF', 7)}  WHY")
+    _out(head)
+    _out("-" * len(head.rstrip()) + "-" * 20)
+    for r in rows[: args.n]:
+        year = str(r["year"]) if r.get("year") is not None else "?"
+        cost = f"${r['cost_usd']:,}" if r.get("cost_usd") is not None else "?"
+        title = ("NEXT " if r["rank"] == 1 else "") + (r.get("title") or "")
+        _out(f"{r['rank']:>3}  {r['score']:>5}  {r['id']:>5}  {_clip(title, 40)}  {year:>4}  "
+             f"{_clip(r.get('source_label'), 9)}  {_clip(r.get('difficulty'), 7)}  {cost:>8}  "
+             f"{_clip(r.get('payoff'), 7)}  {_clip(r.get('why_line'), 60).rstrip()}")
+    _out("")
+    _out(f"{min(args.n, len(rows))} shown of {len(rows)} matching | {counts['ranked']} ranked | "
+         f"`archived brief ID` writes the SOLVE brief")
+    return EXIT_OK
+
+
+def cmd_brief(args: argparse.Namespace) -> int:
+    from archived import brief
+
+    conn = _connect()
+    try:
+        path = brief.write_brief(conn, args.id)
+    except KeyError:
+        _err(f"error: no project with id {args.id} (see `archived top` for ids)")
+        return EXIT_ERROR
+    finally:
+        conn.close()
+    _out(f"wrote {path}")
+    _out("start the solving session from it (see 'Suggested session' inside).")
+    return EXIT_OK
+
+
+def cmd_export_starred(args: argparse.Namespace) -> int:
+    from archived import brief
+
+    conn = _connect()
+    try:
+        n = len(brief.starred_rows(conn))
+        path = brief.export_starred(conn)
+    finally:
+        conn.close()
+    _out(f"wrote {path} ({n} starred)")
+    return EXIT_OK
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    from archived import db
+
+    conn = _connect()
+    try:
+        db.set_status(conn, args.id, args.status, args.note)
+    except KeyError:
+        _err(f"error: no project with id {args.id}")
+        return EXIT_ERROR
+    finally:
+        conn.close()
+    _out(f"{args.id}: {args.status}")
+    return EXIT_OK
+
+
+def cmd_counts(args: argparse.Namespace) -> int:
+    conn = _connect()
+    try:
+        _print_counts(conn)
+    finally:
+        conn.close()
+    return EXIT_OK
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    mod = _lazy_module("archived.server", "serve")
+    app = getattr(mod, "app", None)
+    if app is None:
+        raise MissingPart("archived.server has no `app` yet, so `serve` cannot run.")
+    try:
+        import uvicorn
+    except ModuleNotFoundError as exc:
+        raise MissingPart("serve needs uvicorn: pip install uvicorn") from exc
+    _out(f"archived board on http://127.0.0.1:{args.port}  (local only; Ctrl+C to stop)")
+    uvicorn.run(app, host="127.0.0.1", port=args.port)
+    return EXIT_OK
+
+
+# ----------------------------------------------------------------------------- parser
+
+
+def build_parser() -> argparse.ArgumentParser:
+    from archived.models import STATUSES
+
+    parser = argparse.ArgumentParser(
+        prog="archived",
+        description="A private index of old problems that modern tools can now solve. "
+                    "It ranks candidates; it does not solve them.",
+    )
+    parser.add_argument("--version", action="version", version=f"archived {__version__}")
+    sub = parser.add_subparsers(dest="command", metavar="COMMAND")
+
+    p = sub.add_parser("find-more", help="fetch new records, filter and score them (stages 0-2)")
+    p.add_argument("--source", type=_one_source, default=None, help="one source (default: all)")
+    p.add_argument("--limit", type=_positive_int, default=100, help="records to fetch (default 100)")
+    _add_max_calls(p)
+    p.set_defaults(func=cmd_find_more)
+
+    p = sub.add_parser("import", help="load a local bulk file, filter and score it (stages 0-2)")
+    p.add_argument("--source", type=_one_source, required=True)
+    p.add_argument("file", metavar="FILE")
+    _add_max_calls(p)
+    p.set_defaults(func=cmd_import)
+
+    p = sub.add_parser("score", help="(re)score records without a current scorecard")
+    _add_max_calls(p)
+    p.set_defaults(func=cmd_score)
+
+    p = sub.add_parser("verify", help="web-check the top N for the chosen ranking and filters")
+    p.add_argument("--top", type=_positive_int, default=10)
+    _add_rank_args(p)
+    _add_max_calls(p)
+    p.set_defaults(func=cmd_verify)
+
+    p = sub.add_parser("top", help="print the leaderboard")
+    p.add_argument("--n", type=_positive_int, default=10)
+    _add_rank_args(p)
+    p.set_defaults(func=cmd_top)
+
+    p = sub.add_parser("brief", help="write findings/briefs/<id>-<slug>.md")
+    p.add_argument("id", type=_positive_int, metavar="ID")
+    p.set_defaults(func=cmd_brief)
+
+    p = sub.add_parser("export-starred", help="write findings/starred.md")
+    p.set_defaults(func=cmd_export_starred)
+
+    p = sub.add_parser("serve", help="the leaderboard UI on 127.0.0.1")
+    p.add_argument("--port", type=_port, default=config.DEFAULT_PORT)
+    p.set_defaults(func=cmd_serve)
+
+    p = sub.add_parser("status", help="set my status for a project")
+    p.add_argument("id", type=_positive_int, metavar="ID")
+    p.add_argument("status", choices=STATUSES)
+    p.add_argument("--note", default=None, help='private note ("" clears it)')
+    p.set_defaults(func=cmd_status)
+
+    p = sub.add_parser("counts", help="scanned / dropped / scored / ranked")
+    p.set_defaults(func=cmd_counts)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    config.load_env()
+    _err(config.REMINDER)
+    parser = build_parser()
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as exc:  # --help / --version / usage errors
+        return int(exc.code) if isinstance(exc.code, int) else EXIT_USAGE
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return EXIT_USAGE
+    unavailable = _source_unavailable_type()
+    try:
+        return int(args.func(args) or EXIT_OK)
+    except MissingPart as exc:
+        _err(f"error: {exc}")
+        return EXIT_MISSING
+    except ValueError as exc:
+        _err(f"error: {exc}")
+        return EXIT_USAGE
+    except KeyboardInterrupt:
+        _err("interrupted")
+        return 130
+    except Exception as exc:
+        if unavailable is not None and isinstance(exc, unavailable):
+            _err(f"source unavailable: {exc}")
+            return EXIT_ERROR
+        raise
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())

@@ -1,0 +1,358 @@
+"""Ranking: weights, cheapness, filters and tie-breaks (mirrored in JS from /api/weights).
+
+score   = round_half_up(sum(w[f] * v[f]) / sum(w[f])) over models.RANK_FIELDS
+weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt] for opt in options)   (empty = overall)
+
+Derived values:
+  uncrowded = 100 - crowded
+  cheapness = 100 at $0..$100, 50 at $1,000, 0 at $10,000+
+              (clamp(200 - 50 * log10(cost)), i.e. -50 per decade); unknown cost -> 50
+  patent selected and obvious_combination -> ownable halved before scoring
+
+Rounding is half-up (floor(x + 0.5)) so it matches JavaScript's Math.round exactly;
+Python's built-in round() would round 72.5 to 72.
+
+Ties: higher score, then higher proof, then lower cost_usd (unknown last), then
+title A-Z (case-insensitive), then id.
+
+Filters (a dict; every key optional):
+  sources        iterable of source names (empty/None = all)
+  years          (from, to) inclusive, either end None; or "1800-1950" / "1800-" / "-1950" / "1900".
+                 Unknown year is excluded only when a range is set.
+  difficulty     iterable of difficulty levels (empty = all)
+  budget         "<1k" (alias "1k"): cost <= 1000 or unknown;  "any"/None: no limit
+  category       applied only when exactly one source is selected
+  search         text; every whitespace-separated term must appear (case-insensitive)
+                 in title, why_line or excerpt
+  include_hidden bool; skipped/dead rows are excluded unless True
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+from archived.models import (
+    BASE_WEIGHTS,
+    DIFFICULTY,
+    HIDDEN_STATUSES,
+    RANK_BOOSTS,
+    RANK_FIELDS,
+    RANK_OPTIONS,
+    SOURCE_LABELS,
+    SOURCES,
+)
+
+BUDGET_LIMIT_USD = 1000
+BUDGETS = ("<1k", "any")
+UNKNOWN_COST_CHEAPNESS = 50.0
+
+# Friendly spellings accepted by the CLI and API ("best overall", "sky plates", "PATENT"...).
+_OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
+                   "all": "overall", "cheap": "cheapest", "patents": "patent"}
+_SOURCE_ALIASES = {label.lower(): name for name, label in SOURCE_LABELS.items()}
+_SOURCE_ALIASES.update({"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
+                        "plates": "skyplates", "patent": "patents", "cipher": "ciphers",
+                        "prize": "prizes"})
+_BUDGET_ALIASES = {"<1k": "<1k", "1k": "<1k", "<$1k": "<1k", "under1k": "<1k", "any": "any", "": "any"}
+
+
+def round_half_up(x: float) -> int:
+    return int(math.floor(x + 0.5))
+
+
+def cheapness(cost_usd: float | int | None) -> float:
+    """0-100: cheaper is higher. $0..$100 -> 100, $1,000 -> 50, $10,000+ -> 0, unknown -> 50."""
+    if cost_usd is None:
+        return UNKNOWN_COST_CHEAPNESS
+    try:
+        cost = float(cost_usd)
+    except (TypeError, ValueError):
+        return UNKNOWN_COST_CHEAPNESS
+    if math.isnan(cost):
+        return UNKNOWN_COST_CHEAPNESS
+    if cost <= 0:
+        return 100.0
+    return max(0.0, min(100.0, 200.0 - 50.0 * math.log10(cost)))
+
+
+# ----------------------------------------------------------------------------- options
+
+
+def _split(value: Any) -> list[str]:
+    """Accept "a,b", ["a", "b"], {"a"} or None; return trimmed, lower-cased, non-empty items."""
+    if value is None:
+        return []
+    if isinstance(value, str):
+        items = value.split(",")
+    elif isinstance(value, Iterable):
+        items = []
+        for v in value:
+            items.extend(str(v).split(","))
+    else:
+        items = [str(value)]
+    return [i.strip().lower() for i in items if i and i.strip()]
+
+
+def normalize_options(options: Any) -> list[str]:
+    """Validate rank-by options. Unknown names raise ValueError. Order kept, duplicates dropped."""
+    out: list[str] = []
+    for item in _split(options):
+        name = _OPTION_ALIASES.get(item, item)
+        if name not in RANK_OPTIONS:
+            raise ValueError(f"unknown rank option {item!r}; choose from {', '.join(RANK_OPTIONS)}")
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def weights(options: Any = None) -> dict[str, float]:
+    """BASE_WEIGHTS + the boosts of every selected option (empty selection = overall)."""
+    w = dict(BASE_WEIGHTS)
+    for opt in normalize_options(options):
+        for field, boost in RANK_BOOSTS[opt].items():
+            w[field] = w.get(field, 0.0) + boost
+    return w
+
+
+def rank_values(row: Mapping[str, Any], options: Any = None) -> dict[str, float]:
+    """The 0-100 value of every RANK_FIELD for one board row."""
+    opts = normalize_options(options)
+
+    def num(key: str) -> float:
+        v = row.get(key)
+        try:
+            return float(v) if v is not None else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
+    values = {
+        "solvable_now": num("solvable_now"),
+        "proof": num("proof"),
+        "payout": num("payout"),
+        "ownable": num("ownable"),
+        "recognition": num("recognition"),
+        "impact": num("impact"),
+        "uncrowded": 100.0 - num("crowded"),
+        "cheapness": cheapness(row.get("cost_usd")),
+    }
+    if "patent" in opts and row.get("obvious_combination"):
+        values["ownable"] = values["ownable"] / 2.0
+    return {f: values[f] for f in RANK_FIELDS}
+
+
+def score_row(row: Mapping[str, Any], options: Any = None) -> int:
+    w = weights(options)
+    v = rank_values(row, options)
+    total_w = sum(w[f] for f in RANK_FIELDS)
+    if total_w <= 0:
+        return 0
+    return round_half_up(sum(w[f] * v[f] for f in RANK_FIELDS) / total_w)
+
+
+# ----------------------------------------------------------------------------- filters
+
+
+def normalize_source(name: str) -> str:
+    key = str(name).strip().lower()
+    key = _SOURCE_ALIASES.get(key, key)
+    if key not in SOURCES:
+        raise ValueError(f"unknown source {name!r}; choose from {', '.join(SOURCES)}")
+    return key
+
+
+def normalize_sources(value: Any) -> list[str]:
+    out: list[str] = []
+    for item in _split(value):
+        if item == "all":
+            return []
+        name = normalize_source(item)
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def normalize_difficulty(value: Any) -> list[str]:
+    out: list[str] = []
+    for item in _split(value):
+        if item == "any":
+            return []
+        if item not in DIFFICULTY:
+            raise ValueError(f"unknown difficulty {item!r}; choose from {', '.join(DIFFICULTY)}")
+        if item not in out:
+            out.append(item)
+    return out
+
+
+def normalize_budget(value: Any) -> str:
+    if value is None:
+        return "any"
+    key = str(value).strip().lower().replace(" ", "")
+    key = _BUDGET_ALIASES.get(key, key)
+    if key not in BUDGETS:
+        raise ValueError(f"unknown budget {value!r}; use 1k (meaning <= $1,000 or unknown) or any")
+    return key
+
+
+def parse_years(value: Any) -> tuple[int | None, int | None]:
+    """"1800-1950" -> (1800, 1950); "1800-" -> (1800, None); "-1950" -> (None, 1950);
+    "1900" -> (1900, 1900); (a, b) / [a, b] / {"from": a, "to": b} pass through."""
+    if value is None or value == "":
+        return (None, None)
+    if isinstance(value, Mapping):
+        lo, hi = value.get("from"), value.get("to")
+    elif isinstance(value, (tuple, list)):
+        if len(value) != 2:
+            raise ValueError(f"years must be (from, to), got {value!r}")
+        lo, hi = value
+    else:
+        text = str(value).strip().replace("–", "-").replace("—", "-").replace("..", "-")
+        if "-" in text:
+            lo, _, hi = text.partition("-")
+        else:
+            lo = hi = text
+    def to_int(v: Any) -> int | None:
+        if v is None or (isinstance(v, str) and v.strip() == ""):
+            return None
+        try:
+            return int(str(v).strip())
+        except ValueError as exc:
+            raise ValueError(f"bad year {v!r}; use e.g. 1800-1950") from exc
+    lo_i, hi_i = to_int(lo), to_int(hi)
+    if lo_i is not None and hi_i is not None and lo_i > hi_i:
+        lo_i, hi_i = hi_i, lo_i
+    return (lo_i, hi_i)
+
+
+def make_filters(
+    sources: Any = None,
+    years: Any = None,
+    difficulty: Any = None,
+    budget: Any = None,
+    category: str | None = None,
+    search: str | None = None,
+    include_hidden: bool = False,
+) -> dict[str, Any]:
+    """Build a normalized filters dict (raises ValueError on bad values)."""
+    return normalize_filters({
+        "sources": sources, "years": years, "difficulty": difficulty, "budget": budget,
+        "category": category, "search": search, "include_hidden": include_hidden,
+    })
+
+
+def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
+    f = dict(filters or {})
+    category = f.get("category")
+    category = str(category).strip() if category not in (None, "") else None
+    search = f.get("search", f.get("q", f.get("text")))
+    search = str(search).strip() if search not in (None, "") else None
+    return {
+        "sources": normalize_sources(f.get("sources", f.get("source"))),
+        "years": parse_years(f.get("years")),
+        "difficulty": normalize_difficulty(f.get("difficulty")),
+        "budget": normalize_budget(f.get("budget")),
+        "category": category,
+        "search": search,
+        "include_hidden": bool(f.get("include_hidden", False)),
+    }
+
+
+def passes(row: Mapping[str, Any], filters: Mapping[str, Any] | None) -> bool:
+    """True when the row survives every filter (filters may be raw or normalized)."""
+    return _passes(row, normalize_filters(filters))
+
+
+def _passes(row: Mapping[str, Any], f: Mapping[str, Any]) -> bool:
+    if not f["include_hidden"] and row.get("status") in HIDDEN_STATUSES:
+        return False
+    if f["sources"] and row.get("source") not in f["sources"]:
+        return False
+    lo, hi = f["years"]
+    if lo is not None or hi is not None:
+        year = row.get("year")
+        if year is None:
+            return False
+        if lo is not None and year < lo:
+            return False
+        if hi is not None and year > hi:
+            return False
+    if f["difficulty"] and row.get("difficulty") not in f["difficulty"]:
+        return False
+    if f["budget"] == "<1k":
+        cost = row.get("cost_usd")
+        if cost is not None and cost > BUDGET_LIMIT_USD:
+            return False
+    if f["category"] and len(f["sources"]) == 1:
+        if (row.get("category") or "").lower() != f["category"].lower():
+            return False
+    if f["search"]:
+        hay = " ".join(str(row.get(k) or "") for k in ("title", "why_line", "excerpt")).casefold()
+        if not all(term in hay for term in f["search"].casefold().split()):
+            return False
+    return True
+
+
+# ----------------------------------------------------------------------------- rank
+
+
+def _sort_key(row: Mapping[str, Any]) -> tuple:
+    cost = row.get("cost_usd")
+    title = str(row.get("title") or "")
+    return (
+        -row["score"],
+        -(row.get("proof") or 0),
+        cost is None,
+        cost if cost is not None else 0,
+        title.casefold(),
+        title,
+        row.get("id") or 0,
+    )
+
+
+def rank(rows: Iterable[Mapping[str, Any]], options: Any = None, filters: Mapping[str, Any] | None = None) -> list[dict]:
+    """Filter, score and order board rows. Returns new dicts with `score` and `rank` (1-based)."""
+    opts = normalize_options(options)
+    f = normalize_filters(filters)
+    out = []
+    for row in rows:
+        if not _passes(row, f):
+            continue
+        r = dict(row)
+        r["score"] = score_row(r, opts)
+        out.append(r)
+    out.sort(key=_sort_key)
+    for i, r in enumerate(out, start=1):
+        r["rank"] = i
+    return out
+
+
+def weights_payload(categories: Mapping[str, Iterable[str]] | None = None) -> dict[str, Any]:
+    """The /api/weights body: everything the browser needs to mirror this ranking.
+
+    `categories` maps source -> categories; when omitted it is read from the source
+    registry (sources that are not installed yet are skipped).
+    """
+    if categories is None:
+        categories = {}
+        try:
+            from archived.sources import all_sources
+
+            for src in all_sources():
+                categories[src.name] = list(src.categories)
+        except Exception:  # a broken source module must not break the board
+            categories = {}
+    return {
+        "base": dict(BASE_WEIGHTS),
+        "boosts": {k: dict(v) for k, v in RANK_BOOSTS.items()},
+        "rank_fields": list(RANK_FIELDS),
+        "options": list(RANK_OPTIONS),
+        "difficulty": list(DIFFICULTY),
+        "sources": list(SOURCES),
+        "source_labels": dict(SOURCE_LABELS),
+        "categories": {k: list(v) for k, v in categories.items()},
+        "cheapness": {"unknown": UNKNOWN_COST_CHEAPNESS, "formula": "clamp(200 - 50*log10(cost), 0, 100); cost<=0 -> 100"},
+        "budget_limit_usd": BUDGET_LIMIT_USD,
+        "hidden_statuses": list(HIDDEN_STATUSES),
+        "rounding": "half-up (Math.round)",
+    }
