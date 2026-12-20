@@ -1,0 +1,230 @@
+"""Validate and clamp every model output before it can reach the database.
+
+Model output is untrusted: numbers are clamped to range, enums are normalised or
+rejected, text is reduced to one clean short line, and unknown keys are ignored.
+Anything that cannot be repaired raises InvalidOutput (the caller retries once,
+then skips the record).
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import re
+from typing import Any
+
+from archived.models import DIFFICULTY, PAYOFF, SCORE_FIELDS, WHY_DIED
+from archived.pipeline.prompts import PRIZE_REALITY, REASON_FIELDS, VERIFY_FIELDS
+
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+MAX_LINE = 300
+MAX_WHY_LINE = 140
+MAX_COST_USD = 100_000_000
+
+
+class InvalidOutput(ValueError):
+    """Model output that cannot be turned into a valid scorecard."""
+
+
+def clean_line(value: Any, max_len: int = MAX_LINE) -> str:
+    if value is None:
+        return ""
+    s = _CONTROL.sub(" ", str(value))
+    s = " ".join(s.split())
+    if len(s) > max_len:
+        s = s[: max_len - 1].rstrip() + "…"
+    return s
+
+
+def parse_json_object(text: Any) -> dict:
+    """Parse a JSON object from model text (tolerates ```json fences and leading prose)."""
+    if isinstance(text, dict):
+        return text
+    if not isinstance(text, str) or not text.strip():
+        raise InvalidOutput("empty model output")
+    s = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", s, re.DOTALL)
+    if fence:
+        s = fence.group(1)
+    try:
+        data = json.loads(s)
+    except ValueError:
+        start, end = s.find("{"), s.rfind("}")
+        if start < 0 or end <= start:
+            raise InvalidOutput("model output is not JSON") from None
+        try:
+            data = json.loads(s[start:end + 1])
+        except ValueError as exc:
+            raise InvalidOutput(f"model output is not valid JSON: {exc}") from None
+    if not isinstance(data, dict):
+        raise InvalidOutput("model output is not a JSON object")
+    return data
+
+
+def _number(name: str, value: Any) -> float:
+    if isinstance(value, bool) or value is None:
+        raise InvalidOutput(f"{name}: expected a number, got {value!r}")
+    if isinstance(value, (int, float)):
+        v = float(value)
+    elif isinstance(value, str):
+        m = re.fullmatch(r"\s*\$?\s*(-?[\d,]*\.?\d+)\s*(?:usd)?\s*", value, re.IGNORECASE)
+        if not m:
+            raise InvalidOutput(f"{name}: expected a number, got {value!r}")
+        v = float(m.group(1).replace(",", ""))
+    else:
+        raise InvalidOutput(f"{name}: expected a number, got {type(value).__name__}")
+    if not math.isfinite(v):
+        raise InvalidOutput(f"{name}: not finite")
+    return v
+
+
+def clamp_score(name: str, value: Any) -> int:
+    return max(0, min(100, int(round(_number(name, value)))))
+
+
+def _cost(value: Any) -> int | None:
+    if value is None or (isinstance(value, str) and value.strip().lower() in ("", "null", "none", "unknown", "n/a")):
+        return None
+    return max(0, min(MAX_COST_USD, int(round(_number("cost_usd", value)))))
+
+
+_PAYOFF_ALIASES = {
+    "patent?": "patent?", "patent": "patent?", "patentable": "patent?",
+    "prize": "prize", "bounty": "prize",
+    "name it": "name it", "name_it": "name it", "nameit": "name it", "name-it": "name it",
+    "build": "build", "build it": "build",
+}
+
+
+def choice(name: str, value: Any, allowed: tuple[str, ...]) -> str:
+    if not isinstance(value, str):
+        raise InvalidOutput(f"{name}: expected one of {allowed}, got {value!r}")
+    v = value.strip()
+    if v in allowed:
+        return v
+    if name == "payoff":
+        mapped = _PAYOFF_ALIASES.get(v.lower())
+        if mapped:
+            return mapped
+    elif name == "why_it_died":
+        up = re.sub(r"[\s-]+", "_", v.upper())
+        if up in allowed:
+            return up
+    else:
+        low = v.lower()
+        if low in allowed:
+            return low
+    raise InvalidOutput(f"{name}: expected one of {allowed}, got {value!r}")
+
+
+def _bool(name: str, value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str) and value.strip().lower() in ("true", "yes", "1"):
+        return True
+    if isinstance(value, str) and value.strip().lower() in ("false", "no", "0", ""):
+        return False
+    if value is None:
+        return False
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    raise InvalidOutput(f"{name}: expected true/false, got {value!r}")
+
+
+def _reasons(raw: Any, required: tuple[str, ...], optional: tuple[str, ...] = ()) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        raise InvalidOutput("reasons: expected an object with one line per field")
+    out: dict[str, str] = {}
+    missing = []
+    for f in (*required, *optional):
+        line = clean_line(raw.get(f))
+        if line:
+            out[f] = line
+        elif f in required:
+            missing.append(f)
+    if missing:
+        raise InvalidOutput(f"reasons: missing a reason for {', '.join(missing)}")
+    return out
+
+
+def validate_scorecard(raw: Any) -> dict[str, Any]:
+    """Turn raw model output into clean ScoreCard fields + reasons. Raises InvalidOutput."""
+    data = parse_json_object(raw)
+    missing = [f for f in SCORE_FIELDS if f not in data]
+    if missing:
+        raise InvalidOutput(f"missing fields: {', '.join(missing)}")
+    out: dict[str, Any] = {f: clamp_score(f, data[f]) for f in SCORE_FIELDS}
+    out["cost_usd"] = _cost(data.get("cost_usd"))
+    out["difficulty"] = choice("difficulty", data.get("difficulty"), DIFFICULTY)
+    out["payoff"] = choice("payoff", data.get("payoff"), PAYOFF)
+    out["why_it_died"] = choice("why_it_died", data.get("why_it_died"), WHY_DIED)
+    out["what_changed"] = clean_line(data.get("what_changed"))
+    out["why_line"] = clean_line(data.get("why_line"), MAX_WHY_LINE)
+    if not out["why_line"]:
+        raise InvalidOutput("why_line is empty")
+    out["first_test"] = clean_line(data.get("first_test"))
+    out["physics_risk"] = clean_line(data.get("physics_risk"))
+    out["obvious_combination"] = _bool("obvious_combination", data.get("obvious_combination", False))
+    optional = tuple(f for f in REASON_FIELDS if f not in SCORE_FIELDS)
+    out["reasons"] = _reasons(data.get("reasons"), SCORE_FIELDS, optional)
+    # Physics-limited ideas are not solvable now, whatever else the model said.
+    if out["why_it_died"] == "PHYSICS_LIMITED":
+        out["solvable_now"] = min(out["solvable_now"], 5)
+    return out
+
+
+def validate_junk(raw: Any) -> tuple[bool, str]:
+    data = parse_json_object(raw)
+    if "junk" not in data:
+        raise InvalidOutput("junk check: missing 'junk'")
+    junk = _bool("junk", data["junk"])
+    reason = clean_line(data.get("reason"), 200)
+    if junk and not reason:
+        raise InvalidOutput("junk check: a junk verdict needs a reason")
+    return junk, reason or "not junk"
+
+
+def safe_url(url: Any) -> str | None:
+    if not isinstance(url, str):
+        return None
+    u = url.strip()
+    if not u.lower().startswith(("https://", "http://")) or len(u) > 2000:
+        return None
+    if any(c.isspace() for c in u) or _CONTROL.search(u) or any(c in u for c in "<>\"'`"):
+        return None
+    return u
+
+
+def _norm_url(u: str) -> str:
+    return u.rstrip("/").split("#", 1)[0].lower()
+
+
+def validate_verify(raw: Any, found_urls: list[str] | tuple[str, ...] | set[str]) -> dict[str, Any]:
+    """Clean verify output. Sources are kept only if a web search actually returned them."""
+    data = parse_json_object(raw)
+    missing = [f for f in (*VERIFY_FIELDS, "difficulty") if f not in data]
+    if missing:
+        raise InvalidOutput(f"verify: missing fields: {', '.join(missing)}")
+    out: dict[str, Any] = {f: clamp_score(f, data[f]) for f in VERIFY_FIELDS}
+    out["difficulty"] = choice("difficulty", data.get("difficulty"), DIFFICULTY)
+    pr = data.get("prize_reality", "unclear")
+    out["prize_reality"] = pr if pr in PRIZE_REALITY else "unclear"
+    out["prior_art"] = clean_line(data.get("prior_art"))
+    out["summary"] = clean_line(data.get("summary"))
+    out["reasons"] = _reasons(data.get("reasons"), (*VERIFY_FIELDS, "difficulty"))
+    found = {_norm_url(u): u for u in (safe_url(x) for x in found_urls) if u}
+    kept: list[dict[str, str]] = []
+    dropped = 0
+    raw_sources = data.get("sources") or []
+    if not isinstance(raw_sources, list):
+        raw_sources = []
+    for s in raw_sources[:30]:
+        url = safe_url(s.get("url")) if isinstance(s, dict) else None
+        if url and _norm_url(url) in found:
+            if all(k["url"] != url for k in kept):
+                kept.append({"url": url, "supports": clean_line(s.get("supports"), 200)})
+        else:
+            dropped += 1
+    out["sources"] = kept
+    out["unverified_sources_dropped"] = dropped
+    return out
