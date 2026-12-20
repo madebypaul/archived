@@ -1,0 +1,118 @@
+"""Shared data contracts. Every module builds on these; change them only on purpose.
+
+Rule: identifiers (source_id, link) come ONLY from real source records.
+No LLM output is ever written into source_id or link.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+SOURCES = ("patents", "ciphers", "prizes", "skyplates")
+SOURCE_LABELS = {
+    "patents": "PATENT",
+    "ciphers": "CIPHER",
+    "prizes": "PRIZE",
+    "skyplates": "SKY PLATE",
+}
+
+# 0-100 sub-scores stored on every scorecard.
+SCORE_FIELDS = (
+    "solvable_now",  # did it die for lack of something we now have?
+    "proof",  # can a win be verified (bench test, readable plaintext, measured result)?
+    "payout",  # prize, bounty or market value
+    "ownable",  # patentable improvement, or a discovery you can name
+    "recognition",  # would a win get public credit?
+    "impact",  # tangible benefit (energy, water, cooling, food, waste, knowledge)
+    "crowded",  # how many others are already on it (HIGH = crowded = bad)
+)
+
+# Derived 0-100 fields the ranker also uses (computed, never stored by the LLM):
+#   uncrowded = 100 - crowded
+#   cheapness = from cost_usd: 0 -> 100, $1,000 -> ~50, $10,000+ -> ~0 (log scale)
+RANK_FIELDS = (
+    "solvable_now",
+    "proof",
+    "payout",
+    "ownable",
+    "recognition",
+    "impact",
+    "uncrowded",
+    "cheapness",
+)
+
+# "rank by" options. Weights = BASE + sum of BOOSTS of every selected option.
+# score = round(sum(w[f] * v[f]) / sum(w[f])) over RANK_FIELDS.
+BASE_WEIGHTS = {f: 1.0 for f in RANK_FIELDS}
+RANK_BOOSTS: dict[str, dict[str, float]] = {
+    "overall": {},
+    "money": {"payout": 1.0},
+    "patent": {"ownable": 1.0},  # + projects flagged obvious_combination get ownable halved
+    "recognition": {"recognition": 1.0, "proof": 0.5},
+    "cheapest": {"cheapness": 1.0},
+    "impact": {"impact": 1.0},
+}
+RANK_OPTIONS = tuple(RANK_BOOSTS)
+
+DIFFICULTY = ("easy", "medium", "hard", "extreme")
+# easy    = a weekend, known methods
+# medium  = 1-4 weeks, some new skills
+# hard    = months, expert knowledge or equipment
+# extreme = experts have tried and failed; a long shot
+
+PAYOFF = ("patent?", "prize", "name it", "build")
+
+WHY_DIED = (
+    "MISSING_ENABLER",  # sensing, control, simulation, materials, fabrication, compute
+    "INPUT_PRICE_CHANGED",  # e.g. cheap PV, cheap off-peak power
+    "MARKET_OR_REGULATION",
+    "PHYSICS_LIMITED",
+    "UNKNOWN",
+)
+
+STATUSES = ("new", "starred", "skipped", "working", "solved", "dead")
+HIDDEN_STATUSES = ("skipped", "dead")  # sink off the board, stay in the database
+
+STAGES = ("code", "ollama", "llm", "verified")
+
+
+@dataclass
+class RawRecord:
+    """One candidate pulled from a real source. Never invented."""
+
+    source: str  # one of SOURCES
+    source_id: str  # stable id from the source itself, e.g. "US-1781541-A"
+    title: str
+    year: int | None  # patent: grant year; cipher: year written; plate: year taken; prize: year first posed
+    link: str  # URL of the real source record, built only from stored ids
+    excerpt: str = ""  # the text the scorer reads (OCR excerpt, description...)
+    category: str | None = None  # source-specific category, e.g. "cooling"
+    extra: dict[str, Any] = field(default_factory=dict)  # JSON-serializable raw fields
+
+
+@dataclass
+class ScoreCard:
+    """One scoring pass for one project. Old cards are kept; the newest wins."""
+
+    project_id: int
+    solvable_now: int
+    proof: int
+    payout: int
+    ownable: int
+    recognition: int
+    impact: int
+    crowded: int
+    cost_usd: int | None  # cheapest first test + build estimate, USD
+    difficulty: str  # one of DIFFICULTY
+    payoff: str  # one of PAYOFF
+    why_it_died: str  # one of WHY_DIED
+    what_changed: str  # concrete modern enabler, one line
+    why_line: str  # the one-line WHY shown on the board
+    first_test: str  # cheapest simulation / bench check
+    physics_risk: str  # one line
+    obvious_combination: bool = False  # "old device + sensors/AI" with no specific mechanism
+    evidence: dict[str, Any] = field(default_factory=dict)  # per-field reasons + code signals + verify sources
+    model: str = ""  # e.g. "claude-haiku-5-5", "code", "claude-sonnet-5-5"
+    prompt_version: str = ""
+    stage: str = "llm"  # one of STAGES
