@@ -28,7 +28,7 @@ archived = "archived.cli:main"
 include = ["archived*"]
 
 [tool.setuptools.package-data]
-archived = ["web/*.html", "sources/data/*.json"]
+archived = ["web/*.html", "web/*.ico", "sources/data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
