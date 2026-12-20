@@ -834,7 +834,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       });
       const titles = () => page.$$eval("#rows .r", els => els.map(e => e.querySelector(".t").textContent));
       const text = sel => page.textContent(sel);
-      const vis = sel => page.innerText(sel);
+      const frame = async () => (await page.isVisible("#reset")) ? page.getAttribute("#reset", "title") : "nothing set";
       const out = {};
       await page.goto(url);
       await page.waitForSelector(".r.one");
@@ -842,7 +842,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.rows = await titles();
       out.next = await text(".r.one .tag");
       out.counts = await text("#counts");
-      out.frame = await vis(".ctl .stat");
+      out.frame = await frame();
       out.hrefs = await page.$$eval("#rows .r", els => els.map(e => [e.tagName, e.getAttribute("href"), e.dataset.id]));
       out.rowSrc = await page.$$eval("#rows .r .src", els => els.map(e => [e.textContent, e.title]));
       out.pwned = await page.evaluate(() => window.__pwned === 1 || document.querySelectorAll("#rows img, #rows script, #rows b").length > 0);
@@ -900,31 +900,28 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.click("#b-rare");
       out.moreOpen = await page.isVisible("#g-rank");
 
-      // rank by money: instant re-rank in the browser; the hint goes, the frame counts it
-      out.hintBefore = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);
-      await page.click("#g-rank .ck:has-text('money')");
+      // sort by money: instant re-rank in the browser; reset counts it
+      await page.selectOption("#f-rank", "money");
       out.moneyRows = await titles();
-      out.hintAfter = await page.$eval("#h-rank", e => getComputedStyle(e).visibility);  // the line stays
-      out.frameMoney = await vis(".ctl .stat");
+      out.frameMoney = await frame();
 
       // "/" focuses search, typing filters, esc clears it
       await page.keyboard.press("/");
       out.focused = await page.evaluate(() => document.activeElement.id);
       await page.keyboard.type("night");
       out.searchRows = (await titles()).length;
-      out.searchHas = await page.$eval("#k-q", e => e.classList.contains("on"));
+      out.searchHas = (await frame()) === "2 set · clear them all";
       await page.keyboard.press("Escape");
       out.afterEsc = [await page.inputValue("#q"), (await titles()).length,
                       await page.evaluate(() => document.activeElement === document.body)];
 
-      // the boxes start ticked; one source: the category row shows; every source ticked = no source filter
-      await page.click(".ctl [data-all='src']");
-      out.noSources = [await page.$$eval(".ctl [data-g='src'] .ck input:checked", els => els.length), (await titles()).length];
-      await page.click(".ctl [data-g='src'] .ck:has-text('patents')");
+      // no topic picked = every topic; one topic: the category select shows; "all" clears the picks
+      await page.click(".ctl [data-g='src'] .chip:has-text('patents')");
       out.catVisible = await page.isVisible("#f-cat");
       out.patentRows = await page.$$eval("#rows .r .src", els => els.map(e => e.textContent.split(" · ")[0]));
-      await page.click(".ctl [data-all='src']");
-      out.allSources = [await page.$$eval(".ctl [data-g='src'] .ck input:checked", els => els.length), (await titles()).length];
+      out.onePick = [await page.$$eval(".ctl [data-g='src'] .chip input:checked:not([value='*'])", els => els.length), await page.isChecked(".ctl [data-g='src'] .chip input[value='*']")];
+      await page.click(".ctl [data-g='src'] .chip:has(input[value='*'])");
+      out.allSources = [await page.$$eval(".ctl [data-g='src'] .chip input:checked:not([value='*'])", els => els.length), await page.isChecked(".ctl [data-g='src'] .chip input[value='*']"), (await titles()).length];
       out.catHidden = !(await page.isVisible("#f-cat"));
 
       // years: raw while editing, the board's notation at rest; esc = undo
@@ -939,7 +936,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.keyboard.type("1990");
       await page.keyboard.press("Escape");
       out.yearUndo = await page.inputValue("#y-from");
-      out.frameYear = await vis(".ctl .stat");
+      out.frameYear = await frame();
 
       // budget: max typed -> the board is fetched with budget_max (min stays out of the query)
       const before = boardReqs.length;
@@ -967,8 +964,8 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       // reset clears the frame (budget too) and keeps the search
       await page.fill("#q", "fake");
       await page.click("#reset");
-      out.afterReset = [await vis(".ctl .stat"), await page.inputValue("#q"), await page.inputValue("#b-max"),
-                        await page.$$eval(".ctl .ck input:checked", els => els.length)];
+      out.afterReset = [await frame(), await page.inputValue("#q"), await page.inputValue("#b-max"),
+                        await page.$$eval(".ctl input:checked", els => els.length)];
       await page.fill("#q", "");
       await page.waitForTimeout(350);
       const mark2 = boardReqs.length;
@@ -997,7 +994,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
 
       // whole-row click (on the PAYOFF cell, nowhere near the title) opens the project page
       await page.setViewportSize({ width: 1320, height: 420 });
-      await page.click("#g-rank .ck:has-text('impact')");
+      await page.selectOption("#f-rank", "impact");
       await page.evaluate(() => window.scrollTo(0, 260));
       const scrolled = await page.evaluate(() => window.scrollY);
       const second = await page.$eval("#rows .r:nth-child(2)", e => [e.dataset.id, e.querySelector(".t").textContent]);
@@ -1008,7 +1005,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.click("#detail .back a");
       await page.waitForSelector("#board:not([hidden])");
       out.back = {hash: await page.evaluate(() => location.hash), scroll: await page.evaluate(() => window.scrollY), want: scrolled,
-                  impactOn: await page.isChecked("#g-rank .ck:has-text('impact') input"),
+                  impactOn: (await page.inputValue("#f-rank")) === "impact",
                   focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
       // a reload on the project page keeps the way back to the same spot (sessionStorage)
       await page.evaluate(() => window.scrollTo(0, 260));
@@ -1021,7 +1018,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.reloadBack = {scroll: await page.evaluate(() => window.scrollY), want: scrolled, id: second[0],
                         focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
       await page.setViewportSize({ width: 1320, height: 1000 });
-      await page.click("#g-rank .ck:has-text('impact')");
+      await page.selectOption("#f-rank", "");
       // Enter on a focused row opens it; Esc comes back
       await page.focus("#rows .r:nth-child(3)");
       const third = await page.$eval("#rows .r:nth-child(3) .t", e => e.textContent);
@@ -1102,7 +1099,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       // star the NEXT row from its project page + a note, then reload: status and filters persist
       await page.evaluate(() => { location.hash = "#/"; });
       await page.waitForSelector("#board:not([hidden])");
-      await page.click("#g-rank .ck:has-text('money')");
+      await page.selectOption("#f-rank", "money");
       const top = await page.$eval(".r.one", e => e.dataset.id);
       await page.click(".r.one");
       await page.waitForSelector("#d-title");
@@ -1123,7 +1120,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.click("#detail .back a");
       await page.waitForSelector("#board:not([hidden]) .r.one");
       out.backAfterReload = await page.evaluate(() => location.hash);
-      out.moneyStillOn = await page.isChecked("#g-rank .ck:has-text('money') input");
+      out.moneyStillOn = (await page.inputValue("#f-rank")) === "money";
       const board = await page.evaluate(() => fetch("/api/board").then(r => r.json()));
       out.starred = board.filter(r => r.starred === true).map(r => [String(r.id), r.note, r.status]);
       out.top = top;
@@ -1149,13 +1146,13 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
 
       // starred only: a checkbox in the filter, counted in "N set", kept across a reload
       await page.click("#k-star");
-      out.starOnly = {rows: await titles(), frame: await vis(".ctl .stat"), checked: await page.isChecked("#f-star"),
+      out.starOnly = {rows: await titles(), frame: await frame(), checked: await page.isChecked("#f-star"),
                       count: await text("#cnt")};
       await page.reload();
       await page.waitForSelector("#rows .r");
       out.starOnlyReload = {rows: await titles(), checked: await page.isChecked("#f-star")};
       await page.click("#k-star");
-      out.starOnlyOff = [(await titles()).length, await vis(".ctl .stat")];
+      out.starOnlyOff = [(await titles()).length, await frame()];
 
       // NEXT never goes to a solved row: the first open row takes it
       const topBefore = await page.$eval(".r.one", e => e.dataset.id);
@@ -1173,7 +1170,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.nextBack = [await page.$eval(".r.one", e => e.dataset.id), topBefore];
       out.scoreTitle = [await page.getAttribute(".hdr span:nth-child(2)", "title"), await page.getAttribute("#q", "aria-label")];
 
-      // "only the hunt" is on by default: a dull row is counted, not listed, until "show them"
+      // "hunt only" is on by default: a dull row is counted, not listed, until the switch is off
       await page.route("**/api/board*", async route => {
         const response = await route.fetch(), rows = await response.json();
         rows.push({ ...rows[0], id: 99, title: "Fake dull row", starred: false, status: "new", crowded: 99 });
@@ -1182,10 +1179,10 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.reload();
       await page.waitForSelector(".r.one");
       const hunt = async () => ({on: await page.isChecked("#f-hunt"), rows: (await titles()).length, dull: (await titles()).includes("Fake dull row"),
-                                 line: await page.isVisible("#hid"), frame: await vis(".ctl .stat")});
+                                 line: await page.isVisible("#hid"), frame: await frame()});
       out.huntOn = await hunt();
       out.huntHid = await text("#hid-n");
-      await page.click("#past");
+      await page.click("#k-hunt");
       out.huntOff = await hunt();
       await page.click("#k-hunt");
       await page.unroute("**/api/board*");
@@ -1203,8 +1200,8 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.waitForSelector("#board:not([hidden]) .r.one");
       out.notFoundBack = await page.evaluate(() => location.hash);
 
-      // the screenshot: rank by money + recognition, like the mockup
-      await page.click("#g-rank .ck:has-text('recognition')");
+      // the screenshot: sorted by recognition
+      await page.selectOption("#f-rank", "recognition");
       await page.mouse.move(0, 0);
       await page.screenshot({ path: shot, fullPage: true });
 
@@ -1364,8 +1361,8 @@ def test_page_renders_in_chromium(ui):
     assert ui["afterEsc"] == ["", 8, True]  # esc clears the search and leaves the field
     assert ui["catVisible"] and ui["catHidden"]
     assert set(ui["patentRows"]) == {"patent"}
-    assert ui["noSources"] == [0, 0]  # an unticked box is off the list
-    assert ui["allSources"] == [len(SOURCES), 8]  # every source ticked = no source filter: same rows
+    assert ui["onePick"] == [1, False]  # one topic picked, "all" off
+    assert ui["allSources"] == [0, True, len(ui["rows"])]  # "all" = no topic filter: same rows
     # an approximate year reads "~1834", the source's own wording on hover
     assert ["cipher · ~1834", "c. 1834 (approximate; the source says: 1830s)"] in ui["rowSrc"]
     assert ui["moneyStillOn"]
@@ -1377,20 +1374,19 @@ def test_page_renders_in_chromium(ui):
 
 
 def test_filter_frame_counts_keyboard_and_fields(ui):
-    assert ui["frame"] == "nothing set" and ui["frameMoney"] == "1 set · reset"
-    assert ui["hintBefore"] == "visible" and ui["hintAfter"] == "visible"
+    assert ui["frame"] == "nothing set" and ui["frameMoney"] == "1 set · clear it"
     assert ui["yearEditing"] == "-500" and ui["yearShown"] == "500BC" and ui["yearUndo"] == "500BC"
     assert ui["help"] == "500 BC or later"
-    assert ui["frameYear"] == "2 set · reset"  # every source ticked counts as no filter
+    assert ui["frameYear"] == "2 set · clear them all"  # no topic picked counts as no filter
     assert ui["moreClosed"] is True and ui["moreOpen"] is True
-    # reset clears the whole frame: rank, budget and the search; every source, every level and the hunt are ticked
-    assert ui["afterReset"] == ["nothing set", "", "", len(SOURCES) + len(DIFFICULTY) + 1]
+    # reset clears the whole frame: sort, budget and the search; "all" topics, "any" level and the hunt are on
+    assert ui["afterReset"] == ["nothing set", "", "", 3]
 
 
 def test_only_the_hunt_is_listed_until_asked(ui):
-    assert ui["huntOn"] == {"on": True, "rows": 8, "dull": False, "line": True, "frame": "1 set · reset"}
+    assert ui["huntOn"] == {"on": True, "rows": 8, "dull": False, "line": True, "frame": "1 set · clear it"}
     assert ui["huntHid"] == "1 hidden by the hunt"
-    assert ui["huntOff"] == {"on": False, "rows": 9, "dull": True, "line": False, "frame": "2 set · reset"}
+    assert ui["huntOff"] == {"on": False, "rows": 9, "dull": True, "line": False, "frame": "2 set · clear them all"}
 
 
 def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
@@ -1569,9 +1565,9 @@ def test_project_page_has_a_star_next_to_the_title(ui):
 def test_starred_only_view(ui):
     only = ui["starOnly"]
     assert only["checked"] and only["rows"] == [r["title"] for r in ui["rows_py"] if str(r["id"]) == ui["top"]]
-    assert only["frame"] == "2 set · reset" and only["count"] == "1 of 8 match"
+    assert only["frame"] == "2 set · clear them all" and only["count"] == "1 of 8 match"
     assert ui["starOnlyReload"] == {"rows": only["rows"], "checked": True}  # persists like the other filters
-    assert ui["starOnlyOff"] == [8, "1 set · reset"]
+    assert ui["starOnlyOff"] == [8, "1 set · clear it"]
 
 
 def test_next_tag_skips_a_solved_row(ui):
