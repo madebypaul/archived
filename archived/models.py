@@ -17,7 +17,7 @@ SOURCE_LABELS = {
     "ciphers": "CIPHER",
     "prizes": "PRIZE",
     "physics": "PHYSICS",
-    "medicine": "MEDICINE",
+    "medicine": "MEDICAL",  # the stored key stays "medicine", so records already loaded keep working
     "skyplates": "SKY PLATE",
 }
 

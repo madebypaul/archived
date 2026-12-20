@@ -69,14 +69,14 @@ low one turns out great, that is the signal to adjust. Every tune goes through
 | ciphers | Wikipedia lists + the DECODE database | first to read it: recognition, sometimes a prize |
 | prizes | the Erdős problems database + a hand-verified seed: Clay, Collatz, EFF primes, XPRIZE, Discovered Materials, Hutter, ARC-AGI-3, Vesuvius Challenge | prize money and recognition |
 | physics | Wikipedia's categories of open problems and unexplained lights, sounds and weather | a repeatable measurement, a published result |
-| medicine | Wikipedia's categories of illnesses of unknown cause, old outbreaks and abandoned drugs | a documented answer from records or open data (desk research only) |
+| medical | a picked list of major diseases (cancers, brain, infections, immune system), and Wikipedia's categories of illnesses of unknown cause, old outbreaks and abandoned drugs | a documented answer from records or open data (desk research only) |
 | sky plates (off unless ticked) | DASCH plates + published candidate lists (Tang 2012) | confirm a variable star, get it named |
 
 ## Where it stands (December 2026)
 
 - v1 is built and on `main` (PRs #1 to #3): the leaderboard UI, the filter, the project
   page, the star, the scoring pipeline, 4 sources, prizes beyond math, and the logo. Since then:
-  physics and medicine, the history view, backup and export.
+  physics and medical, the history view, backup and export.
 - The patents file holds about 480k patents. The code filter keeps about 15k, and only a few
   dozen have been scored so far.
 - **Scores are low across the board** (the best are in the 20s out of 100). That is honest:

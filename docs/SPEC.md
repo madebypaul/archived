@@ -355,9 +355,9 @@ with the exact setup step.
 - **prizes**: open cash prizes for old, still-unsolved problems (e.g.
   erdosproblems.com lists problems with prize amounts and years). Respect each
   site's terms. Code signals: prize_usd, year_posed, has_wikipedia.
-- **physics**, **medicine**: articles in fixed Wikipedia categories (`sources/wikitopics.py`), with the
+- **physics**, **medical** (stored as `medicine`): articles in fixed Wikipedia categories (`sources/wikitopics.py`), with the
   sentence that says why the question is open. Years are read from the article or its categories, else
-  unknown. Medicine is desk research on published data only: nothing that needs testing on people.
+  unknown. Medical also has `picks`, major diseases named one by one; each is queued once. It is desk research on published data only: nothing that needs testing on people.
 - **skyplates** (fetched only when named, on the board only when ticked): Harvard DASCH (century of scanned plates). v1 is catalog-level only:
   whatever machine-readable candidate lists DASCH or its papers publish (no image
   processing). If nothing is reachable without keys, ship `import_file` + a verified

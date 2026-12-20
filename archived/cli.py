@@ -228,7 +228,7 @@ def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None
                    help="comma list of: overall, money, patent, recognition, cheapest, impact")
     if with_source:
         p.add_argument("--source", action="append", default=None, metavar="S",
-                       help="patents, ciphers, prizes, physics, medicine, skyplates (comma list or repeat)")
+                       help="patents, ciphers, prizes, physics, medical, skyplates (comma list or repeat)")
     p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
     p.add_argument("--difficulty", default=None, metavar="LEVELS",
                    help="comma list of: easy, medium, hard, extreme")

@@ -1,7 +1,7 @@
 # archived: project rules
 
 archived (archived.dev) is a private, local leaderboard of old problems that modern
-cheap tools may now solve: expired patents, unsolved ciphers, open prizes, physics, medicine, sky plates.
+cheap tools may now solve: expired patents, unsolved ciphers, open prizes, physics, medical, sky plates.
 It finds, scores, ranks and tracks. **It never solves anything.** Solving happens later, in a
 separate session started from a SOLVE brief (`archived brief ID`).
 

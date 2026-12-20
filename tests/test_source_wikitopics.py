@@ -1,4 +1,4 @@
-"""Tests for the physics and medicine sources. Made-up pages only: no network (httpx.MockTransport)."""
+"""Tests for the physics and medical sources. Made-up pages only: no network (httpx.MockTransport)."""
 
 from __future__ import annotations
 
@@ -40,7 +40,8 @@ class FakeWiki:
             return httpx.Response(200, json={"query": {"categorymembers": [{"title": t} for t in titles]}})
         wanted = q["titles"].split("|")
         return httpx.Response(200, json={"query": {"pages": [
-            {"title": t, "fullurl": f"https://en.wikipedia.org/wiki/{t.replace(' ', '_')}", **PAGES[t]} for t in wanted]}})
+            {"title": t, "fullurl": f"https://en.wikipedia.org/wiki/{t.replace(' ', '_')}", 
+             **PAGES.get(t, {"missing": True})} for t in wanted]}})
 
 
 def make(cls, handler, **kw):
@@ -67,6 +68,49 @@ def test_fetch_reads_each_page_once_and_says_who_is_asking(cls):
     n = len(web.calls)
     again, _ = src.fetch(50, state)
     assert again == [] and len(web.calls) == n  # nothing new until the list is due again
+
+
+class PickedWiki(FakeWiki):
+    """Every picked page exists; its id is its place in the list."""
+    titles = [t for _, ts in MedicineSource.picks for t in ts]
+
+    def __call__(self, request):
+        if request.url.params.get("list") or self.down:
+            return super().__call__(request)
+        self.calls.append(request)
+        return httpx.Response(200, json={"query": {"pages": [
+            {"title": t, "pageid": 100 + self.titles.index(t), "extract": f"{t} is a disease.",
+             "categories": [{"title": "Category:COVID-19 pandemic"}]} for t in request.url.params["titles"].split("|")]}})
+
+
+def test_picked_diseases_reach_a_database_that_already_read_its_categories():
+    web = PickedWiki()
+    src = make(MedicineSource, web)
+    done = {"listed_on": "2026-12-20", "queue": [], "seen": ["enwiki:101"]}  # the second pick is loaded: it is refreshed
+    recs, state = src.fetch(200, done)
+    assert [r.title for r in recs] == web.titles
+    assert not any(c.url.params.get("list") for c in web.calls)  # the categories are not read again
+    assert {r.category for r in recs} == {c for c, _ in src.picks} <= set(src.categories)
+    assert recs[0].category == "unknown cause"  # a pandemic category does not turn a picked page into an old outbreak
+    assert recs[0].extra["found_via"] == "picked page" and src.prefilter(recs[0]) == (
+        True, "a major unsolved problem, picked by name")
+    n = len(web.calls)
+    assert src.fetch(200, state)[0] == [] and len(web.calls) == n
+
+
+def test_picks_wait_in_the_queue_when_the_network_fails():
+    done = {"listed_on": "2026-12-20", "queue": [], "seen": []}
+    _, state = make(MedicineSource, PickedWiki(down=True)).fetch(5, done)
+    recs, _ = make(MedicineSource, PickedWiki()).fetch(200, state)
+    assert [r.title for r in recs] == PickedWiki.titles and len(set(PickedWiki.titles)) == len(PickedWiki.titles)
+
+
+def test_people_see_medical_and_both_names_filter():
+    from archived import ranking
+    from archived.models import SOURCE_LABELS
+
+    assert SOURCE_LABELS["medicine"] == "MEDICAL"
+    assert ranking._SOURCE_ALIASES["medical"] == "medicine"
 
 
 def test_prefilter_keeps_the_question_and_drops_the_rest():
@@ -96,6 +140,12 @@ def test_offline_uses_the_verified_seed_then_says_it_is_used_up(cls):
     ("A 1957 case. It was reported in 1996 again.", (None, False)),  # a later report is not the first
     ("It struck the town in 2022.", (None, False)),
     ("No date here.", (None, False)),
+    ("Descriptions date back to at least 1824. It was first described by A. Person, who in 1874 named it.", (1824, False)),
+    ("It was originally developed by A. Maker, but dropped in 2000.", (None, False)),
+    ("It gave the first description of a later finding in 1911.", (None, False)),
+    ("It was first described by A. Person, who in 1874 named it.", (None, False)),
+    ("The earliest known description was in 1841 by a doctor. Support groups began forming in the late 1960s.", (1841, False)),
+    ("Ro4-1539 was developed in the 1950s.", (1950, True)),
 ])
 def test_first_year_only_when_the_page_says_first(text, want):
     assert T.first_year("Odd glow", text, [], 2026)[:2] == want

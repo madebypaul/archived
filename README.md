@@ -1,8 +1,8 @@
 # archived
 
 A private, local index of old problems that modern tools may now solve: expired
-patents, unsolved historical ciphers, open prize problems, unexplained physics, medicine's
-unanswered questions and a century of sky plates.
+patents, unsolved historical ciphers, open prize problems, unexplained physics, open medical
+questions and a century of sky plates.
 
 - It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
 - It **does not solve** anything. Solving happens separately, started from a SOLVE
@@ -155,8 +155,8 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
                              [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
 ```
 
-- `--source` takes `patents`, `ciphers`, `prizes`, `physics`, `medicine`, `skyplates` (or
-  `sky plates`). On `top`/`verify` it can repeat or be a comma list. Without it, `find-more`
+- `--source` takes `patents`, `ciphers`, `prizes`, `physics`, `medical`, `skyplates` (or
+  `sky plates`). The medical source is stored as `medicine`; both names work. On `top`/`verify` it can repeat or be a comma list. Without it, `find-more`
   splits `--limit` across all sources but sky plates and skips the unreachable ones. Sky plates
   come only when named, and the board shows them only when ticked.
 - `--rank-by`: `overall`, `money`, `patent`, `recognition`, `cheapest`, `impact` (any mix).
@@ -307,7 +307,7 @@ That one grid makes the tab icon (inlined in `web/index.html`) and `archived/web
 | ciphers | works: Wikipedia (MediaWiki API: List of ciphertexts, two "undeciphered" categories, Undeciphered writing systems) + the DECODE database (de-crypt.org, 800 non-decrypted ciphers). Rows the list marks Solved are skipped before they count toward `--limit`; a page naming no cipher, code or script is dropped. Slow on purpose (6.5 s between Wikipedia calls; 429s happen). | no | 26-entry verified seed (`ciphers_seed.json`); `fetch` falls back to it when offline |
 | prizes | works: the Erdős problems database (teorth/erdosproblems `problems.yaml` on raw.githubusercontent.com) + formal-conjectures Lean files for statements and years. erdosproblems.com itself is not scraped (its robots.txt blocks AI agents). | no | 19-entry verified seed (`prizes_seed.json`: Clay problems, Collatz prize, EFF prime awards, XPRIZE Healthspan and Quantum Applications, Discovered Materials, Hutter Prize, ARC-AGI-3, Vesuvius Challenge); `import` YAML/JSON/JSONL/CSV/Parquet |
 | physics | works: Wikipedia categories (unsolved problems in physics and astronomy, ghost lights, unidentified sounds, anomalous weather). Pages about people, places, instruments and solved cases are dropped. | no | 17-entry verified seed (`physics_seed.json`); `fetch` falls back to it when offline |
-| medicine | works: Wikipedia categories (illnesses and syndromes of unknown cause, unsolved problems in biology and neuroscience, abandoned drugs). Desk research only, not medical advice: anything that would need testing on people is scored as out of reach. | no | 13-entry verified seed (`medicine_seed.json`); `fetch` falls back to it when offline |
+| medical | works: a picked list of major diseases without a reliable cure (cancers, brain, infections, immune system, ME/CFS), plus Wikipedia categories (illnesses and syndromes of unknown cause, unsolved problems in biology and neuroscience, abandoned drugs). Desk research only, not medical advice: anything that would need testing on people is scored as out of reach. | no | 13-entry verified seed (`medicine_seed.json`); `fetch` falls back to it when offline |
 | skyplates | partial: DASCH publishes no candidate list. `fetch` emits the verified seed and enriches each entry live from the keyless DASCH DR7 API (APASS match + lightcurve summary). After 15 entries it has nothing new. | no (optional `DASCHLAB_API_KEY` for higher rate limits) | 15-entry verified seed (Tang 2012 thesis tables + arXiv:1601.03256); `import` CSV/VizieR TSV/JSON/JSONL/Parquet for lists you download |
 
 ## Known limits

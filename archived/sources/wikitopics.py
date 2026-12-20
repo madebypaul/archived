@@ -1,4 +1,4 @@
-"""Shared base for sources fed by Wikipedia topic categories (physics, medicine).
+"""Shared base for sources fed by Wikipedia topic categories (physics, medical).
 
 Real data only: titles, links, page ids and text come from the MediaWiki API. Nothing is
 invented; a page without a stated year keeps ``year = None``.
@@ -6,6 +6,9 @@ invented; a page without a stated year keeps ``year = None``.
 How a fetch works
 - The listed categories are read once (and again after ``WIKI_REFRESH_DAYS``) into a queue
   kept in the source state, in the order the subclass gives them.
+- Pages the subclass picks by name go to the front of that queue, each one once. A page added
+  to the picks later is read on the next run, without waiting for the categories to be due.
+  A picked page that is already loaded is read again, so its row gets our category for it.
 - Each run takes pages off the queue, 20 per request, and reads their intro.
 - Requests are sequential with the same polite pacing as the cipher source
   (``ARCHIVED_WIKI_MIN_INTERVAL``, default 6.5 s) and send only a generic User-Agent.
@@ -49,6 +52,7 @@ DATA_DIR = Path(__file__).with_name("data")
 WIKI_HOST = "en.wikipedia.org"
 EXCERPT_CHARS = 700
 MAX_LIST_PAGES = 10  # follow-up requests per category (500 titles each)
+PICKED = "picked:"  # queue marker for a page chosen by name, followed by our category
 
 _LIST_TITLE = re.compile(r"^(?:Lists? of|Index of|Outline of|Timeline of|History of|Glossary of)\b", re.I)
 _OPEN = re.compile(
@@ -73,7 +77,12 @@ _Y = r"(1[0-9]\d{2}|20\d{2})"
 _FOUND = (r"(?:described|reported|observed|discovered|detected|identified|recorded|noticed|noted|documented|"
           r"proposed|recogni[sz]ed|studied|patented|synthesi[sz]ed|developed|investigated|seen|heard|named)")
 _WHEN = rf"\b(?:in|on|since)\b[^.;\d]{{0,20}}(?:\d{{1,2}},? (?:[A-Z][a-z]+ )?)?{_Y}(?!\d|s\b)"
-_FIRST_FOUND = re.compile(rf"\b(?:first|originally|initially)\b[^.;\d]{{0,40}}?\b{_FOUND}\b[^.;\d]{{0,80}}?{_WHEN}", re.I)
+_EARLIEST = re.compile(
+    rf"\b(?:earliest|oldest) (?:known |recorded |written |documented |clear )*(?:descriptions?|accounts?|reports?|records?|cases?)\b"
+    rf"[^.;\d]{{0,60}}?{_WHEN}|\bdat(?:es?|ing) back to (?:at least |about |around )?{_Y}(?!\d|s\b)", re.I)
+# not "first described by X, who in 1874 named it" or "originally developed by X, but dropped in 2000"
+_FIRST_FOUND = re.compile(
+    rf"\b(?:first|originally|initially)\b[^.;\d]{{0,40}}?\b{_FOUND}\b(?:(?!\b(?:who|but)\b)[^.;\d]){{0,80}}?{_WHEN}", re.I)
 _WAS_FOUND = re.compile(rf"\b(?:was|were|been)\b[^.;\d]{{0,20}}?\b{_FOUND}\b[^.;\d]{{0,60}}?{_WHEN}", re.I)
 _ANY_YEAR = re.compile(rf"(?<![\d.,-]){_Y}(?![\d,]\d)")
 _DECADE_TEXT = re.compile(
@@ -99,10 +108,10 @@ def first_year(title: str, text: str, categories: Iterable[str], this_year: int)
     if m and ok(int(m.group(1) or m.group(2))):
         return int(m.group(1) or m.group(2)), False, clean_text(title, 80)
     t = clean_text(text)
-    for rx in (_FIRST_FOUND, _WAS_FOUND):
+    for rx in (_EARLIEST, _FIRST_FOUND, _WAS_FOUND):
         m = rx.search(t)
-        if m and ok(int(m.group(1))):
-            y = int(m.group(1))
+        if m and ok(int(m.group(m.lastindex))):
+            y = int(m.group(m.lastindex))
             # "was reported in 1905" is only a first date when the page names no earlier year
             if rx is _WAS_FOUND and any(int(e) < y for e in _ANY_YEAR.findall(t)):
                 continue
@@ -132,9 +141,11 @@ def open_sentence(text: str) -> str:
 
 
 class WikiTopicSource(Source):
-    """Subclasses set ``name``, ``topics`` (category title -> our category) and ``guidance``."""
+    """Subclasses set ``name``, ``topics`` (category title -> our category), ``guidance`` and,
+    if they want single pages too, ``picks`` (our category -> page titles)."""
 
     topics: tuple[tuple[str, str], ...] = ()
+    picks: tuple[tuple[str, tuple[str, ...]], ...] = ()
     guidance: tuple[str, ...] = ()
     payoff: str = "name it"
 
@@ -190,7 +201,8 @@ class WikiTopicSource(Source):
                     state["queue"] = self._list_titles(http)
                     state["listed_on"] = self._today().isoformat()
                     answered = True
-                queue = state.get("queue") or []
+                # in the state at once: a failed request must not lose the new picks
+                queue = state["queue"] = self._new_picks(state) + (state.get("queue") or [])
                 while queue and len(out) < limit:
                     batch = queue[: min(DETAIL_BATCH, limit - len(out))]
                     pages = self._details(http, [t for t, _ in batch])
@@ -198,7 +210,7 @@ class WikiTopicSource(Source):
                     del queue[: len(batch)]  # only after the batch was really read
                     for title, found_via in batch:
                         rec = self._record(pages.get(title), found_via)
-                        if rec is not None and rec.source_id not in seen:
+                        if rec is not None and (rec.source_id not in seen or found_via.startswith(PICKED)):
                             seen.add(rec.source_id)
                             out.append(rec)
                 state["queue"] = queue
@@ -229,6 +241,14 @@ class WikiTopicSource(Source):
             return (self._today() - date.fromisoformat(state["listed_on"])).days >= WIKI_REFRESH_DAYS
         except (KeyError, TypeError, ValueError):
             return True
+
+    def _new_picks(self, state: dict[str, Any]) -> list[list[str]]:
+        """Queue entries for the picked pages no earlier run has queued; marks them as queued."""
+        have = set(state.get("picked", []))
+        new = [[t, PICKED + cat] for cat, titles in self.picks for t in titles if t not in have]
+        if new:
+            state["picked"] = sorted(have | {t for t, _ in new})
+        return new
 
     def _list_titles(self, http: _Polite) -> list[list[str]]:
         """[[page title, Wikipedia category], ...] in topic order, each page once."""
@@ -270,7 +290,7 @@ class WikiTopicSource(Source):
         year, approx, year_text = first_year(title, extract, cats, self._today().year)
         extra: dict[str, Any] = {
             "origin_source": "wikipedia",
-            "found_via": f"Category:{found_via}",
+            "found_via": "picked page" if found_via.startswith(PICKED) else f"Category:{found_via}",
             "pageid": page["pageid"],
             "page_title": title,
             "wikipedia_url": url,
@@ -297,6 +317,8 @@ class WikiTopicSource(Source):
         )
 
     def category_for(self, found_via: str, title: str, cats: list[str]) -> str | None:
+        if found_via.startswith(PICKED):
+            return found_via.removeprefix(PICKED)
         return dict(self.topics).get(found_via)
 
     # ---- seed and import
@@ -376,6 +398,8 @@ class WikiTopicSource(Source):
             return False, "the page has no introduction to judge it by"
         if _SETTLED.search(text) and not _OPEN.search(text) and not x.get("open_text"):
             return False, "settled per source text"
+        if x.get("found_via") == "picked page":
+            return True, "a major unsolved problem, picked by name"
         return True, f"listed on Wikipedia under {str(x.get('found_via') or 'this topic').removeprefix('Category:')}"
 
     def code_signals(self, rec: RawRecord) -> dict[str, Any]:
