@@ -6,8 +6,10 @@ patents, unsolved historical ciphers, open prize problems, a century of sky plat
 - It **finds** candidates, **scores** them, **ranks** them and tracks what you did.
 - It **does not solve** anything. Solving happens in a normal Claude Code session,
   started from a SOLVE brief (`archived brief ID`).
-- Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference:
-  [docs/mockup.html](docs/mockup.html) (its rows are fake samples).
+- Full design and contracts: [docs/SPEC.md](docs/SPEC.md). UI reference: the approved
+  mockups [docs/mockup.html](docs/mockup.html) (board and filter) and
+  [docs/mockup-detail.html](docs/mockup-detail.html) (project page); their rows are fake
+  samples, and the SPEC's UI section wins where they differ.
 
 ## Privacy rule
 

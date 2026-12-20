@@ -635,11 +635,13 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
       const page = await context.newPage();
       const problems = [], boardReqs = [];
+      let weightReqs = 0;
       page.on("pageerror", e => problems.push("pageerror: " + e.message));
       page.on("console", m => { if (m.type() === "error") problems.push("console: " + m.text()); });
       page.on("request", r => {
         if (!r.url().startsWith(url)) problems.push("external request: " + r.url());
         if (r.url().includes("/api/board")) boardReqs.push(r.url().slice(origin.length));
+        if (r.url().endsWith("/api/weights")) weightReqs++;
       });
       const titles = () => page.$$eval("#rows .r", els => els.map(e => e.querySelector(".t").textContent));
       const text = sel => page.textContent(sel);
@@ -793,6 +795,24 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.waitForTimeout(150);
       out.reloadNoBudget = boardReqs.slice(mark2);
 
+      // budget input that is not a whole-dollar amount up to $99,999 is refused, never turned into another number
+      const mark3 = boardReqs.length;
+      await page.click("#b-max");
+      await page.keyboard.insertText("$250,000");
+      out.budgetBig = [await page.inputValue("#b-max"), await text("#help")];
+      await page.keyboard.type("2500.50");  // cents are dropped at the point, never joined to the dollars
+      out.budgetCents = await page.inputValue("#b-max");
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Control+A");
+      await page.evaluate(() => navigator.clipboard.writeText("$1,234.56"));
+      await page.keyboard.press("ControlOrMeta+V");
+      out.budgetPaste = await page.inputValue("#b-max");
+      await page.waitForTimeout(400);
+      await page.keyboard.press("Enter");
+      out.budgetBad = {reqs: boardReqs.slice(mark3), shown: await page.inputValue("#b-max")};
+      await page.click("#reset");
+      await page.evaluate(() => document.activeElement.blur());
+
       // whole-row click (on the PAYOFF cell, nowhere near the title) opens the project page
       await page.setViewportSize({ width: 1320, height: 420 });
       await page.click(".opts.rank .o:has-text('impact')");
@@ -808,6 +828,16 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.back = {hash: await page.evaluate(() => location.hash), scroll: await page.evaluate(() => window.scrollY), want: scrolled,
                   impactOn: await page.$eval(".opts.rank .o:has-text('impact')", b => b.classList.contains("on")),
                   focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
+      // a reload on the project page keeps the way back to the same spot (sessionStorage)
+      await page.evaluate(() => window.scrollTo(0, 260));
+      await page.click("#rows .r:nth-child(2) .pay");
+      await page.waitForSelector("#d-title");
+      await page.reload();
+      await page.waitForSelector("#d-title");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#board:not([hidden]) .r.one");
+      out.reloadBack = {scroll: await page.evaluate(() => window.scrollY), want: scrolled, id: second[0],
+                        focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : null)};
       await page.setViewportSize({ width: 1320, height: 1000 });
       await page.click(".opts.rank .o:has-text('impact')");
       // Enter on a focused row opens it; Esc comes back
@@ -819,6 +849,35 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.keyboard.press("Escape");
       await page.waitForSelector("#board:not([hidden])");
       out.escBack = await page.evaluate(() => location.hash);
+      await page.mouse.move(0, 0);
+      out.kbdBack = await page.evaluate(() => { const a = document.activeElement, t = a.querySelector && a.querySelector(".t");
+        return {id: a.dataset ? a.dataset.id : null, fv: a.matches(":focus-visible"), bg: getComputedStyle(a).backgroundColor,
+                underline: t ? getComputedStyle(t).textDecorationLine : null}; });
+      out.kbdWant = await page.$eval("#rows .r:nth-child(3)", e => e.dataset.id);
+      out.boxesKbd = await boxes();
+      // skip the focused project from its page: back on the board, focus goes to the row now in its place
+      const order = await page.$$eval("#rows .r", els => els.map(e => e.dataset.id));
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#d-title");
+      await page.focus("#detail .st button:has-text('skip')");
+      await page.keyboard.press("Enter");
+      await page.waitForSelector("#detail .st button.on:has-text('skip')");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("#board:not([hidden]) .r.one");
+      out.skipBack = {focused: await page.evaluate(() => document.activeElement.dataset ? document.activeElement.dataset.id : document.activeElement.tagName),
+                      skipped: order[2], want: order[3]};
+      await page.evaluate(id => { location.hash = "#/p/" + id; }, order[2]);  // put it back
+      await page.waitForSelector("#d-title");
+      await page.click("#detail .st button:has-text('new')");
+      await page.waitForSelector("#detail .st button.on:has-text('new')");
+      await page.evaluate(() => { location.hash = "#/"; });
+      await page.waitForSelector("#board:not([hidden]) .r.one");
+      // "clear search" removes itself: focus goes to the first row, not <body>
+      await page.fill("#q", "zzzz nothing");
+      await page.focus("#rows .empty button");
+      out.emptyButtons = await page.$$eval("#rows .empty button", els => els.map(e => e.textContent));
+      await page.keyboard.press("Enter");
+      out.clearSearchFocus = await page.evaluate(() => [document.activeElement.className, document.getElementById("q").value]);
 
       // the project page of the HTML-injection row: no summary, so WHAT IT IS is the excerpt
       await page.evaluate(id => { location.hash = "#/p/" + id; }, ids.inject);
@@ -830,6 +889,12 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
                 links: Array.from(document.querySelectorAll("#detail a")).map(a => a.href)};
       });
       out.pwned2 = await page.evaluate(() => window.__pwned === 1);
+      const evState = () => page.evaluate(() => { const ev = document.getElementById("d-ev"), tg = document.getElementById("ev-toggle");
+        return {hidden: ev.hidden, label: tg.textContent, expanded: tg.getAttribute("aria-expanded"), text: ev.innerText,
+                after: tg.closest(".evt").previousElementSibling.className}; });
+      out.evBefore = await evState();
+      await page.click("#ev-toggle");
+      out.evAfter = await evState();
       // a card with a plain summary shows it, and the excerpt only under SOURCE
       await page.evaluate(id => { location.hash = "#/p/" + id; }, ids.summary);
       await page.waitForSelector("#d-title");
@@ -837,6 +902,8 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       out.bars = await page.$$eval("#detail .bars .l", els => els.map(e => e.textContent));
       out.barValues = await page.$$eval("#detail .bars .v", els => els.map(e => e.textContent));
       out.meta = await text("#detail .meta");
+      out.fromGap = await page.evaluate(() => { const s = [...document.querySelectorAll("#detail section")].find(x => x.querySelector("h2").textContent === "source");
+        return getComputedStyle(s.querySelector(".from")).marginTop; });
 
       // copy text: the SOLVE brief's markdown goes to the clipboard, with a short confirmation
       out.actions = await page.$$eval("#detail .acts > *", els => els.map(e => [e.tagName, e.textContent, e.getAttribute("href")]));
@@ -870,7 +937,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       const board = await page.evaluate(() => fetch("/api/board").then(r => r.json()));
       out.starred = board.filter(r => r.status === "starred").map(r => [String(r.id), r.note]);
       out.top = top;
-      out.foot = await text("#job");
+      out.foot = await text("#star");
 
       // an unknown id: plain "not found", with the way back
       await page.evaluate(() => { location.hash = "#/p/987654"; });
@@ -887,6 +954,40 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent(r"""
       await page.click(".opts.rank .o:has-text('recognition')");
       await page.mouse.move(0, 0);
       await page.screenshot({ path: shot, fullPage: true });
+
+      // footer at 860: "N starred · export" stays whole next to FIND MORE, also under a job line;
+      // a double click on FIND MORE starts one job, polled by one chain, reloaded once
+      await page.setViewportSize({ width: 860, height: 1000 });
+      const footVis = () => page.evaluate(() => {
+        const b = document.querySelector("#star button"), r = b.getBoundingClientRect(), more = document.getElementById("more").getBoundingClientRect();
+        let L = r.left, R = r.right;
+        for (let p = b.parentElement; p && p !== document.body; p = p.parentElement) {
+          if (getComputedStyle(p).overflowX !== "visible") { const q = p.getBoundingClientRect(); L = Math.max(L, q.left); R = Math.min(R, q.right); }
+        }
+        return {text: b.textContent, visible: Math.round(R - L), width: Math.round(r.width), clipped: b.scrollWidth > b.clientWidth + 1,
+                beforeMore: r.right <= more.left, inJob: !!b.closest("#job"), job: document.getElementById("job").textContent};
+      });
+      let posts = 0, polls = 0;
+      const json = body => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      await page.route("**/api/find-more", async route => {
+        posts++;
+        await new Promise(res => setTimeout(res, 300));  // the second click lands while the POST is in flight
+        await route.fulfill(json({ id: "fakejob1", kind: "find_more", status: "running", progress: { fetched: 1 } }));
+      });
+      await page.route("**/api/jobs/fakejob1", route => {
+        polls++;
+        route.fulfill(json({ id: "fakejob1", kind: "find_more", status: polls >= 3 ? "done" : "running",
+                             progress: { fetched: polls }, result: { fetched: 5, new: 0 } }));
+      });
+      const weights0 = weightReqs;
+      await page.dblclick("#more");
+      await page.waitForFunction(() => /done/.test(document.getElementById("job").textContent));
+      await page.waitForTimeout(1500);
+      out.job = { posts, polls, reloads: weightReqs - weights0, line: await text("#job") };
+      out.footJob = await footVis();
+      await page.click("#star button");
+      await page.waitForFunction(() => /^wrote /.test(document.getElementById("job").textContent));
+      out.footExport = await footVis();
       out.problems = problems;
       await browser.close();
       process.stdout.write(JSON.stringify(out));
@@ -932,7 +1033,10 @@ def screenshot_rows(conn) -> dict:
                      evidence={"verify": {"sources": [{"url": "https://example.org/fake/source", "supports": "fake"},
                                                       "javascript:alert(1)"],
                                           "prior_art": "a model wrote https://example.org/fake/unverified"},
-                               "reasons": {"payout": "per https://example.org/fake/invented-reason"},
+                               "reasons": {"payout": "per https://example.org/fake/invented-reason",
+                                           "proof": "see https://example.org/FAKE/Source and https://example.org/fake/source/"},
+                               "call": {"duration_ms": 5020, "total_cost_usd": 0.001},
+                               "excerpt_source": "claims", "cpc_codes": [], "cpc_first": "", "nested": {"a": None, "b": {}},
                                "html": "<img src=x onerror=alert(1)>"},
                      solvable_now=10, proof=20, payout=60, ownable=10, recognition=30, impact=10, crowded=80)
     return {"inject": inject, "summary": fog}
@@ -1048,6 +1152,20 @@ def test_budget_fields_send_bounds_and_empty_sends_nothing(ui):
     assert ui["reloadNoBudget"] and all("budget" not in u for u in ui["reloadNoBudget"])
 
 
+def test_budget_fields_refuse_what_is_not_a_dollar_amount(ui):
+    # "$250,000" is over the $99,999 cap: refused (the field keeps "$"), the help line says why
+    big, help_line = ui["budgetBig"]
+    assert big == "$" and help_line.startswith("whole dollars, up to $99,999")
+    # typed "2500.50": the cents stop at the point and never join the dollars
+    assert ui["budgetCents"] == "$2500.5"
+    assert ui["budgetPaste"] == "$1234"  # a pasted "$1,234.56"
+    bad = ui["budgetBad"]
+    sent = [re.search(r"budget_max=([^&]*)", u).group(1) for u in bad["reqs"] if "budget_max=" in u]
+    assert "2500" in sent and sent[-1] == "1234", sent
+    assert not set(sent) & {"25000", "250000", "25005", "250050", "123456", "12345"}, sent
+    assert bad["shown"] == "$1,234"
+
+
 def test_rows_open_the_project_page_on_click_and_enter(ui):
     # every row is one real link to its project page (keyboard, screen reader, middle-click)
     assert ui["hrefs"] and all(tag == "A" and href == f"#/p/{pid}" for tag, href, pid in ui["hrefs"])
@@ -1060,6 +1178,18 @@ def test_rows_open_the_project_page_on_click_and_enter(ui):
     assert back["focused"] == click["want"][0]
     assert ui["enter"][0] == ui["enter"][1] and ui["escBack"] in ("", "#/")
     assert ui["backAfterReload"] == "#/"
+    # reloaded on the project page: Esc still returns to the same scroll spot and row
+    rb = ui["reloadBack"]
+    assert rb["want"] > 0 and abs(rb["scroll"] - rb["want"]) <= 1 and rb["focused"] == rb["id"]
+
+
+def test_focus_is_never_dropped_to_the_body(ui):
+    # the opened row was skipped (it leaves the board): focus goes to the row now in its place
+    sb = ui["skipBack"]
+    assert sb["focused"] == sb["want"] and sb["skipped"] != sb["want"]
+    # "clear search" removes itself with the empty state: focus goes to the first row
+    assert ui["emptyButtons"] == ["clear search"]
+    assert ui["clearSearchFocus"] == ["r one", ""]
 
 
 def test_no_box_around_any_row(ui):
@@ -1068,6 +1198,10 @@ def test_no_box_around_any_row(ui):
     hover = ui["hover"]  # hover: a faint background and the title underline, never a border
     assert hover["sides"] == ["0px", "0px", "0px"] and hover["outline"] == "none"
     assert hover["bg"] == "rgb(22, 22, 22)" and hover["underline"] == "underline"
+    # back from a project page by keyboard: the focused (opened) row gets the title underline, no tint
+    kb = ui["kbdBack"]
+    assert kb["id"] == ui["kbdWant"] and kb["fv"] and kb["bg"] == "rgba(0, 0, 0, 0)" and kb["underline"] == "underline"
+    assert ui["boxesKbd"]["bad"] == []
 
 
 def test_dark_only_no_theme_toggle():
@@ -1098,6 +1232,7 @@ def test_project_page_falls_back_to_the_excerpt(ui):
                           "not crowded", "cheapness"]
     assert ui["barValues"][3] == "65" and ui["barValues"][7] == "50" and ui["barValues"][8] == "100"
     assert ui["meta"] == "patent · 1934 · easy · $90 to try · payoff: sell"
+    assert ui["fromGap"] == "16px"  # the excerpt's label under SOURCE does not stick to the prior-art line
     tabs = [t for t, _ in ui["statusTabs"]]
     assert tabs == ["new", "starred", "working", "solved", "skip", "dead"]
 
@@ -1127,6 +1262,33 @@ def test_scraped_html_stays_text_on_board_and_project_page(ui):
     assert any(h.startswith("https://patents.google.com/?q=") for h in links)
     assert any(h.startswith("https://github.com/search?q=") for h in links)
     assert any(h.startswith("https://scholar.google.com/scholar?q=") for h in links)
+    # matched exactly: a trailing slash may differ, the path's letter case may not
+    assert "https://example.org/fake/source/" in links
+    assert not any("FAKE" in h for h in links) and "https://example.org/FAKE/Source" in d["all"]
+
+
+def test_evidence_is_folded_and_left_tidy(ui):
+    before, after = ui["evBefore"], ui["evAfter"]
+    assert before["hidden"] and before["label"] == "show evidence" and before["expanded"] == "false"
+    assert before["after"] == "acts"  # under SOLVE BRIEF / copy text
+    assert not after["hidden"] and after["label"] == "hide evidence" and after["expanded"] == "true"
+    shown = after["text"]
+    assert re.search(r"excerpt source\s+claims", shown) and "excerpt_source" not in shown
+    assert "per https://example.org/fake/invented-reason" in shown
+    # run telemetry ("call") and empty values are left out
+    for gone in ("duration", "total cost", "cpc", "nested"):
+        assert gone not in shown, gone
+
+
+def test_footer_keeps_the_export_link_whole_and_runs_one_job(ui):
+    job = ui["job"]  # a double click on FIND MORE: one POST, one poll chain, one reload
+    assert job["posts"] == 1 and job["polls"] == 3 and job["reloads"] == 1, job
+    assert job["line"].startswith("find more · done")
+    for foot in (ui["footJob"], ui["footExport"]):  # 860 wide, under a job line
+        assert foot["text"] == "1 starred · export" and not foot["inJob"] and foot["beforeMore"]
+        assert foot["visible"] == foot["width"] > 0 and not foot["clipped"], foot
+    assert ui["footJob"]["job"].startswith("find more · done")
+    assert ui["footExport"]["job"].startswith("wrote ")
 
 
 def test_unknown_project_id_shows_not_found(ui):

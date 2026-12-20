@@ -78,8 +78,10 @@ a{color:inherit;text-decoration:none}
 .hdr,.r{display:grid;grid-template-columns:34px 54px 1fr 150px 82px 64px 74px;align-items:center}
 .hdr{margin-top:34px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
 .r{padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
-.r:hover,.r:focus-visible{background:var(--hover);outline:0}
+.r:hover{background:var(--hover)}
+.r:focus-visible{outline:0}  /* keyboard focus: the title underline and a bright row number, never a tint */
 .r:hover .t,.r:focus-visible .t{text-decoration:underline;text-underline-offset:4px}
+.r:focus-visible .n{color:var(--fg)}
 .r>span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .r .n{color:var(--dim)}
 .r .s{font-weight:bold}
@@ -89,7 +91,8 @@ a{color:inherit;text-decoration:none}
 .r.one{padding:18px 0}
 .r.one .n{color:var(--fg)}
 .r.one .s{font-size:20px}
-.r.one .t{font-weight:bold;font-size:16px}
+.r.one .t{font-weight:bold;font-size:16px;white-space:normal;overflow-wrap:break-word;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}  /* row 1 wraps to two lines, NEXT stays on the first */
 .r.one .src,.r.one .lv,.r.one .c,.r.one .pay{color:var(--fg)}
 .tag{flex:none;display:inline-block;font-size:10px;letter-spacing:2px;color:var(--dim);margin-left:12px;font-weight:normal}
 .empty{padding:26px 0 10px 88px;font-size:13px;color:var(--mid);line-height:1.9}
@@ -97,7 +100,11 @@ a{color:inherit;text-decoration:none}
 .empty code{color:var(--fg)}
 .empty button{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
 .foot{margin-top:28px;display:flex;justify-content:space-between;align-items:center;gap:24px;font-size:12px;color:var(--foot)}
-.foot .mid{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.foot #counts{flex:0 1 auto;min-width:0}  /* long counts wrap; the export link and FIND MORE never shrink */
+.foot #star,.foot #more{flex:none}
+.foot #star:empty{display:none}
+.job{margin-top:10px;font-size:12px;color:var(--foot);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.job:empty{display:none}
 .lk{color:var(--foot);text-decoration:underline;text-underline-offset:3px}
 .lk:hover{color:var(--fg)}
 .lk:disabled,.lk:disabled:hover{color:var(--foot);cursor:default}
@@ -122,6 +129,7 @@ a{color:inherit;text-decoration:none}
 .sec .m{color:var(--mid)}
 .sec .x{white-space:pre-line}
 .from{font-size:12px;color:var(--dim);margin-bottom:4px}
+.sec p+.from{margin-top:16px}
 .kl{color:var(--dim)}
 .bars{display:grid;grid-template-columns:120px 220px 40px;gap:6px 14px;align-items:center;font-size:12px}
 .bars .l{color:var(--mid)}
@@ -134,7 +142,10 @@ a{color:inherit;text-decoration:none}
 .sec a.u:hover,.ev a:hover{color:var(--fg)}
 .src1 a.u{color:var(--fg)}
 .src1 .by{color:var(--mid);margin-left:3ch}
-.evs{margin-top:56px;padding-top:0}
+.evt{margin-top:28px;font-size:12px}
+.evt .lk{color:var(--dim)}
+.evt .lk:hover{color:var(--fg)}
+.evs{margin-top:14px}
 .links a{margin-right:18px}
 .ev{color:var(--mid);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
 .ev .ek{color:var(--dim)}
@@ -186,7 +197,8 @@ a{color:inherit;text-decoration:none}
 <div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>SOURCE</span><span>LEVEL</span><span>COST</span><span>PAYOFF</span></div>
 <div id="rows"><div class="empty">loading…</div></div>
 
-<div class="foot"><span id="counts"></span><span class="mid" id="job"></span><button id="more" class="btn" type="button">FIND MORE</button></div>
+<div class="foot"><span id="counts"></span><span id="star"></span><button id="more" class="btn" type="button">FIND MORE</button></div>
+<div class="job" id="job"></div>
 </main>
 
 <main id="detail" hidden></main>
@@ -674,7 +686,8 @@ a{color:inherit;text-decoration:none}
     ["skip", "skipped"], ["dead", "dead"]];
   var BAR_LABELS = {solvable_now: "solvable now", uncrowded: "not crowded"};
   var HELP = {yrs: "-500 = 500BC · empty = any · esc = undo",
-    bud: "empty = no limit · a bound hides unknown cost · esc = undo"};
+    bud: "empty = no limit · a bound hides unknown cost · esc = undo",
+    budBad: "whole dollars, up to $99,999 · esc = undo"};
   var GROUPS = ["rank", "src", "lvl"];
   var RANK_ORDER = ["money", "recognition", "patent", "cheapest", "impact"];  /* the approved word grid */
   var FIND_LIMIT = 100, MAX_CALLS = 25;  /* MAX_CALLS = the server's (and CLI's) default per-run cap */
@@ -683,8 +696,8 @@ a{color:inherit;text-decoration:none}
   var S = {all: [], inBudget: null, counts: null, loaded: false, loadError: null,
     opts: [], sources: [], years: ["", ""], difficulty: [], budgetMin: "", budgetMax: "", category: null,
     search: "", showHidden: false,
-    view: null, detailId: null, backOk: false, boardScroll: 0, lastOpened: null,
-    drafts: {}, saved: {}, job: null, jobText: ""};
+    view: null, detailId: null, backOk: false, boardScroll: null, lastOpened: null, lastIndex: -1,
+    drafts: {}, saved: {}, evOpen: null, job: null, jobText: ""};
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, cls, text) {
@@ -727,6 +740,25 @@ a{color:inherit;text-decoration:none}
     var neg = /^\s*-/.test(s);
     var digits = s.replace(/\D/g, "").slice(0, 4);
     return (neg ? "-" : "") + digits;
+  }
+  function budgetEdit(raw, pasted) {
+    /* A budget field while it is edited: "$" + what was typed, if that is a dollar amount
+       ("1,000", "$2500.5"). Returns [text to show, whole dollars as digits] or null for anything
+       else (letters, "-", "1k", over $99,999), so the caller keeps the last good text: a typed or
+       pasted value is never rewritten into a different number. Cents are dropped at the point. */
+    var rest = String(raw).replace(/^[\s$]+/, "");
+    if (pasted) rest = rest.replace(/\s+$/, "");
+    var m = /^([\d,]*)(?:\.(\d*))?$/.exec(rest);
+    if (!m) return null;
+    var whole = m[1].replace(/,/g, "").replace(/^0+(?=\d)/, "");
+    if (whole === "" && m[2]) whole = "0";
+    if (whole.length > 5) return null;
+    var shown = "$" + rest;
+    if (shown.length > 7) {  /* 7ch = the field's width ($99,999) */
+      if (!pasted) return null;  /* typing: keep the digits already there, so a "." is never lost */
+      shown = "$" + whole;
+    }
+    return [shown, whole];
   }
   function fmtYear(y, short, approx) {
     if (y === null || y === undefined || typeof y !== "number") return "?";
@@ -1019,14 +1051,41 @@ a{color:inherit;text-decoration:none}
     var keepDollar = function (f) {
       if (gOf(f) === "bud" && f.selectionStart === 0 && f.selectionEnd === 0) f.setSelectionRange(1, 1);
     };
+    var okText = null;  /* the focused budget field's last accepted text */
+    var moveCaret = function (f, at) { at = Math.max(1, Math.min(f.value.length, at)); f.setSelectionRange(at, at); };
     ctl.addEventListener("input", function (e) {
       var f = fieldOf(e.target);
       if (!f) return;
-      var g = gOf(f), v = g === "yrs" ? cleanYear(f.value) : f.value.replace(/\D/g, "").slice(0, 5);  /* $99,999 = 7ch */
-      if (editing(g, v) !== f.value) f.value = editing(g, v);
-      setField(g, +f.dataset.i, v === "-" ? "" : v);
-      if (g === "bud") budgetChanged();
-      changed();
+      var g = gOf(f), i = +f.dataset.i, v, caret = f.selectionStart === null ? f.value.length : f.selectionStart;
+      if (g === "yrs") {
+        v = cleanYear(f.value);
+        if (v !== f.value) f.value = v;
+        if (v === "-") v = "";
+      } else {
+        var prev = okText === null ? editing(g, fieldValue(g, i)) : okText;
+        var got = budgetEdit(f.value, e.inputType === "insertFromPaste" || e.inputType === "insertFromDrop");
+        if (!got) {  /* not a dollar amount: the field keeps what it had, the help line says why */
+          var back = caret - (f.value.length - prev.length);
+          f.value = prev;
+          moveCaret(f, back);
+          $("help").textContent = HELP.budBad;
+          place(f);
+          return;
+        }
+        if (got[0] !== f.value) {
+          var shift = got[0].length - f.value.length;
+          f.value = got[0];
+          moveCaret(f, got[0] === "$" + got[1] && shift < 0 ? f.value.length : caret + shift);
+        }
+        okText = got[0];
+        $("help").textContent = HELP.bud;
+        v = got[1];
+      }
+      if (v !== fieldValue(g, i)) {
+        setField(g, i, v);
+        if (g === "bud") budgetChanged();
+        changed();
+      }
       place(f);
     });
     ctl.addEventListener("focusin", function (e) {
@@ -1037,6 +1096,7 @@ a{color:inherit;text-decoration:none}
       var g = gOf(f);
       snap = fieldValue(g, +f.dataset.i);
       f.value = editing(g, snap);
+      okText = g === "bud" ? f.value : null;
       $("k-" + g).classList.add("focus");
       $("help").textContent = HELP[g];
       $("help").hidden = false;
@@ -1049,6 +1109,7 @@ a{color:inherit;text-decoration:none}
       if (!f) return;
       $("k-" + gOf(f)).classList.remove("focus");
       $("help").hidden = true;
+      okText = null;
       renderControls();
     });
     ctl.addEventListener("keydown", function (e) {
@@ -1060,6 +1121,7 @@ a{color:inherit;text-decoration:none}
         var g = gOf(f);
         setField(g, +f.dataset.i, snap);
         f.value = editing(g, snap);
+        okText = null;
         if (g === "bud") budgetChanged();
         f.blur();
         changed();
@@ -1132,14 +1194,19 @@ a{color:inherit;text-decoration:none}
     if (nSet()) {
       var reset = el("button", null, "reset filters");
       reset.type = "button";
-      reset.addEventListener("click", resetFrame);
+      reset.addEventListener("click", function () { resetFrame(); buttons("rank")[0].focus(); });  /* the button goes away */
       line.appendChild(reset);
     }
     if (S.search.trim()) {
       if (line.childNodes.length) line.appendChild(el("span", "dim", "  ·  "));
       var cs = el("button", null, "clear search");
       cs.type = "button";
-      cs.addEventListener("click", function () { S.search = ""; changed(); });
+      cs.addEventListener("click", function () {
+        S.search = "";
+        changed();
+        var first = $("rows").querySelector(".r");
+        (first || $("q")).focus();
+      });
       line.appendChild(cs);
     }
     box.appendChild(line);
@@ -1164,7 +1231,16 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ----------------------------------------------------------------- project page */
-  function normUrl(u) { return String(u).replace(/\/+$/, "").split("#")[0].toLowerCase(); }
+  function normUrl(u) {
+    /* the key a URL is matched on: exact scheme, host (URL() lowercases it), path and query;
+       only the fragment and trailing slashes are ignored. Paths are case-sensitive on most hosts. */
+    try {
+      var p = new URL(String(u).trim());
+      if (p.protocol !== "https:" && p.protocol !== "http:") return "";
+      p.hash = "";
+      return p.href.replace(/\/+$/, "");
+    } catch (e) { return ""; }
+  }
   /* Links the page may make from evidence: the verifier's sources (checked against what its web
      searches returned) and URL-valued code signals (from the source record). A URL a model wrote
      anywhere else (reasons, prior art, summary) stays plain text. */
@@ -1173,21 +1249,22 @@ a{color:inherit;text-decoration:none}
     var v = ev.verify && typeof ev.verify === "object" ? ev.verify : {};
     (Array.isArray(v.sources) ? v.sources : []).forEach(function (x) {
       var u = x && typeof x === "object" ? x.url : x;
-      if (safeUrl(u)) ok[normUrl(u)] = true;
+      if (safeUrl(u) && normUrl(u)) ok[normUrl(u)] = true;
     });
     var sig = ev.code_signals && typeof ev.code_signals === "object" ? ev.code_signals : {};
     Object.keys(sig).forEach(function (k) {
       var u = sig[k];
-      if (typeof u === "string" && /^https?:\/\/\S+$/i.test(u.trim()) && safeUrl(u)) ok[normUrl(u.trim())] = true;
+      if (typeof u === "string" && /^https?:\/\/\S+$/i.test(u.trim()) && safeUrl(u) && normUrl(u)) ok[normUrl(u)] = true;
     });
-    if (safeUrl(r.link)) ok[normUrl(r.link)] = true;
+    if (safeUrl(r.link) && normUrl(r.link)) ok[normUrl(r.link)] = true;
     return ok;
   }
   function linkify(value, allowed) {
     var span = el("span"), s = String(value), re = /https?:\/\/[^\s<>"'`)\]]+/g, last = 0, m;
     while ((m = re.exec(s)) !== null) {
       var url = m[0].replace(/[.,;:!?]+$/, "");
-      if (!allowed || !allowed[normUrl(url)]) continue;  /* unverified: left as plain text */
+      var key = normUrl(url);
+      if (!allowed || !key || allowed[key] !== true) continue;  /* unverified: left as plain text */
       span.appendChild(document.createTextNode(s.slice(last, m.index)));
       span.appendChild(link(url, url));
       last = m.index + url.length;
@@ -1196,16 +1273,27 @@ a{color:inherit;text-decoration:none}
     span.appendChild(document.createTextNode(s.slice(last)));
     return span;
   }
+  function blank(v, depth) {  /* "", null, [] and {} (also nested) say nothing: left out */
+    if (v === null || v === undefined) return true;
+    if (typeof v === "string") return v.trim() === "";
+    if (typeof v !== "object" || (depth || 0) > 8) return false;
+    var keys = Object.keys(v);
+    return keys.every(function (k) { return blank(v[k], (depth || 0) + 1); });
+  }
+  function evidenceKeys(value, depth) {
+    var keys = Array.isArray(value) ? value.map(function (_, i) { return i; }) : Object.keys(value);
+    return keys.filter(function (k) { return !blank(value[k]) && !(depth === 0 && k === "call"); });  /* call = run telemetry */
+  }
   function evidenceEl(value, depth, allowed) {
     var box = el("div", depth ? "nest" : "ev");
     if (value === null || value === undefined || typeof value !== "object") {
       box.appendChild(linkify(clip(value, 600), allowed));
       return box;
     }
-    var keys = Array.isArray(value) ? value.map(function (_, i) { return i; }) : Object.keys(value);
+    var keys = evidenceKeys(value, depth);
     keys.slice(0, 40).forEach(function (k) {
       var v = value[k], row = el("div");
-      if (!Array.isArray(value)) row.appendChild(el("span", "ek", k + "  "));
+      if (!Array.isArray(value)) row.appendChild(el("span", "ek", words(k) + "  "));
       else row.appendChild(el("span", "ek", "· "));
       if (v !== null && typeof v === "object" && depth < 3) {
         row.appendChild(evidenceEl(v, depth + 1, allowed));
@@ -1475,10 +1563,23 @@ a{color:inherit;text-decoration:none}
     acts.appendChild(ok);
     frag.appendChild(acts);
 
-    if (r.evidence && typeof r.evidence === "object" && Object.keys(r.evidence).length) {
-      var ev = section("evidence");
-      ev.classList.add("evs");
+    if (r.evidence && typeof r.evidence === "object" && evidenceKeys(r.evidence, 0).length) {
+      /* the scorer's raw evidence (verified sources, code signals, reasons): folded away by default */
+      var open = S.evOpen === r.id, line = el("div", "evt"), tg = el("button", "lk"), ev = el("div", "evs");
+      var show = function (on) {
+        ev.hidden = !on;
+        tg.textContent = on ? "hide evidence" : "show evidence";
+        tg.setAttribute("aria-expanded", on ? "true" : "false");
+      };
+      tg.type = "button";
+      tg.id = "ev-toggle";
+      tg.setAttribute("aria-controls", "d-ev");
+      ev.id = "d-ev";
       ev.appendChild(evidenceEl(r.evidence, 0, allowed));
+      tg.addEventListener("click", function () { var on = ev.hidden; S.evOpen = on ? r.id : null; show(on); });
+      show(open);
+      line.appendChild(tg);
+      frag.appendChild(line);
       frag.appendChild(ev);
     }
     return frag;
@@ -1508,8 +1609,9 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ----------------------------------------------------------------- footer + jobs */
+  function jobRunning() { return starting || !!(S.job && (S.job.status === "queued" || S.job.status === "running")); }
   function renderFoot() {
-    var c = S.counts, box = $("counts");
+    var c = S.counts, box = $("counts"), running = jobRunning();
     box.replaceChildren();
     if (c) {
       var line = c.scanned + " scanned · " + c.ranked + " ranked";
@@ -1524,7 +1626,7 @@ a{color:inherit;text-decoration:none}
         var sc = el("button", "lk", waiting + " unscored · score");
         sc.type = "button";
         sc.title = "score the records still waiting for a card (up to " + MAX_CALLS + " model calls)";
-        sc.disabled = !!(S.job && (S.job.status === "queued" || S.job.status === "running"));
+        sc.disabled = running;
         sc.addEventListener("click", scoreBacklog);
         box.appendChild(sc);
       }
@@ -1537,13 +1639,15 @@ a{color:inherit;text-decoration:none}
         box.appendChild(h);
       }
     }
+    /* the job / progress line sits on its own line under the footer, so it never pushes the
+       export link out of view */
     var job = $("job");
     job.replaceChildren();
     job.title = S.jobText || "";
-    var starred = S.all.filter(function (r) { return r.status === "starred"; }).length;
     if (S.jobText) job.appendChild(el("span", null, S.jobText));
+    var star = $("star"), starred = S.all.filter(function (r) { return r.status === "starred"; }).length;
+    star.replaceChildren();
     if (starred) {
-      if (S.jobText) job.appendChild(document.createTextNode("  ·  "));
       var ex = el("button", "lk", starred + " starred · export");
       ex.type = "button";
       ex.title = "write findings/starred.md";
@@ -1553,10 +1657,10 @@ a{color:inherit;text-decoration:none}
           renderFoot();
         }, showError);
       });
-      job.appendChild(ex);
+      star.appendChild(ex);
     }
-    var more = $("more"), running = S.job && (S.job.status === "queued" || S.job.status === "running");
-    more.disabled = !!running || !W;
+    var more = $("more");
+    more.disabled = running || !W;
     more.title = S.sources.length === 1 ? "fetch the next " + FIND_LIMIT + " from " + (SOURCE_NAMES[S.sources[0]] || S.sources[0]) :
       "fetch the next " + FIND_LIMIT + " across all sources";
   }
@@ -1574,33 +1678,42 @@ a{color:inherit;text-decoration:none}
     if (job.status === "error" && job.error) bits.push(job.error);
     return bits.join(" · ");
   }
+  /* one job, one poll chain: a second click (or score, then FIND MORE) while a POST is in flight
+     does nothing, and every poll goes through the one timer */
+  var starting = false, pollTimer = null;
+  function schedulePoll(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(pollJob, ms); }
   function pollJob() {
+    pollTimer = null;
     if (!S.job) return;
     api("/api/jobs/" + encodeURIComponent(S.job.id)).then(function (job) {
       S.job = job;
       S.jobText = jobLine(job);
       if (job.status === "queued" || job.status === "running") {
         renderFoot();
-        setTimeout(pollJob, 1200);
+        schedulePoll(1200);
       } else {
         reload();
       }
     }, function (err) { S.jobText = (S.job && S.job.kind === "score" ? "score: " : "find more: ") + err.message; S.job = null; renderFoot(); });
   }
   function startJob(path, body, label) {
+    if (jobRunning()) return;
+    starting = true;
     S.jobText = label + " · starting";
     renderFoot();
     post(path, body).then(function (job) {
+      starting = false;
       S.job = job;
       S.jobText = jobLine(job);
       renderFoot();
-      setTimeout(pollJob, 600);
+      schedulePoll(600);
     }, function (err) {
+      starting = false;
       if (err.status === 409 && err.body && err.body.job) {
         S.job = err.body.job;
         S.jobText = jobLine(S.job);
         renderFoot();
-        setTimeout(pollJob, 600);
+        schedulePoll(600);
         return;
       }
       S.job = null;
@@ -1635,9 +1748,16 @@ a{color:inherit;text-decoration:none}
     if (/^#\/p\//.test(h)) return {view: "detail", id: null};  /* not an id: "not found" */
     return {view: "board", id: null};
   }
+  var BOARD_SPOT = "archived.board";  /* sessionStorage: the board's scroll and opened row survive a reload */
+  function rowsNow() { return Array.prototype.slice.call($("rows").querySelectorAll(".r")); }
   function route() {
     var to = parseRoute(), was = S.view;
-    if (was === "board" && to.view === "detail") S.boardScroll = window.scrollY;
+    if (was === "board" && to.view === "detail") {
+      S.boardScroll = window.scrollY;
+      var all = rowsNow();
+      S.lastIndex = all.indexOf($("rows").querySelector('.r[data-id="' + CSS.escape(String(to.id)) + '"]'));
+      try { sessionStorage.setItem(BOARD_SPOT, JSON.stringify({y: S.boardScroll, id: to.id, i: S.lastIndex})); } catch (e) { /* storage off */ }
+    }
     S.backOk = was === "board" && to.view === "detail" ? true : (to.view === "detail" ? false : S.backOk);
     S.view = to.view;
     S.detailId = to.id;
@@ -1654,9 +1774,14 @@ a{color:inherit;text-decoration:none}
     document.title = "archived_";
     render();
     if (was === "detail") {
-      window.scrollTo(0, S.boardScroll);
+      var known = S.boardScroll !== null;
+      if (known) window.scrollTo(0, S.boardScroll);
       var row = S.lastOpened === null ? null : $("rows").querySelector('.r[data-id="' + CSS.escape(String(S.lastOpened)) + '"]');
-      if (row) row.focus({preventScroll: true});
+      if (!row) {  /* the row left the board (skip / dead): the row now in its place, else search */
+        var rows = rowsNow();
+        row = rows.length ? rows[Math.min(Math.max(S.lastIndex || 0, 0), rows.length - 1)] : null;
+      }
+      (row || $("q")).focus({preventScroll: known});
     }
   }
 
@@ -1712,6 +1837,15 @@ a{color:inherit;text-decoration:none}
     });
     window.addEventListener("hashchange", route);
     $("more").addEventListener("click", findMore);
+    if (parseRoute().view === "detail") {  /* reloaded on a project page: going back finds the old board spot */
+      try {
+        var spot = JSON.parse(sessionStorage.getItem(BOARD_SPOT) || "null");
+        if (spot && typeof spot.y === "number" && isFinite(spot.y)) {
+          S.boardScroll = Math.max(0, spot.y);
+          S.lastIndex = typeof spot.i === "number" ? spot.i : -1;
+        }
+      } catch (e) { /* storage off or junk: start at the top */ }
+    }
     route();
 
     Promise.all([api("/api/weights"), api(boardPath(false)), api("/api/counts"), api("/api/jobs")]).then(function (res) {
@@ -1722,7 +1856,7 @@ a{color:inherit;text-decoration:none}
       if (hasBudget()) loadBudget();
       if (S.view === "detail") { var h1 = $("d-title"); if (h1) h1.focus({preventScroll: true}); }
       var active = (res[3] || []).filter(function (j) { return j.status === "queued" || j.status === "running"; })[0];
-      if (active) { S.job = active; S.jobText = jobLine(active); renderFoot(); setTimeout(pollJob, 600); }
+      if (active) { S.job = active; S.jobText = jobLine(active); renderFoot(); schedulePoll(600); }
     }, failed);
   }
   init();
