@@ -24,6 +24,13 @@ queries bill to it, 1 TB/month free); ``gcloud auth application-default login``.
 Optional ``ARCHIVED_PATENT_CATEGORIES=cooling,water`` limits fetch to some
 categories.
 
+Compact cache (optional, one-time cost): ``archived patents build-cache``
+(``archived/sources/patents_cache.py``) copies this source's scope into a small
+table in your own project, with the first 2000 characters of text per patent.
+With ``ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`` set, ``fetch`` runs ONE
+query on that table instead (same filters, same cursor, same record shape,
+dry-run first and capped by ``ARCHIVED_BQ_MAX_GB``); there is no claims stage.
+
 Cursor: rows are walked in ``FARM_FINGERPRINT(publication_number)`` order per
 category (a stable pseudo-random order, so a batch spreads over all years);
 ``state["after"][category]`` holds the last fingerprint returned.
@@ -76,6 +83,11 @@ from archived.sources.base import Source, SourceUnavailable
 
 YEAR_MIN, YEAR_MAX = 1880, 1995
 BQ_TABLE = "patents-public-data.patents.publications"
+# The fetch scope on BQ_TABLE, shared by stage 1 and `archived patents build-cache`:
+# US utility grants (kind A) with a grant date in YEAR_MIN..YEAR_MAX (grant_date is
+# YYYYMMDD as INT64; 0 = not granted, so the range also means "granted only").
+SCOPE_COUNTRY, SCOPE_KIND = "US", "A"
+DATE_FROM, DATE_TO = YEAR_MIN * 10000 + 101, YEAR_MAX * 10000 + 1231
 EXCERPT_CHARS = 1500
 DESCRIPTION_CHARS = 6000  # enough for the printed header + the first pages of OCR text
 CLAIMS_CHARS = 4000
@@ -843,6 +855,13 @@ def explain_bq_error(exc: BaseException) -> str:
 
 
 def default_runner() -> BigQueryRunner:
+    project = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+    client, bigquery, err_t = bigquery_client(project)
+    return GoogleBigQueryRunner(client, bigquery, err_t)
+
+
+def bigquery_client(project: str) -> tuple[Any, Any, tuple[type[BaseException], ...]]:
+    """(client, the google.cloud.bigquery module, the error types to catch) for `project`."""
     try:
         from google.cloud import bigquery
     except ImportError as exc:
@@ -850,7 +869,6 @@ def default_runner() -> BigQueryRunner:
             "patents: google-cloud-bigquery is not installed. Run: pip install google-cloud-bigquery"
             "  (or pip install -e '.[bigquery]')"
         ) from exc
-    project = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
     if not project:
         raise SourceUnavailable(
             "patents: GOOGLE_CLOUD_PROJECT is not set. Put GOOGLE_CLOUD_PROJECT=<your-gcp-project-id> in .env "
@@ -884,7 +902,7 @@ def default_runner() -> BigQueryRunner:
             "patents: no usable Google credentials. Run: gcloud auth application-default login "
             f"(or set GOOGLE_APPLICATION_CREDENTIALS to a service-account key file). ({type(exc).__name__})"
         ) from exc
-    return GoogleBigQueryRunner(client, bigquery, err_t)
+    return client, bigquery, err_t
 
 
 def _sql_literal_prefix(prefix: str) -> str:
@@ -893,8 +911,51 @@ def _sql_literal_prefix(prefix: str) -> str:
     return f"'{prefix}'"
 
 
-def stage1_sql(categories: tuple[str, ...]) -> str:
-    """Metadata only: number, dates, English title, CPC codes. No text columns."""
+def scope_where(date_from: str = "@date_from", date_to: str = "@date_to") -> str:
+    """The WHERE clause that defines the patents scope on BQ_TABLE."""
+    return (f"country_code = '{SCOPE_COUNTRY}'\n    AND kind_code = '{SCOPE_KIND}'\n"
+            f"    AND grant_date BETWEEN {date_from} AND {date_to}")
+
+
+# Column expressions on BQ_TABLE, shared by stage 1 and the cache build.
+TITLE_EN_SQL = "(SELECT t.text FROM UNNEST(title_localized) AS t WHERE t.language = 'en' LIMIT 1)"
+CPC_CODES_SQL = "ARRAY(SELECT c.code FROM UNNEST(cpc) AS c)"
+CPC_FIRST_SQL = "(SELECT c.code FROM UNNEST(cpc) AS c WHERE c.`first` LIMIT 1)"
+
+# BigQuery table ids: project (domain-scoped ok), dataset, table. Checked before they go into SQL.
+_TABLE_ID_RE = re.compile(r"^(?P<project>[a-z0-9][a-z0-9.:-]*[a-z0-9])\.(?P<dataset>[A-Za-z0-9_]{1,1024})"
+                          r"\.(?P<table>[A-Za-z0-9_-]{1,1024})$")
+
+
+def parse_table_id(value: str) -> tuple[str, str, str]:
+    """(project, dataset, table) from `project.dataset.table`; ValueError if malformed."""
+    m = _TABLE_ID_RE.match((value or "").strip())
+    if not m:
+        raise ValueError(f"expected a BigQuery table id like my-project.archived_cache.patents_compact, got {value!r}")
+    return m.group("project"), m.group("dataset"), m.group("table")
+
+
+def cache_table_from_env() -> str | None:
+    """ARCHIVED_BQ_CACHE_TABLE (project.dataset.table), or None when unset."""
+    raw = os.environ.get("ARCHIVED_BQ_CACHE_TABLE", "").strip()
+    if not raw:
+        return None
+    try:
+        parse_table_id(raw)
+    except ValueError as exc:
+        raise SourceUnavailable(
+            f"patents: ARCHIVED_BQ_CACHE_TABLE: {exc}. Fix it in .env (the id `archived patents build-cache` "
+            "printed), or remove it to query the public table."
+        ) from exc
+    return raw
+
+
+def stage1_sql(categories: tuple[str, ...], cache_table: str | None = None) -> str:
+    """Metadata only: number, dates, English title, CPC codes. No text columns.
+
+    With `cache_table` (built by `archived patents build-cache`) the same filters run on
+    that compact table instead, and its short `text` column comes back in the same query.
+    """
     first_whens, any_whens = [], []
     for prefix, cat in _ALLOW_SORTED:
         if cat not in categories:
@@ -905,21 +966,40 @@ def stage1_sql(categories: tuple[str, ...]) -> str:
     deny = " OR ".join(f"STARTS_WITH(c, {_sql_literal_prefix(p)})" for p in DENY_CPC)
     cursor = "\n      ".join(f"WHEN '{cat}' THEN @after_{cat}" for cat in categories)
     nl = "\n        "
-    return f"""
-WITH base AS (
+    if cache_table:
+        parse_table_id(cache_table)  # never put an unchecked id into SQL
+        base = f"""
   SELECT
     publication_number,
     grant_date,
     filing_date,
     priority_date,
-    (SELECT t.text FROM UNNEST(title_localized) AS t WHERE t.language = 'en' LIMIT 1) AS title,
-    ARRAY(SELECT c.code FROM UNNEST(cpc) AS c) AS cpc_codes,
-    (SELECT c.code FROM UNNEST(cpc) AS c WHERE c.`first` LIMIT 1) AS cpc_first,
+    title,
+    cpc_codes,
+    cpc_first,
+    FARM_FINGERPRINT(publication_number) AS fp,
+    text,
+    text_source,
+    has_abstract
+  FROM `{cache_table}`
+  WHERE grant_date BETWEEN @date_from AND @date_to"""
+        text_cols = ", text, text_source, has_abstract"
+    else:
+        base = f"""
+  SELECT
+    publication_number,
+    grant_date,
+    filing_date,
+    priority_date,
+    {TITLE_EN_SQL} AS title,
+    {CPC_CODES_SQL} AS cpc_codes,
+    {CPC_FIRST_SQL} AS cpc_first,
     FARM_FINGERPRINT(publication_number) AS fp
   FROM `{BQ_TABLE}`
-  WHERE country_code = 'US'
-    AND kind_code = 'A'
-    AND grant_date BETWEEN @date_from AND @date_to
+  WHERE {scope_where()}"""
+        text_cols = ""
+    return f"""
+WITH base AS ({base}
 ),
 labeled AS (
   SELECT
@@ -932,7 +1012,7 @@ labeled AS (
   WHERE NOT EXISTS(SELECT 1 FROM UNNEST(cpc_codes) AS c WHERE {deny})
     AND NOT REGEXP_CONTAINS(LOWER(IFNULL(title, '')), @title_drop_re)
 )
-SELECT publication_number, grant_date, filing_date, priority_date, title, cpc_codes, cpc_first, fp, category
+SELECT publication_number, grant_date, filing_date, priority_date, title, cpc_codes, cpc_first, fp, category{text_cols}
 FROM labeled
 WHERE category IN UNNEST(@categories)
   AND fp > (CASE category
@@ -1005,18 +1085,90 @@ class PatentsSource(Source):
             return [], state
         cats = categories_from_env()
         cap = max_bytes_from_env()
+        cache = cache_table_from_env()
         runner = self._runner_factory()
 
         after = {c: int(state.get("after", {}).get(c, INT64_MIN)) for c in cats}
-        s1_sql = stage1_sql(cats)
+        s1_sql = stage1_sql(cats, cache_table=cache)
         s1_params: list[Param] = [
-            ("date_from", "INT64", YEAR_MIN * 10000 + 101),
-            ("date_to", "INT64", YEAR_MAX * 10000 + 1231),
+            ("date_from", "INT64", DATE_FROM),
+            ("date_to", "INT64", DATE_TO),
             ("title_drop_re", "STRING", TITLE_DROP_RE),
             ("categories", "ARRAY<STRING>", list(cats)),
             ("per_category", "INT64", int(limit)),
         ] + [(f"after_{c}", "INT64", after[c]) for c in cats]
 
+        if cache:
+            rows, picked, texts, spent, notes = self._fetch_from_cache(runner, s1_sql, s1_params, cats, limit, cap)
+        else:
+            rows, picked, texts, spent, notes = self._fetch_from_public(runner, s1_sql, s1_params, cats, limit, cap)
+
+        records: list[RawRecord] = []
+        new_after = state.setdefault("after", {})
+        for r in picked:
+            t = texts.get(r["publication_number"], {})
+            fields = {
+                "publication_number": r["publication_number"],
+                "title": r.get("title"),
+                "grant_date": r.get("grant_date"),
+                "filing_date": r.get("filing_date") or None,
+                "priority_date": r.get("priority_date") or None,
+                "cpc": list(r.get("cpc_codes") or []),
+                "cpc_first": r.get("cpc_first"),
+                "abstract": t.get("abstract"),
+                "description": t.get("description"),
+                "claims": t.get("claims"),
+                "fp": r["fp"],
+            }
+            cat = r.get("category")
+            if cat in cats:  # advance even if a row is unusable, so it is never re-fetched
+                new_after[cat] = max(int(new_after.get(cat, INT64_MIN)), int(r["fp"]))
+            rec = build_record(fields, origin="bigquery")
+            if rec is not None:
+                if t.get("has_abstract") is not None:
+                    # The cache keeps one text (the description, else the abstract) plus a flag
+                    # saying whether the patent has an abstract at all: keep that fact exact.
+                    rec.extra["has_abstract"] = bool(t["has_abstract"])
+                records.append(rec)
+        returned = {c: sum(1 for r in rows if r.get("category") == c) for c in cats}
+        state["exhausted"] = sorted(set(state.get("exhausted", [])) | {c for c in cats if returned[c] == 0})
+        state["bytes_billed_total"] = int(state.get("bytes_billed_total", 0)) + spent
+        state["last_fetch"] = {"records": len(records), "bytes_billed": spent, "notes": notes,
+                               "table": "cache" if cache else "public"}
+        return records, state
+
+    def _fetch_from_cache(self, runner: BigQueryRunner, sql: str, params: list[Param], cats: tuple[str, ...],
+                          limit: int, cap: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
+                                                         dict[str, dict[str, Any]], int, list[str]]:
+        """One query on the compact cache table: the stage-1 filters plus its short text column."""
+        need = runner.dry_run(sql, params)
+        if need > cap:
+            raise SourceUnavailable(
+                f"patents: this fetch would scan {_gb(need)} of the cache table (ARCHIVED_BQ_CACHE_TABLE), "
+                f"over ARCHIVED_BQ_MAX_GB={cap / GB:g}. Raise ARCHIVED_BQ_MAX_GB in .env if you accept that "
+                "cost (BigQuery's free tier is 1 TB/month)."
+            )
+        rows, spent = runner.run(sql, params, cap)
+        picked = _round_robin(rows, cats, limit)
+        texts: dict[str, dict[str, Any]] = {}
+        bare = 0
+        for r in picked:
+            text = r.get("text")
+            t: dict[str, Any] = {"has_abstract": r.get("has_abstract")}
+            if text and r.get("text_source") == "abstract":
+                t["abstract"] = text
+            elif text:
+                t["description"] = text
+            else:
+                bare += 1
+            texts[r["publication_number"]] = t
+        notes = [f"{bare} records have no text in the cache table (it keeps no claims)"] if bare else []
+        return rows, picked, texts, spent, notes
+
+    def _fetch_from_public(self, runner: BigQueryRunner, s1_sql: str, s1_params: list[Param],
+                           cats: tuple[str, ...], limit: int, cap: int) -> tuple[
+                               list[dict[str, Any]], list[dict[str, Any]], dict[str, dict[str, Any]], int, list[str]]:
+        """Stage 1 (metadata) then stage 2/3 (text) on the public table."""
         # Dry-run both stages before spending anything.
         s1_bytes = runner.dry_run(s1_sql, s1_params)
         s2_probe = [("ids", "ARRAY<STRING>", ["US-0-A"]), ("max_chars", "INT64", DESCRIPTION_CHARS)]
@@ -1058,35 +1210,7 @@ class PatentsSource(Source):
                         texts.setdefault(r["publication_number"], {})["claims"] = r.get("claims")
                 else:
                     notes.append(f"claims stage skipped for {len(bare)} records: needs {_gb(need3)}, budget left {_gb(cap - spent)}")
-
-        records: list[RawRecord] = []
-        new_after = state.setdefault("after", {})
-        for r in picked:
-            t = texts.get(r["publication_number"], {})
-            fields = {
-                "publication_number": r["publication_number"],
-                "title": r.get("title"),
-                "grant_date": r.get("grant_date"),
-                "filing_date": r.get("filing_date") or None,
-                "priority_date": r.get("priority_date") or None,
-                "cpc": list(r.get("cpc_codes") or []),
-                "cpc_first": r.get("cpc_first"),
-                "abstract": t.get("abstract"),
-                "description": t.get("description"),
-                "claims": t.get("claims"),
-                "fp": r["fp"],
-            }
-            cat = r.get("category")
-            if cat in cats:  # advance even if a row is unusable, so it is never re-fetched
-                new_after[cat] = max(int(new_after.get(cat, INT64_MIN)), int(r["fp"]))
-            rec = build_record(fields, origin="bigquery")
-            if rec is not None:
-                records.append(rec)
-        returned = {c: sum(1 for r in rows if r.get("category") == c) for c in cats}
-        state["exhausted"] = sorted(set(state.get("exhausted", [])) | {c for c in cats if returned[c] == 0})
-        state["bytes_billed_total"] = int(state.get("bytes_billed_total", 0)) + spent
-        state["last_fetch"] = {"records": len(records), "bytes_billed": spent, "notes": notes}
-        return records, state
+        return rows, picked, texts, spent, notes
 
     # ---- import ------------------------------------------------------------
 

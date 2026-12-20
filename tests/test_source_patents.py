@@ -30,6 +30,12 @@ def by_id(records: list[RawRecord]) -> dict[str, RawRecord]:
     return {r.source_id: r for r in records}
 
 
+@pytest.fixture(autouse=True)
+def _public_table_by_default(monkeypatch):
+    # A cache table set in the real environment must not switch these tests to the cache path.
+    monkeypatch.delenv("ARCHIVED_BQ_CACHE_TABLE", raising=False)
+
+
 @pytest.fixture
 def src() -> P.PatentsSource:
     return P.PatentsSource()
@@ -482,6 +488,136 @@ def test_fetch_bad_budget_value(monkeypatch):
     monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "lots")
     with pytest.raises(SourceUnavailable, match="ARCHIVED_BQ_MAX_GB"):
         P.PatentsSource(runner_factory=lambda: FakeRunner([], [])).fetch(5, {})
+
+
+CACHE_ID = "my-test-project.archived_cache.patents_compact"
+
+
+def cache_rows(s1, s2, chars=2000):
+    """What the cache table would return: stage-1 metadata plus its one short text column."""
+    text = {r["publication_number"]: r for r in s2}
+    out = []
+    for r in s1:
+        t = text.get(r["publication_number"], {})
+        desc = (t.get("description") or "").strip()[:chars]
+        abstract = (t.get("abstract") or "").strip()[:chars]
+        out.append({**r, "text": desc or abstract or None,
+                    "text_source": "description" if desc else ("abstract" if abstract else None),
+                    "has_abstract": bool(abstract)})
+    return out
+
+
+def test_fetch_uses_public_table_when_cache_unset(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
+    monkeypatch.delenv("ARCHIVED_BQ_CACHE_TABLE", raising=False)
+    monkeypatch.delenv("ARCHIVED_PATENT_CATEGORIES", raising=False)
+    s1, s2 = bq_rows()
+    fake = FakeRunner(s1, s2)
+    _, state = P.PatentsSource(runner_factory=lambda: fake).fetch(4, {})
+    assert all(f"`{P.BQ_TABLE}`" in c[4] for c in fake.calls)
+    assert not any(CACHE_ID in c[4] for c in fake.calls)
+    assert state["last_fetch"]["table"] == "public"
+
+
+def test_fetch_uses_cache_table_when_configured(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
+    monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
+    monkeypatch.delenv("ARCHIVED_PATENT_CATEGORIES", raising=False)
+    s1, s2 = bq_rows()
+    fake = FakeRunner(cache_rows(s1, s2), [])
+    recs, state = P.PatentsSource(runner_factory=lambda: fake).fetch(4, {})
+
+    # one query on the cache table: dry run first, then the real job with the ARCHIVED_BQ_MAX_GB cap
+    assert [c[0] for c in fake.calls] == ["dry", "run"]
+    for _, _, params, _, sql in fake.calls:
+        assert f"FROM `{CACHE_ID}`" in sql
+        assert P.BQ_TABLE not in sql
+        for col in ("description_localized", "abstract_localized", "claims_localized"):
+            assert col not in sql
+        assert params["date_from"] == P.DATE_FROM == 18800101 and params["date_to"] == P.DATE_TO == 19951231
+    assert fake.calls[1][3] == 5 * 10**9
+    # the same filters as the public stage 1 (deny classes, title drops, categories, cursor)
+    public = P.stage1_sql(P.CATEGORIES)
+    cached = fake.calls[1][4]
+    assert public[public.index("labeled AS ("):public.index("SELECT publication_number, grant_date")] == \
+        cached[cached.index("labeled AS ("):cached.index("SELECT publication_number, grant_date")]
+    assert [r.category for r in recs] == ["cooling", "water", "storage", "agri"]
+    smith = by_id(recs)["US-224048-A"]
+    assert smith.link == "https://patents.google.com/patent/US224048A"
+    assert smith.extra["origin"] == "bigquery" and smith.extra["excerpt_source"] == "description"
+    assert state["bytes_billed_total"] == fake.billed[1]
+    assert state["last_fetch"]["table"] == "cache"
+    assert set(state["after"]) == {"cooling", "water", "storage", "agri"}
+
+    # the cursor carries on in the cache exactly as on the public table
+    fake2 = FakeRunner(cache_rows(s1, s2), [])
+    recs2, _ = P.PatentsSource(runner_factory=lambda: fake2).fetch(10, state)
+    assert not {r.source_id for r in recs} & {r.source_id for r in recs2}
+    assert {r.source_id for r in recs} | {r.source_id for r in recs2} == {r["publication_number"] for r in s1}
+
+
+def test_cache_records_have_the_same_shape_as_public(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
+    monkeypatch.delenv("ARCHIVED_PATENT_CATEGORIES", raising=False)
+    s1, s2 = bq_rows()
+    short = [{**r, "description": (r["description"] or "").strip()[:2000]} for r in s2]  # the same text both ways
+    monkeypatch.delenv("ARCHIVED_BQ_CACHE_TABLE", raising=False)
+    public, _ = P.PatentsSource(runner_factory=lambda: FakeRunner(s1, short)).fetch(10, {})
+    monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
+    cached, _ = P.PatentsSource(runner_factory=lambda: FakeRunner(cache_rows(s1, s2), [])).fetch(10, {})
+    assert len(public) == len(cached) == len(s1)
+    assert [r.source_id for r in public] == [r.source_id for r in cached]
+    for a, b in zip(public, cached):
+        assert a == b  # every field and every extra key, links included
+        assert b.link == P.link_for(b.source_id) and b.link.startswith(P.GOOGLE_PATENTS)
+        json.dumps(b.extra)
+
+
+def test_cache_text_source_and_has_abstract(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "5")
+    monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
+    s1, s2 = bq_rows()
+    rows = cache_rows(s1, s2)
+    abstract_only, both, bare = rows[0]["publication_number"], rows[1]["publication_number"], rows[2]["publication_number"]
+    rows[0].update(text="A cooler using a wet wick and a small fan to cool food.", text_source="abstract", has_abstract=True)
+    rows[1].update(has_abstract=True)  # description kept, but the patent also has an abstract
+    rows[2].update(text=None, text_source=None, has_abstract=False)
+    recs, state = P.PatentsSource(runner_factory=lambda: FakeRunner(rows, [])).fetch(20, {})
+    got = by_id(recs)
+    assert got[abstract_only].extra["excerpt_source"] == "abstract" and got[abstract_only].extra["has_abstract"] is True
+    assert got[abstract_only].excerpt.startswith("A cooler using a wet wick")
+    assert got[both].extra["excerpt_source"] == "description" and got[both].extra["has_abstract"] is True
+    assert got[bare].extra["excerpt_source"] == "none" and got[bare].extra["has_abstract"] is False
+    assert any("no text in the cache" in n for n in state["last_fetch"]["notes"])
+
+
+def test_cache_fetch_refuses_over_budget(monkeypatch):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "1")
+    monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", CACHE_ID)
+    s1, s2 = bq_rows()
+    fake = FakeRunner(cache_rows(s1, s2), [], dry={1: 2 * 10**9, 2: 0, 3: 0})
+    with pytest.raises(SourceUnavailable, match="ARCHIVED_BQ_MAX_GB"):
+        P.PatentsSource(runner_factory=lambda: fake).fetch(5, {})
+    assert [c[0] for c in fake.calls] == ["dry"]
+
+
+@pytest.mark.parametrize("bad", ["just-a-table", "proj.ds", "proj.ds.t`; DROP TABLE x; --", "proj.ds.t x"])
+def test_bad_cache_table_id_is_refused_before_any_query(monkeypatch, bad):
+    monkeypatch.setenv("ARCHIVED_BQ_MAX_GB", "1")
+    monkeypatch.setenv("ARCHIVED_BQ_CACHE_TABLE", bad)
+
+    def boom():
+        raise AssertionError("runner must not be created")
+
+    with pytest.raises(SourceUnavailable, match="ARCHIVED_BQ_CACHE_TABLE"):
+        P.PatentsSource(runner_factory=boom).fetch(5, {})
+    with pytest.raises(ValueError):
+        P.stage1_sql(P.CATEGORIES, cache_table=bad)
+
+
+def test_table_id_parsing():
+    assert P.parse_table_id(CACHE_ID) == ("my-test-project", "archived_cache", "patents_compact")
+    assert P.parse_table_id("example.com:proj.ds.t") == ("example.com:proj", "ds", "t")
 
 
 def test_fetch_without_project_gives_setup_step(monkeypatch):
