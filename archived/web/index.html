@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>archived_</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#111;--fg:#e6e6e6;--dim:#666;--mid:#888;--line:#222;--foot:#555;--hover:#161616}
+html.light{--bg:#e6e6e6;--fg:#111;--dim:#6f6f6f;--mid:#555;--line:#c8c8c8;--foot:#6f6f6f;--hover:#dcdcdc}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:var(--bg)}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 "DejaVu Sans Mono",ui-monospace,monospace;max-width:1200px;margin:0 auto;padding:34px 60px 36px}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+button{cursor:pointer;text-align:left}
+a{color:inherit;text-underline-offset:3px}
+[hidden]{display:none!important}
+.dim{color:var(--dim)}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:46px}
+.top b{letter-spacing:2px}
+.tr{display:flex;align-items:center;gap:18px}
+#q{font-size:12px;width:190px;padding:1px 8px;border:1px solid var(--line);color:var(--fg);outline:none}
+#q:focus{border-color:var(--dim)}
+#q::placeholder{color:var(--dim)}
+#theme{color:var(--dim);font-size:14px}
+#theme:hover{color:var(--fg)}
+.warn{border:1px solid var(--fg);padding:8px 12px;font-size:12px;margin:-26px 0 26px}
+.f{font-size:13px;margin:6px 0;color:var(--dim)}
+.f .k{display:inline-block;width:90px;color:var(--dim)}
+.f .o{padding:2px 8px;color:var(--dim)}
+.f .o:hover{color:var(--fg)}
+.f .on,.f .on:hover{color:var(--bg);background:var(--fg);font-weight:bold}
+.f .hint{font-size:11px;margin-left:8px}
+.yr{width:64px;border:1px solid var(--dim);padding:1px 8px;color:var(--fg);outline:none;font-size:13px}
+.yr:focus{border-color:var(--fg)}
+.yr::placeholder{color:var(--dim)}
+.hdr,.r{display:grid;grid-template-columns:40px 60px 1fr 64px 100px 84px 250px 60px 84px;align-items:center}
+.hdr{margin-top:34px;font-size:11px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--fg)}
+.r{padding:11px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.r:hover{background:var(--hover)}
+.r:focus-visible{outline:1px dotted var(--dim);outline-offset:-1px}
+.r>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.r .s{font-weight:bold}
+.r .w{color:var(--mid);font-size:13px}
+.r .p,.r .wy{padding-right:14px}
+.r .p{display:flex;align-items:center}
+.r .p .t{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.r.one{border:1px solid var(--fg);padding:16px 0;margin-top:10px}
+.r.one>*:first-child{padding-left:12px}
+.r.one .p{font-weight:bold;font-size:17px}
+.r.one .s{font-size:22px}
+.tag{flex:none;font-size:10px;letter-spacing:2px;color:var(--bg);background:var(--fg);padding:1px 6px;margin-left:10px;vertical-align:middle;font-weight:bold}
+.d{border-bottom:1px solid var(--line);padding:8px 12px 24px 40px;font-size:13px;cursor:default}
+.r.one+.d{border:1px solid var(--fg);border-top:0}
+.kv{display:grid;grid-template-columns:130px 1fr;gap:7px 16px;align-items:start}
+.kv>.k{color:var(--dim);font-size:11px;letter-spacing:2px;text-transform:uppercase;padding-top:2px}
+.kv>a.btn{justify-self:start;margin-top:4px}
+.kv>.v{min-width:0;overflow-wrap:anywhere}
+.ex{white-space:pre-wrap;color:var(--mid);border-left:1px solid var(--line);padding-left:12px;max-height:220px;overflow:auto}
+.links a{margin-right:18px}
+.ev{color:var(--mid)}
+.ev .ek{color:var(--dim)}
+.ev .nest{padding-left:16px}
+.sb{display:flex;gap:6px;flex-wrap:wrap}
+.sb button{padding:2px 8px;border:1px solid var(--line);color:var(--mid)}
+.sb button:hover{color:var(--fg);border-color:var(--dim)}
+.sb button.on{color:var(--bg);background:var(--fg);border-color:var(--fg);font-weight:bold}
+.note{width:100%;max-width:640px;min-height:46px;border:1px solid var(--line);padding:4px 8px;color:var(--fg);outline:none;resize:vertical;font-size:13px}
+.note:focus{border-color:var(--dim)}
+.note::placeholder{color:var(--dim)}
+.saved{font-size:11px;margin-left:10px}
+.empty{border:1px solid var(--line);padding:26px 24px;margin-top:10px;font-size:13px;color:var(--mid);line-height:1.9}
+.empty b{color:var(--fg);font-size:15px}
+.empty code{color:var(--fg)}
+.empty button{text-decoration:underline;text-underline-offset:3px;color:var(--fg)}
+.foot{margin-top:30px;display:flex;justify-content:space-between;align-items:center;gap:24px;font-size:12px;color:var(--foot)}
+.foot .mid{flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+.foot .lk{color:var(--foot);text-decoration:underline;text-underline-offset:3px}
+.foot .lk:hover{color:var(--fg)}
+.btn{display:inline-block;border:1px solid var(--fg);color:var(--fg);padding:6px 14px;font-size:13px;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--fg);color:var(--bg)}
+.btn:disabled,.btn:disabled:hover{border-color:var(--dim);color:var(--dim);background:none;cursor:default}
+</style>
+</head>
+<body>
+<div class="top"><b>archived_</b><span class="tr"><input id="q" type="search" placeholder="/ search" autocomplete="off" spellcheck="false" aria-label="search title, why and excerpt"><button id="theme" type="button" title="light / dark" aria-label="toggle light / dark">☾</button></span></div>
+<div id="warn" class="warn" hidden></div>
+
+<div class="f" id="f-rank"><span class="k">rank by</span></div>
+<div class="f" id="f-source"><span class="k">source</span></div>
+<div class="f" id="f-years"><span class="k">years</span><input class="yr" id="y-from" inputmode="numeric" maxlength="4" placeholder="from" aria-label="from year"> – <input class="yr" id="y-to" inputmode="numeric" maxlength="4" placeholder="to" aria-label="to year"></div>
+<div class="f" id="f-diff"><span class="k">difficulty</span></div>
+<div class="f" id="f-budget"><span class="k">budget</span></div>
+<div class="f" id="f-cat" hidden><span class="k">category</span></div>
+
+<div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>YEAR</span><span>SOURCE</span><span>LEVEL</span><span>WHY</span><span>COST</span><span>PAYOFF</span></div>
+<div id="rows"><div class="empty">loading…</div></div>
+
+<div class="foot"><span id="counts"></span><span class="mid" id="job"></span><button id="more" class="btn" type="button">FIND MORE (next 100)</button></div>
+
+<script type="application/json" id="rank-cases">
+{
+"_note":"Fixed ranker cases. tests/test_server.py asserts every expectation with archived/ranking.py; the page re-checks them in JS at load.",
+"cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
+"score":[
+{"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
+{"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
+{"name":"recognition","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["recognition"],"expect":61},
+{"name":"money+recognition+cheapest","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money","recognition","cheapest"],"expect":62},
+{"name":"half-up rounding (50.5 -> 51)","row":{"solvable_now":54,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":[],"expect":51},
+{"name":"patent halves ownable when obvious","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["patent"],"expect":48},
+{"name":"no halving without patent","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":true},"options":["money"],"expect":53},
+{"name":"patent, specific mechanism","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":80,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false},"options":["patent"],"expect":57},
+{"name":"unknown cost, cheapest","row":{"solvable_now":90,"proof":10,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false},"options":["cheapest"],"expect":50},
+{"name":"log cost 300, cheapest+impact","row":{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":95,"crowded":70,"cost_usd":300,"obvious_combination":false},"options":["cheapest","impact"],"expect":62},
+{"name":"every option","row":{"solvable_now":12,"proof":99,"payout":3,"ownable":77,"recognition":41,"impact":8,"crowded":93,"cost_usd":4200,"obvious_combination":true},"options":["overall","money","patent","recognition","cheapest","impact"],"expect":29}
+],
+"rowsets":{
+"ties":[
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":1,"title":"banana","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":2,"title":"Apple","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":3,"title":"apple","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":60,"payout":50,"ownable":50,"recognition":50,"impact":40,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":4,"title":"zz more proof","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":60,"proof":50,"payout":20,"ownable":50,"recognition":50,"impact":20,"crowded":50,"cost_usd":50,"obvious_combination":false,"id":5,"title":"cost 50","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":60,"proof":50,"payout":20,"ownable":50,"recognition":50,"impact":20,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":6,"title":"cost 100","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":7,"title":"unknown cost","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":8,"title":"Ärger","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":9,"title":"straße","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"id":10,"title":"strasse","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"filters":[
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":260,"obvious_combination":false,"source":"patents","year":1931,"category":"cooling","why_line":"sim it","difficulty":"medium","id":1,"title":"Night sky panel","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":90,"obvious_combination":false,"source":"patents","year":1935,"category":"water","id":2,"title":"Fog mesh","difficulty":"easy","why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","year":1944,"difficulty":"easy","excerpt":"short NIGHT text, sky","id":3,"title":"Field message","category":null,"why_line":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"skyplates","year":null,"id":4,"title":"Undated plate","difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":5000,"obvious_combination":false,"source":"patents","year":1910,"difficulty":"hard","id":5,"title":"Pricey rig","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"patents","year":1920,"status":"skipped","id":6,"title":"Skipped one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
+{"solvable_now":50,"proof":99,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"prizes","year":1900,"status":"dead","id":7,"title":"Dead one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"source":"prizes","year":1890,"difficulty":"extreme","id":8,"title":"Unknown cost rig","category":null,"why_line":"","excerpt":"","status":"new"}
+]
+},
+"rank":[
+{"name":"tie-breaks: proof, cost (unknown last), casefold title, title","rowset":"ties","options":[],"filters":{},"expect":[[4,50],[5,50],[6,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50]]},
+{"name":"tie-breaks under money","rowset":"ties","options":["money"],"filters":{},"expect":[[4,50],[2,50],[3,50],[1,50],[10,50],[9,50],[8,50],[7,50],[5,47],[6,47]]},
+{"name":"no filters hides skipped/dead","rowset":"filters","options":[],"filters":{},"expect":[[3,56],[4,56],[2,56],[1,54],[8,50],[5,46]]},
+{"name":"include hidden","rowset":"filters","options":["recognition"],"filters":{"include_hidden":true},"expect":[[7,58],[3,55],[4,55],[2,55],[6,55],[1,53],[8,50],[5,46]]},
+{"name":"years 1900-1940 drop unknown year","rowset":"filters","options":[],"filters":{"years":[1900,1940]},"expect":[[2,56],[1,54],[5,46]]},
+{"name":"years reversed are swapped","rowset":"filters","options":[],"filters":{"years":[1940,1900]},"expect":[[2,56],[1,54],[5,46]]},
+{"name":"years open end","rowset":"filters","options":[],"filters":{"years":[1930,null]},"expect":[[3,56],[2,56],[1,54]]},
+{"name":"budget <1k keeps unknown cost","rowset":"filters","options":["cheapest"],"filters":{"budget":"<1k"},"expect":[[3,61],[4,61],[2,61],[1,57],[8,50]]},
+{"name":"difficulty easy+medium","rowset":"filters","options":[],"filters":{"difficulty":["easy","medium"]},"expect":[[3,56],[4,56],[2,56],[1,54]]},
+{"name":"category with one source","rowset":"filters","options":[],"filters":{"sources":["patents"],"category":"Cooling"},"expect":[[1,54]]},
+{"name":"category ignored with two sources","rowset":"filters","options":[],"filters":{"sources":["patents","ciphers"],"category":"cooling"},"expect":[[3,56],[2,56],[1,54],[5,46]]},
+{"name":"search all terms over title/why/excerpt","rowset":"filters","options":[],"filters":{"search":"night  SKY"},"expect":[[3,56],[1,54]]},
+{"name":"everything at once","rowset":"filters","options":["patent","impact"],"filters":{"sources":["patents","prizes"],"years":[1800,1950],"difficulty":["easy","medium","hard","extreme"],"budget":"any","include_hidden":true},"expect":[[7,55],[2,55],[6,55],[1,53],[8,50],[5,47]]}
+]
+}
+</script>
+<script id="ranker">
+/* Mirror of archived/ranking.py. The numbers come from /api/weights (archived.models).
+   score   = roundHalfUp(sum(w[f] * v[f]) / sum(w[f])) over rank_fields, summed in that order
+   weights = base + boosts of every selected option (empty = overall; duplicates once)
+   uncrowded = 100 - crowded; cheapness = clamp(200 - 50*log10(cost), 0, 100), cost <= 0 -> 100,
+   unknown -> cheapness.unknown; a board row's server-computed `cheapness` wins (exact Python float)
+   patent selected + obvious_combination -> ownable halved
+   ties: score desc, proof desc, cost asc (unknown last), casefold(title), title, id
+   Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
+   Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
+   tests/test_server.py runs this script in node against ranking.py on random rows. */
+(function (root) {
+  "use strict";
+  var OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
+    "all": "overall", "cheap": "cheapest", "patents": "patent"};
+  var EXTRA_SOURCE_ALIASES = {"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
+    "plates": "skyplates", "patent": "patents", "cipher": "ciphers", "prize": "prizes"};
+  var BUDGET_ALIASES = {"<1k": "<1k", "1k": "<1k", "<$1k": "<1k", "under1k": "<1k", "any": "any", "": "any"};
+  /* Python str.split() whitespace (str.isspace), not JS \s (which adds U+FEFF and misses \x1c-\x1f). */
+  var PY_WS = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
+  var PY_WS_EDGE = /^[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+  /* Python str.casefold() = JS toLowerCase() + these folds (generated from CPython's unicodedata,
+     assigned code points only): [start, end, delta] ranges, then multi-char folds. */
+  var FOLD_RANGES = [181,181,775,383,383,-268,837,837,116,962,962,1,976,976,-30,977,977,-25,981,981,-15,982,982,-22,1008,1008,-54,1009,1009,-48,1013,1013,-64,5112,5117,-8,7296,7296,-6222,7297,7297,-6221,7298,7298,-6212,7299,7300,-6210,7301,7301,-6211,7302,7302,-6204,7303,7303,-6180,7304,7304,35267,7835,7835,-58,8126,8126,-7173,43888,43967,-38864];
+  var FOLD_MULTI = {"\u00df":"ss","\u0149":"\u02bcn","\u01f0":"j\u030c","\u0390":"\u03b9\u0308\u0301","\u03b0":"\u03c5\u0308\u0301","\u0587":"\u0565\u0582","\u1e96":"h\u0331","\u1e97":"t\u0308","\u1e98":"w\u030a","\u1e99":"y\u030a","\u1e9a":"a\u02be","\u1f50":"\u03c5\u0313","\u1f52":"\u03c5\u0313\u0300","\u1f54":"\u03c5\u0313\u0301","\u1f56":"\u03c5\u0313\u0342","\u1f80":"\u1f00\u03b9","\u1f81":"\u1f01\u03b9","\u1f82":"\u1f02\u03b9","\u1f83":"\u1f03\u03b9","\u1f84":"\u1f04\u03b9","\u1f85":"\u1f05\u03b9","\u1f86":"\u1f06\u03b9","\u1f87":"\u1f07\u03b9","\u1f90":"\u1f20\u03b9","\u1f91":"\u1f21\u03b9","\u1f92":"\u1f22\u03b9","\u1f93":"\u1f23\u03b9","\u1f94":"\u1f24\u03b9","\u1f95":"\u1f25\u03b9","\u1f96":"\u1f26\u03b9","\u1f97":"\u1f27\u03b9","\u1fa0":"\u1f60\u03b9","\u1fa1":"\u1f61\u03b9","\u1fa2":"\u1f62\u03b9","\u1fa3":"\u1f63\u03b9","\u1fa4":"\u1f64\u03b9","\u1fa5":"\u1f65\u03b9","\u1fa6":"\u1f66\u03b9","\u1fa7":"\u1f67\u03b9","\u1fb2":"\u1f70\u03b9","\u1fb3":"\u03b1\u03b9","\u1fb4":"\u03ac\u03b9","\u1fb6":"\u03b1\u0342","\u1fb7":"\u03b1\u0342\u03b9","\u1fc2":"\u1f74\u03b9","\u1fc3":"\u03b7\u03b9","\u1fc4":"\u03ae\u03b9","\u1fc6":"\u03b7\u0342","\u1fc7":"\u03b7\u0342\u03b9","\u1fd2":"\u03b9\u0308\u0300","\u1fd3":"\u03b9\u0308\u0301","\u1fd6":"\u03b9\u0342","\u1fd7":"\u03b9\u0308\u0342","\u1fe2":"\u03c5\u0308\u0300","\u1fe3":"\u03c5\u0308\u0301","\u1fe4":"\u03c1\u0313","\u1fe6":"\u03c5\u0342","\u1fe7":"\u03c5\u0308\u0342","\u1ff2":"\u1f7c\u03b9","\u1ff3":"\u03c9\u03b9","\u1ff4":"\u03ce\u03b9","\u1ff6":"\u03c9\u0342","\u1ff7":"\u03c9\u0342\u03b9","\ufb00":"ff","\ufb01":"fi","\ufb02":"fl","\ufb03":"ffi","\ufb04":"ffl","\ufb05":"st","\ufb06":"st","\ufb13":"\u0574\u0576","\ufb14":"\u0574\u0565","\ufb15":"\u0574\u056b","\ufb16":"\u057e\u0576","\ufb17":"\u0574\u056d"};
+  function pyStrip(s) { return String(s).replace(PY_WS_EDGE, ""); }
+  function foldChar(ch) {
+    var m = FOLD_MULTI[ch];
+    if (m !== undefined) return m;
+    var c = ch.codePointAt(0);
+    for (var i = 0; i < FOLD_RANGES.length; i += 3) {
+      if (c >= FOLD_RANGES[i] && c <= FOLD_RANGES[i + 1]) return String.fromCodePoint(c + FOLD_RANGES[i + 2]);
+    }
+    return ch;
+  }
+  function casefold(s) {
+    var low = String(s).toLowerCase();
+    if (/^[\x00-\x7f]*$/.test(low)) return low;
+    var out = "";
+    for (var ch of low) out += foldChar(ch);
+    return out;
+  }
+  function cmpStr(a, b) { /* Python str ordering: by code point */
+    if (a === b) return 0;
+    var i = 0, j = 0;
+    while (i < a.length && j < b.length) {
+      var ca = a.codePointAt(i), cb = b.codePointAt(j);
+      if (ca !== cb) return ca < cb ? -1 : 1;
+      i += ca > 0xffff ? 2 : 1;
+      j += cb > 0xffff ? 2 : 1;
+    }
+    if (i >= a.length && j >= b.length) return 0;
+    return i >= a.length ? -1 : 1;
+  }
+  function roundHalfUp(x) { return Math.floor(x + 0.5); }
+  function isNone(v) { return v === null || v === undefined; }
+  function split(v) { /* ranking._split */
+    if (isNone(v)) return [];
+    var items = [];
+    if (typeof v === "string") items = v.split(",");
+    else if (typeof v[Symbol.iterator] === "function") {
+      Array.from(v).forEach(function (x) { items = items.concat(String(x).split(",")); });
+    } else items = [String(v)];
+    return items.map(function (s) { return pyStrip(s).toLowerCase(); }).filter(function (s) { return s !== ""; });
+  }
+  function pyFloat(v) { /* float(v) or NaN when Python would raise */
+    if (typeof v === "boolean") return v ? 1 : 0;
+    if (typeof v === "number") return v;
+    if (typeof v === "string") { var t = pyStrip(v); return t === "" ? NaN : Number(t); }
+    return NaN;
+  }
+
+  function make(W) {
+    var FIELDS = W.rank_fields.slice();
+    var BASE = W.base, BOOSTS = W.boosts, OPTIONS = W.options, SOURCES = W.sources, DIFF = W.difficulty;
+    var HIDDEN = W.hidden_statuses || ["skipped", "dead"];
+    var UNKNOWN = W.cheapness && typeof W.cheapness.unknown === "number" ? W.cheapness.unknown : 50;
+    var LIMIT = typeof W.budget_limit_usd === "number" ? W.budget_limit_usd : 1000;
+    var SOURCE_ALIASES = {};
+    Object.keys(W.source_labels || {}).forEach(function (name) { SOURCE_ALIASES[W.source_labels[name].toLowerCase()] = name; });
+    Object.keys(EXTRA_SOURCE_ALIASES).forEach(function (k) { SOURCE_ALIASES[k] = EXTRA_SOURCE_ALIASES[k]; });
+
+    function normalizeOptions(options) {
+      var out = [];
+      split(options).forEach(function (item) {
+        var name = OPTION_ALIASES[item] || item;
+        if (OPTIONS.indexOf(name) < 0) throw new Error("unknown rank option " + item);
+        if (out.indexOf(name) < 0) out.push(name);
+      });
+      return out;
+    }
+    function weights(options) {
+      var w = {};
+      Object.keys(BASE).forEach(function (k) { w[k] = BASE[k]; });
+      normalizeOptions(options).forEach(function (opt) {
+        var b = BOOSTS[opt] || {};
+        Object.keys(b).forEach(function (f) { w[f] = (w[f] === undefined ? 0 : w[f]) + b[f]; });
+      });
+      return w;
+    }
+    function cheapness(cost) {
+      if (isNone(cost)) return UNKNOWN;
+      var c = pyFloat(cost);
+      if (Number.isNaN(c)) return UNKNOWN;
+      if (c <= 0) return 100;
+      return Math.max(0, Math.min(100, 200 - 50 * Math.log10(c)));
+    }
+    function num(row, key) {
+      var v = row[key];
+      if (isNone(v)) return 0;
+      var n = pyFloat(v);
+      return Number.isNaN(n) ? 0 : n;
+    }
+    function rankValues(row, options) {
+      var opts = normalizeOptions(options);
+      var values = {
+        solvable_now: num(row, "solvable_now"), proof: num(row, "proof"), payout: num(row, "payout"),
+        ownable: num(row, "ownable"), recognition: num(row, "recognition"), impact: num(row, "impact"),
+        uncrowded: 100 - num(row, "crowded"),
+        cheapness: typeof row.cheapness === "number" ? row.cheapness : cheapness(row.cost_usd)
+      };
+      if (opts.indexOf("patent") >= 0 && row.obvious_combination) values.ownable = values.ownable / 2;
+      var out = {};
+      FIELDS.forEach(function (f) { out[f] = values[f]; });
+      return out;
+    }
+    function scoreRow(row, options) {
+      var w = weights(options), v = rankValues(row, options), total = 0, sum = 0;
+      FIELDS.forEach(function (f) { total += w[f]; });
+      if (total <= 0) return 0;
+      FIELDS.forEach(function (f) { sum += w[f] * v[f]; });
+      return roundHalfUp(sum / total);
+    }
+    function normalizeSource(name) {
+      var key = pyStrip(name).toLowerCase();
+      key = SOURCE_ALIASES[key] || key;
+      if (SOURCES.indexOf(key) < 0) throw new Error("unknown source " + name);
+      return key;
+    }
+    function normalizeSources(v) {
+      var out = [], items = split(v);
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] === "all") return [];
+        var n = normalizeSource(items[i]);
+        if (out.indexOf(n) < 0) out.push(n);
+      }
+      return out;
+    }
+    function normalizeDifficulty(v) {
+      var out = [], items = split(v);
+      for (var i = 0; i < items.length; i++) {
+        if (items[i] === "any") return [];
+        if (DIFF.indexOf(items[i]) < 0) throw new Error("unknown difficulty " + items[i]);
+        if (out.indexOf(items[i]) < 0) out.push(items[i]);
+      }
+      return out;
+    }
+    function normalizeBudget(v) {
+      if (isNone(v)) return "any";
+      var key = String(v).trim().toLowerCase().replace(/ /g, "");
+      key = Object.prototype.hasOwnProperty.call(BUDGET_ALIASES, key) ? BUDGET_ALIASES[key] : key;
+      if (key !== "<1k" && key !== "any") throw new Error("unknown budget " + v);
+      return key;
+    }
+    function toYear(v) {
+      if (isNone(v) || (typeof v === "string" && pyStrip(v) === "")) return null;
+      var t = pyStrip(String(v));
+      if (!/^[+-]?\d+$/.test(t)) throw new Error("bad year " + v);
+      return parseInt(t, 10);
+    }
+    function parseYears(v) {
+      if (isNone(v) || v === "") return [null, null];
+      var lo, hi;
+      if (Array.isArray(v)) {
+        if (v.length !== 2) throw new Error("years must be (from, to)");
+        lo = v[0]; hi = v[1];
+      } else if (typeof v === "object") {
+        lo = v.from; hi = v.to;
+      } else {
+        var text = pyStrip(String(v)).replace(/–/g, "-").replace(/—/g, "-").replace(/\.\./g, "-");
+        var at = text.indexOf("-");
+        if (at >= 0) { lo = text.slice(0, at); hi = text.slice(at + 1); } else { lo = hi = text; }
+      }
+      var a = toYear(lo), b = toYear(hi);
+      if (a !== null && b !== null && a > b) { var t = a; a = b; b = t; }
+      return [a, b];
+    }
+    function pick(f, keys) {
+      for (var i = 0; i < keys.length; i++) if (Object.prototype.hasOwnProperty.call(f, keys[i])) return f[keys[i]];
+      return undefined;
+    }
+    function normalizeFilters(filters) {
+      var f = filters || {};
+      var cat = f.category, search = pick(f, ["search", "q", "text"]);
+      cat = isNone(cat) || cat === "" ? null : pyStrip(String(cat));
+      search = isNone(search) || search === "" ? null : pyStrip(String(search));
+      return {
+        sources: normalizeSources(pick(f, ["sources", "source"])),
+        years: parseYears(f.years),
+        difficulty: normalizeDifficulty(f.difficulty),
+        budget: normalizeBudget(f.budget),
+        category: cat,
+        search: search,
+        include_hidden: Boolean(f.include_hidden)
+      };
+    }
+    function passesNormalized(row, f) {
+      if (!f.include_hidden && HIDDEN.indexOf(row.status) >= 0) return false;
+      if (f.sources.length && f.sources.indexOf(row.source) < 0) return false;
+      var lo = f.years[0], hi = f.years[1];
+      if (lo !== null || hi !== null) {
+        var y = row.year;
+        if (isNone(y)) return false;
+        if (lo !== null && y < lo) return false;
+        if (hi !== null && y > hi) return false;
+      }
+      if (f.difficulty.length && f.difficulty.indexOf(row.difficulty) < 0) return false;
+      if (f.budget === "<1k" && !isNone(row.cost_usd) && row.cost_usd > LIMIT) return false;
+      if (f.category && f.sources.length === 1) {
+        if (String(row.category || "").toLowerCase() !== f.category.toLowerCase()) return false;
+      }
+      if (f.search) {
+        var hay = casefold(["title", "why_line", "excerpt"].map(function (k) { return row[k] ? String(row[k]) : ""; }).join(" "));
+        var terms = casefold(f.search).split(PY_WS).filter(function (t) { return t !== ""; });
+        for (var i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) < 0) return false;
+      }
+      return true;
+    }
+    function compare(a, b) {
+      if (a.score !== b.score) return b.score - a.score;
+      var pa = a.proof || 0, pb = b.proof || 0;
+      if (pa !== pb) return pb - pa;
+      var na = isNone(a.cost_usd), nb = isNone(b.cost_usd);
+      if (na !== nb) return na ? 1 : -1;
+      var ca = na ? 0 : a.cost_usd, cb = nb ? 0 : b.cost_usd;
+      if (ca !== cb) return ca - cb;
+      var ta = String(a.title || ""), tb = String(b.title || "");
+      var c = cmpStr(casefold(ta), casefold(tb));
+      if (c) return c;
+      c = cmpStr(ta, tb);
+      if (c) return c;
+      return (a.id || 0) - (b.id || 0);
+    }
+    function rank(rows, options, filters) {
+      var opts = normalizeOptions(options), f = normalizeFilters(filters), out = [];
+      (rows || []).forEach(function (row) {
+        if (!passesNormalized(row, f)) return;
+        var r = Object.assign({}, row);
+        r.score = scoreRow(r, opts);
+        out.push(r);
+      });
+      out.sort(compare);
+      out.forEach(function (r, i) { r.rank = i + 1; });
+      return out;
+    }
+    return {weights: weights, cheapness: cheapness, rankValues: rankValues, scoreRow: scoreRow,
+      normalizeOptions: normalizeOptions, normalizeFilters: normalizeFilters,
+      passes: function (row, filters) { return passesNormalized(row, normalizeFilters(filters)); },
+      rank: rank, compare: compare};
+  }
+
+  function selfCheck(W, cases) { /* the same fixed cases tests/test_server.py asserts with ranking.py */
+    var R = make(W), fails = [], n = 0;
+    (cases.cheapness || []).forEach(function (c) {
+      n++;
+      var got = R.cheapness(c[0]);
+      if (!(Math.abs(got - c[1]) <= 1e-9)) fails.push("cheapness(" + c[0] + ") = " + got + ", want " + c[1]);
+    });
+    (cases.score || []).forEach(function (c) {
+      n++;
+      var got = R.scoreRow(c.row, c.options);
+      if (got !== c.expect) fails.push(c.name + ": score " + got + ", want " + c.expect);
+    });
+    (cases.rank || []).forEach(function (c) {
+      n++;
+      var rows = c.rows || (cases.rowsets || {})[c.rowset] || [];
+      var got = JSON.stringify(R.rank(rows, c.options, c.filters).map(function (r) { return [r.id, r.score]; }));
+      if (got !== JSON.stringify(c.expect)) fails.push(c.name + ": " + got + ", want " + JSON.stringify(c.expect));
+    });
+    return {ok: fails.length === 0, checked: n, fails: fails};
+  }
+
+  root.Ranker = {make: make, selfCheck: selfCheck, casefold: casefold, cmpStr: cmpStr, roundHalfUp: roundHalfUp};
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
+<script id="app">
+(function () {
+  "use strict";
+  /* Every string from the API is untrusted: DOM is built with createElement/textContent only,
+     links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
+  var STORE = "archived.filters.v1", THEME = "archived.theme";
+  var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", skyplates: "sky plates"};
+  var STATUS_BUTTONS = [["star", "starred"], ["skip", "skipped"], ["working", "working"], ["solved", "solved"], ["dead", "dead"]];
+  var SUBSCORES = [["solvable_now", "solvable"], ["proof", "proof"], ["payout", "payout"], ["ownable", "ownable"],
+    ["recognition", "recognition"], ["impact", "impact"], ["crowded", "crowded"]];
+  var FIND_LIMIT = 100;
+
+  var W = null, R = null;
+  var S = {rows: [], counts: null, opts: [], sources: [], years: ["", ""], difficulty: [], budget: "any",
+    category: null, search: "", showHidden: false, open: {}, drafts: {}, saved: {}, job: null, jobText: "",
+    loadError: null};
+  var $ = function (id) { return document.getElementById(id); };
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined && text !== null) e.textContent = String(text);
+    return e;
+  }
+  function safeUrl(u) {
+    if (typeof u !== "string") return null;
+    try {
+      var p = new URL(u.trim());
+      return (p.protocol === "https:" || p.protocol === "http:") ? p.href : null;
+    } catch (e) { return null; }
+  }
+  function link(href, text) {
+    var url = safeUrl(href);
+    if (!url) return el("span", null, text);
+    var a = el("a", null, text);
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  }
+  function clip(s, n) { s = String(s === null || s === undefined ? "" : s); return s.length > n ? s.slice(0, n - 1) + "…" : s; }
+  function fmtCost(c) {
+    if (c === null || c === undefined) return "?";
+    if (c < 1000) return "$" + Math.round(c);
+    if (c < 9950) return "$" + (c / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+    if (c < 999500) return "$" + Math.round(c / 1000) + "k";
+    return "$" + (c / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+  }
+  function words(code) { return String(code || "").toLowerCase().replace(/_/g, " "); }
+
+  /* ----------------------------------------------------------------- api */
+  function api(path, opts) {
+    return fetch(path, opts || {headers: {"Accept": "application/json"}}).then(function (res) {
+      return res.text().then(function (txt) {
+        var body = null;
+        try { body = txt ? JSON.parse(txt) : null; } catch (e) { body = null; }
+        if (!res.ok) {
+          var d = body && body.detail, msg = "HTTP " + res.status;
+          if (typeof d === "string") msg = d;
+          else if (Array.isArray(d)) msg = d.map(function (x) { return x && x.msg ? x.msg : String(x); }).join("; ");
+          var err = new Error(msg);
+          err.status = res.status;
+          err.body = body;
+          throw err;
+        }
+        return body;
+      });
+    });
+  }
+  function post(path, data) {
+    return api(path, {method: "POST", headers: {"Content-Type": "application/json", "Accept": "application/json"},
+      body: JSON.stringify(data || {})});
+  }
+
+  /* ----------------------------------------------------------------- state */
+  function filters() {
+    return {sources: S.sources, years: [S.years[0] || null, S.years[1] || null], difficulty: S.difficulty,
+      budget: S.budget, category: S.sources.length === 1 ? S.category : null, search: S.search,
+      include_hidden: S.showHidden};
+  }
+  function save() {
+    try {
+      localStorage.setItem(STORE, JSON.stringify({opts: S.opts, sources: S.sources, years: S.years,
+        difficulty: S.difficulty, budget: S.budget, category: S.category, search: S.search, showHidden: S.showHidden}));
+    } catch (e) { /* storage off: filters just don't persist */ }
+  }
+  function restore() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { d = null; }
+    if (!d || typeof d !== "object") return;
+    var only = function (list, allowed) {
+      return Array.isArray(list) ? list.filter(function (x, i) { return allowed.indexOf(x) >= 0 && list.indexOf(x) === i; }) : [];
+    };
+    S.opts = only(d.opts, W.options).filter(function (o) { return o !== "overall"; });
+    S.sources = only(d.sources, W.sources);
+    S.difficulty = only(d.difficulty, W.difficulty);
+    S.budget = d.budget === "<1k" ? "<1k" : "any";
+    var yr = Array.isArray(d.years) ? d.years : [];
+    S.years = [0, 1].map(function (i) { return typeof yr[i] === "string" ? yr[i].replace(/\D/g, "").slice(0, 4) : ""; });
+    S.category = typeof d.category === "string" && d.category ? d.category : null;
+    S.search = typeof d.search === "string" ? d.search.slice(0, 200) : "";
+    S.showHidden = d.showHidden === true;
+  }
+  function toggle(list, item) {
+    var i = list.indexOf(item);
+    if (i >= 0) list.splice(i, 1); else list.push(item);
+  }
+  function changed() { save(); render(); }
+
+  /* ----------------------------------------------------------------- filter lines */
+  function opt(label, on, onclick, title) {
+    var b = el("button", "o" + (on ? " on" : ""), label);
+    b.type = "button";
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+    if (title) b.title = title;
+    b.addEventListener("click", onclick);
+    return b;
+  }
+  function line(id, items, hint) {
+    var box = $(id);
+    while (box.childNodes.length > 1) box.removeChild(box.lastChild);
+    items.forEach(function (it) { box.appendChild(it); });
+    if (hint) box.appendChild(el("span", "dim hint", hint));
+  }
+  function categoriesFor(src) {
+    var out = ((W.categories || {})[src] || []).slice();
+    S.rows.forEach(function (r) { if (r.source === src && r.category && out.indexOf(r.category) < 0) out.push(r.category); });
+    return out;
+  }
+  function renderFilters() {
+    line("f-rank", W.options.map(function (o) {
+      if (o === "overall") return opt("best overall", S.opts.length === 0, function () { S.opts = []; changed(); });
+      return opt(o, S.opts.indexOf(o) >= 0, function () { toggle(S.opts, o); changed(); });
+    }), "pick any");
+    var srcItems = [opt("all", S.sources.length === 0, function () { S.sources = []; S.category = null; changed(); })];
+    W.sources.forEach(function (s) {
+      srcItems.push(opt(SOURCE_NAMES[s] || s, S.sources.indexOf(s) >= 0, function () {
+        toggle(S.sources, s);
+        S.category = null;
+        changed();
+      }));
+    });
+    line("f-source", srcItems);
+    line("f-diff", W.difficulty.map(function (d) {
+      return opt(d, S.difficulty.indexOf(d) >= 0, function () { toggle(S.difficulty, d); changed(); });
+    }), "pick any");
+    line("f-budget", [
+      opt("< $1k", S.budget === "<1k", function () { S.budget = "<1k"; changed(); }, "cost up to $1,000, or unknown"),
+      opt("any", S.budget === "any", function () { S.budget = "any"; changed(); })
+    ]);
+    var cats = S.sources.length === 1 ? categoriesFor(S.sources[0]) : [];
+    if (cats.length && S.category && cats.indexOf(S.category) < 0) cats.push(S.category);  /* stale saved pick stays clearable */
+    $("f-cat").hidden = cats.length === 0;
+    if (cats.length) {
+      line("f-cat", [opt("all", !S.category, function () { S.category = null; changed(); })].concat(cats.map(function (c) {
+        return opt(c, S.category === c, function () { S.category = c; changed(); });
+      })));
+    }
+    if ($("y-from").value !== S.years[0]) $("y-from").value = S.years[0];
+    if ($("y-to").value !== S.years[1]) $("y-to").value = S.years[1];
+    if ($("q").value !== S.search) $("q").value = S.search;
+  }
+
+  /* ----------------------------------------------------------------- rows */
+  function cell(cls, text, title) {
+    var s = el("span", cls, text);
+    if (title) s.title = title;
+    return s;
+  }
+  function rowEl(r) {
+    var first = r.rank === 1, d = el("div", "r" + (first ? " one" : ""));
+    d.tabIndex = 0;
+    d.setAttribute("role", "button");
+    d.setAttribute("aria-expanded", S.open[r.id] ? "true" : "false");
+    d.dataset.id = String(r.id);
+    var p = el("span", "p"), t = el("span", "t", r.title);
+    t.title = r.title || "";
+    p.appendChild(t);
+    if (first) p.appendChild(el("span", "tag", "NEXT"));
+    var year = r.year === null || r.year === undefined ? "?" : String(r.year);
+    d.appendChild(cell(first ? "s" : "", r.rank));
+    d.appendChild(cell("s", r.score));
+    d.appendChild(p);
+    d.appendChild(cell(first ? "" : "dim", year));
+    d.appendChild(cell("w", r.source_label || r.source));
+    d.appendChild(cell(first ? "" : "w", r.difficulty));
+    d.appendChild(cell("w wy", r.why_line, r.why_line));
+    d.appendChild(cell(first ? "" : "dim", fmtCost(r.cost_usd), r.cost_usd === null || r.cost_usd === undefined ? "cost unknown" : "$" + r.cost_usd.toLocaleString("en-US")));
+    d.appendChild(cell(first ? "" : "dim", r.payoff));
+    var flip = function () {
+      if (S.open[r.id]) delete S.open[r.id]; else S.open[r.id] = true;
+      render();
+      var again = document.querySelector('.r[data-id="' + CSS.escape(String(r.id)) + '"]');
+      if (again) again.focus();
+    };
+    d.addEventListener("click", flip);
+    d.addEventListener("keydown", function (e) {
+      if (e.target === d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); flip(); }
+    });
+    return d;
+  }
+  function kv(box, key, value) {
+    box.appendChild(el("span", "k", key));
+    var v = value instanceof Node ? value : el("span", null, value);
+    v.classList.add("v");
+    box.appendChild(v);
+  }
+  function linkify(text) {
+    var span = el("span"), s = String(text), re = /https?:\/\/[^\s<>"'`)\]]+/g, last = 0, m;
+    while ((m = re.exec(s)) !== null) {
+      var url = m[0].replace(/[.,;]+$/, "");
+      span.appendChild(document.createTextNode(s.slice(last, m.index)));
+      span.appendChild(link(url, url));
+      last = m.index + url.length;
+      re.lastIndex = last;
+    }
+    span.appendChild(document.createTextNode(s.slice(last)));
+    return span;
+  }
+  function evidenceEl(value, depth) {
+    var box = el("div", depth ? "nest" : "ev");
+    if (value === null || value === undefined || typeof value !== "object") {
+      box.appendChild(linkify(clip(value, 600)));
+      return box;
+    }
+    var keys = Array.isArray(value) ? value.map(function (_, i) { return i; }) : Object.keys(value);
+    keys.slice(0, 40).forEach(function (k) {
+      var v = value[k], row = el("div");
+      if (!Array.isArray(value)) row.appendChild(el("span", "ek", k + "  "));
+      else row.appendChild(el("span", "ek", "· "));
+      if (v !== null && typeof v === "object" && depth < 3) {
+        row.appendChild(evidenceEl(v, depth + 1));
+      } else {
+        row.appendChild(linkify(clip(v !== null && typeof v === "object" ? JSON.stringify(v) : v, 600)));
+      }
+      box.appendChild(row);
+    });
+    if (keys.length > 40) box.appendChild(el("div", "ek", "… " + (keys.length - 40) + " more"));
+    return box;
+  }
+  function priorArt(title) {
+    var q = encodeURIComponent(clip(String(title || "").replace(/\s+/g, " ").trim(), 120)).replace(/%20/g, "+");
+    var box = el("span", "links");
+    [["Google Patents", "https://patents.google.com/?q=" + q], ["GitHub", "https://github.com/search?q=" + q + "&type=repositories"],
+      ["Google Scholar", "https://scholar.google.com/scholar?q=" + q]].forEach(function (pair) { box.appendChild(link(pair[1], pair[0])); });
+    return box;
+  }
+  function current(id) {
+    for (var i = 0; i < S.rows.length; i++) if (S.rows[i].id === id) return S.rows[i];
+    return null;
+  }
+  var statusQueue = Promise.resolve();
+  /* Status/note writes go one at a time, in click order (a note saved on blur must not race
+     the status button that caused the blur). status null = keep the row's current status. */
+  function setStatus(id, status, note) {
+    var run = function () {
+      var row = current(id), body = {id: id, status: status || (row && row.status) || "new"};
+      if (note !== undefined) body.note = note;
+      return post("/api/status", body).then(function (res) {
+        var x = current(id);
+        if (x) { x.status = res.status; x.note = res.note; }
+        return refreshCounts();
+      });
+    };
+    var p = statusQueue.then(run, run);
+    statusQueue = p.catch(function () { /* reported by the caller */ });
+    return p;
+  }
+  function detailEl(r) {
+    var d = el("div", "d"), box = el("div", "kv");
+    d.addEventListener("click", function (e) { e.stopPropagation(); });
+    var src = el("span");
+    src.appendChild(el("span", null, (r.source_label || r.source) + "  " + r.source_id + "  "));
+    src.appendChild(link(r.link, "↗ " + clip(r.link, 90)));
+    kv(box, "source", src);
+    if (r.excerpt) kv(box, "excerpt", el("div", "ex", clip(r.excerpt, 4000)));
+    var why = el("span");
+    why.appendChild(el("span", null, words(r.why_it_died)));
+    if (r.what_changed) { why.appendChild(el("span", "dim", "  ·  what changed: ")); why.appendChild(el("span", null, r.what_changed)); }
+    kv(box, "why it died", why);
+    if (r.physics_risk) kv(box, "physics risk", r.physics_risk);
+    if (r.first_test) kv(box, "first test", r.first_test);
+    kv(box, "prior art", priorArt(r.title));
+    var subs = SUBSCORES.map(function (p) { return p[1] + " " + r[p[0]]; }).join(" · ");
+    kv(box, "scores", subs + "  ·  stage " + (r.stage || "?") + (r.model ? " · " + r.model : "") +
+      (r.obvious_combination ? " · obvious combination" : ""));
+    if (r.evidence && typeof r.evidence === "object" && Object.keys(r.evidence).length) kv(box, "evidence", evidenceEl(r.evidence, 0));
+
+    var sb = el("span", "sb");
+    STATUS_BUTTONS.forEach(function (pair) {
+      var on = r.status === pair[1], b = el("button", on ? "on" : "", pair[0]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.addEventListener("click", function () {
+        setStatus(r.id, on ? "new" : pair[1]).then(render, showError);
+      });
+      sb.appendChild(b);
+    });
+    kv(box, "status", sb);
+
+    var noteBox = el("span"), ta = el("textarea", "note"), mark = el("span", "dim saved", S.saved[r.id] || "");
+    ta.maxLength = 10000;
+    ta.placeholder = "private note (stays in findings/)";
+    ta.dataset.id = String(r.id);
+    ta.value = S.drafts[r.id] !== undefined ? S.drafts[r.id] : (r.note || "");
+    ta.addEventListener("input", function () { S.drafts[r.id] = ta.value; mark.textContent = ""; S.saved[r.id] = ""; });
+    var saveNote = function () {
+      var live = current(r.id);
+      if (S.drafts[r.id] === undefined || S.drafts[r.id] === ((live && live.note) || "")) return;
+      var value = S.drafts[r.id];
+      setStatus(r.id, null, value).then(function () {
+        if (S.drafts[r.id] === value) delete S.drafts[r.id];
+        S.saved[r.id] = "saved";
+        mark.textContent = "saved";
+      }, showError);
+    };
+    ta.addEventListener("blur", saveNote);
+    ta.addEventListener("keydown", function (e) { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } });
+    noteBox.appendChild(ta);
+    noteBox.appendChild(mark);
+    kv(box, "note", noteBox);
+
+    var brief = el("a", "btn", "SOLVE brief");
+    brief.href = "/api/brief/" + encodeURIComponent(String(r.id));
+    brief.target = "_blank";
+    brief.rel = "noopener noreferrer";
+    brief.title = "writes findings/briefs/" + r.id + "-….md and opens it";
+    kv(box, "", brief);
+    d.appendChild(box);
+    return d;
+  }
+  function emptyEl(kind) {
+    var box = el("div", "empty");
+    if (kind === "error") {
+      box.appendChild(el("b", null, "cannot reach the archived server"));
+      box.appendChild(el("div", null, S.loadError));
+      var c = el("div", null, "start it with ");
+      c.appendChild(el("code", null, "archived serve"));
+      box.appendChild(c);
+      return box;
+    }
+    if (kind === "nothing") {
+      box.appendChild(el("b", null, "nothing ranked yet"));
+      box.appendChild(el("div", null, "FIND MORE fetches the next " + FIND_LIMIT + " records and scores them."));
+      var t = el("div", null, "or from a terminal: ");
+      t.appendChild(el("code", null, "archived find-more"));
+      t.appendChild(el("span", null, "  ·  "));
+      t.appendChild(el("code", null, "archived import --source S FILE"));
+      box.appendChild(t);
+      if (S.counts && S.counts.scanned) {
+        box.appendChild(el("div", "dim", S.counts.scanned + " scanned · " + S.counts.dropped + " dropped as junk · " +
+          (S.counts.scanned - S.counts.dropped) + " waiting for a score (archived score)"));
+      }
+      return box;
+    }
+    box.appendChild(el("b", null, "no project matches these filters"));
+    var reset = el("button", null, "reset filters");
+    reset.type = "button";
+    reset.addEventListener("click", function () {
+      S.opts = []; S.sources = []; S.years = ["", ""]; S.difficulty = []; S.budget = "any"; S.category = null; S.search = "";
+      changed();
+    });
+    var line2 = el("div");
+    line2.appendChild(reset);
+    box.appendChild(line2);
+    return box;
+  }
+  function renderRows() {
+    var host = $("rows"), frag = document.createDocumentFragment();
+    var focus = document.activeElement, focusNote = focus && focus.classList && focus.classList.contains("note") ? focus.dataset.id : null;
+    var sel = focusNote ? [focus.selectionStart, focus.selectionEnd] : null;
+    if (S.loadError) frag.appendChild(emptyEl("error"));
+    else if (!W) frag.appendChild(el("div", "empty", "loading…"));
+    else {
+      var ranked = R.rank(S.rows, S.opts, filters());
+      if (!S.rows.length) frag.appendChild(emptyEl("nothing"));
+      else if (!ranked.length) frag.appendChild(emptyEl("filtered"));
+      ranked.forEach(function (r) {
+        frag.appendChild(rowEl(r));
+        if (S.open[r.id]) frag.appendChild(detailEl(r));
+      });
+    }
+    host.replaceChildren(frag);
+    if (focusNote) {
+      var ta = host.querySelector('textarea.note[data-id="' + CSS.escape(focusNote) + '"]');
+      if (ta) { ta.focus(); ta.setSelectionRange(sel[0], sel[1]); }
+    }
+  }
+
+  /* ----------------------------------------------------------------- footer + jobs */
+  function renderFoot() {
+    var c = S.counts, box = $("counts");
+    box.replaceChildren();
+    if (c) {
+      box.appendChild(document.createTextNode(c.scanned + " scanned · " + c.ranked + " ranked · findings/ is private"));
+      var hidden = Math.max(0, (c.scored || 0) - (c.ranked || 0));
+      if (hidden) {
+        box.appendChild(document.createTextNode(" · "));
+        var h = el("button", "lk", S.showHidden ? "hide " + hidden + " skipped/dead" : hidden + " hidden");
+        h.type = "button";
+        h.addEventListener("click", function () { S.showHidden = !S.showHidden; changed(); });
+        box.appendChild(h);
+      }
+    }
+    var job = $("job");
+    job.replaceChildren();
+    job.title = S.jobText || "";
+    var starred = S.rows.filter(function (r) { return r.status === "starred"; }).length;
+    if (S.jobText) job.appendChild(el("span", null, S.jobText));
+    if (starred) {
+      if (S.jobText) job.appendChild(document.createTextNode("  ·  "));
+      var ex = el("button", "lk", starred + " starred · export");
+      ex.type = "button";
+      ex.title = "write findings/starred.md";
+      ex.addEventListener("click", function () {
+        post("/api/export-starred", {}).then(function (res) {
+          S.jobText = "wrote " + res.path + " (" + res.count + " starred)";
+          renderFoot();
+        }, showError);
+      });
+      job.appendChild(ex);
+    }
+    var more = $("more"), running = S.job && (S.job.status === "queued" || S.job.status === "running");
+    more.disabled = !!running || !W;
+    more.title = S.sources.length === 1 ? "fetch the next " + FIND_LIMIT + " from " + (SOURCE_NAMES[S.sources[0]] || S.sources[0]) :
+      "fetch the next " + FIND_LIMIT + " across all sources";
+  }
+  function jobLine(job) {
+    var p = job.status === "done" && job.result && typeof job.result === "object" ? job.result : (job.progress || {});
+    var bits = ["find more", job.status === "error" ? "failed" : job.status];
+    ["fetched", "new", "seen_before", "dropped", "scored", "errors"].forEach(function (k) {
+      if (typeof p[k] === "number") bits.push(k.replace("_", " ") + " " + p[k]);
+    });
+    if (typeof p.calls_used === "number") bits.push("calls " + p.calls_used + (typeof p.max_calls === "number" ? "/" + p.max_calls : ""));
+    if (p.unavailable && typeof p.unavailable === "object") {
+      bits.push("unavailable: " + Object.keys(p.unavailable).map(function (k) { return k + " (" + clip(p.unavailable[k], 160) + ")"; }).join(", "));
+    }
+    if (typeof p.error === "string" && p.error) bits.push(p.error);
+    if (job.status === "error" && job.error) bits.push(job.error);
+    return bits.join(" · ");
+  }
+  function pollJob() {
+    if (!S.job) return;
+    api("/api/jobs/" + encodeURIComponent(S.job.id)).then(function (job) {
+      S.job = job;
+      S.jobText = jobLine(job);
+      if (job.status === "queued" || job.status === "running") {
+        renderFoot();
+        setTimeout(pollJob, 1200);
+      } else {
+        reload();
+      }
+    }, function (err) { S.jobText = "find more: " + err.message; S.job = null; renderFoot(); });
+  }
+  function findMore() {
+    var body = {limit: FIND_LIMIT};
+    if (S.sources.length === 1) body.source = S.sources[0];
+    S.jobText = "find more · starting";
+    renderFoot();
+    post("/api/find-more", body).then(function (job) {
+      S.job = job;
+      S.jobText = jobLine(job);
+      renderFoot();
+      setTimeout(pollJob, 600);
+    }, function (err) {
+      if (err.status === 409 && err.body && err.body.job) {
+        S.job = err.body.job;
+        S.jobText = jobLine(S.job);
+        renderFoot();
+        setTimeout(pollJob, 600);
+        return;
+      }
+      S.job = null;
+      S.jobText = "find more: " + err.message;
+      renderFoot();
+    });
+  }
+  function showError(err) {
+    S.jobText = "error: " + (err && err.message ? err.message : String(err));
+    renderFoot();
+  }
+  function refreshCounts() {
+    return api("/api/counts").then(function (c) { S.counts = c; renderFoot(); });
+  }
+
+  /* ----------------------------------------------------------------- top level */
+  function render() {
+    if (!W) { renderRows(); renderFoot(); return; }
+    renderFilters();
+    renderRows();
+    renderFoot();
+  }
+  function reload() {
+    return Promise.all([api("/api/weights"), api("/api/board?include_hidden=1"), api("/api/counts")]).then(function (res) {
+      W = res[0];
+      R = Ranker.make(W);
+      S.rows = Array.isArray(res[1]) ? res[1] : [];
+      S.counts = res[2];
+      S.loadError = null;
+      render();
+    }, function (err) {
+      S.loadError = err.message || String(err);
+      render();
+    });
+  }
+  function selfCheck() {
+    var cases = JSON.parse($("rank-cases").textContent), result = Ranker.selfCheck(W, cases);
+    window.__archivedSelfCheck = result;
+    document.documentElement.dataset.selfcheck = result.ok ? "ok" : "fail";
+    if (!result.ok) {
+      $("warn").hidden = false;
+      $("warn").textContent = "ranker self-check failed: this page does not rank like ranking.py (" +
+        result.fails.length + " of " + result.checked + " cases). " + result.fails.slice(0, 3).join(" | ");
+      if (window.console) console.error("archived ranker self-check", result.fails);
+    }
+  }
+  function applyTheme(light) {
+    document.documentElement.classList.toggle("light", light);
+    $("theme").textContent = light ? "☼" : "☾";
+    $("theme").title = light ? "dark" : "light";
+  }
+
+  function init() {
+    var light = false;
+    try { light = localStorage.getItem(THEME) === "light"; } catch (e) { light = false; }
+    applyTheme(light);
+    $("theme").addEventListener("click", function () {
+      var now = !document.documentElement.classList.contains("light");
+      applyTheme(now);
+      try { localStorage.setItem(THEME, now ? "light" : "dark"); } catch (e) { /* ignore */ }
+    });
+    $("q").addEventListener("input", function () { S.search = $("q").value.slice(0, 200); changed(); });
+    $("q").addEventListener("keydown", function (e) { if (e.key === "Escape") $("q").blur(); });
+    ["y-from", "y-to"].forEach(function (id, i) {
+      $(id).addEventListener("input", function () {
+        var v = $(id).value.replace(/\D/g, "").slice(0, 4);
+        if (v !== $(id).value) $(id).value = v;
+        S.years[i] = v;
+        changed();
+      });
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); $("q").focus(); $("q").select(); }
+    });
+    $("more").addEventListener("click", findMore);
+
+    Promise.all([api("/api/weights"), api("/api/board?include_hidden=1"), api("/api/counts"), api("/api/jobs")]).then(function (res) {
+      W = res[0];
+      R = Ranker.make(W);
+      S.rows = Array.isArray(res[1]) ? res[1] : [];
+      S.counts = res[2];
+      selfCheck();
+      restore();
+      render();
+      var active = (res[3] || []).filter(function (j) { return j.status === "queued" || j.status === "running"; })[0];
+      if (active) { S.job = active; S.jobText = jobLine(active); renderFoot(); setTimeout(pollJob, 600); }
+    }, function (err) {
+      S.loadError = err.message || String(err);
+      render();
+    });
+  }
+  init();
+})();
+</script>
+</body>
+</html>
