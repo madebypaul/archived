@@ -235,7 +235,7 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
   impact +1 impact; overall = no boost.
 - Unknown market (cards scored before market existed): market is left out of that row's
   mean, its weight removed from both sums; never counted as 0 or 50.
-- `value = sum(w*v) / sum(w)`. **`score = round_half_up(value * (0.15 + 0.85 * a / 100))`**, where
+- `value = sum(w*v) / sum(w)`. **`score = round_half_up(value * f(a) * f(option) for each picked option)`**, `f(x) = 0.05 + 0.95 * x / 100`, where
   `a = achievable` (or `solvable_now` when `achievable` is empty), clamped to 0-100 and
   `round_half_up(x) = floor(x + 0.5)` (identical in Python and the browser). So a project nobody can
   win scores low whatever it pays: "score = value × achievability". Board rows carry the factor as

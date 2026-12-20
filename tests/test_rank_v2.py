@@ -159,10 +159,10 @@ def test_the_factor_and_the_fallback():
                 cost_usd=0)
     value = ranking.value_row(base)
     assert value == pytest.approx(63.75)
-    for a, want in ((100, 64), (40, 31), (0, 10)):  # 63.75 * (0.15 + 0.85 * a / 100)
+    for a, want in ((100, 64), (40, 27), (0, 3)):  # 63.75 * (0.05 + 0.95 * a / 100)
         assert ranking.score_row({**base, "achievable": a}) == want
-    assert ranking.score_row({**base, "achievable": None}) == ranking.score_row({**base, "achievable": 80}) == 53
-    assert ranking.score_row({**base, "achievable": "junk"}) == 53  # unreadable: the fallback too
+    assert ranking.score_row({**base, "achievable": None}) == ranking.score_row({**base, "achievable": 80}) == 52
+    assert ranking.score_row({**base, "achievable": "junk"}) == 52  # unreadable: the fallback too
     assert ranking.score_row({**base, "achievable": 250}) == 64  # clamped to 100
     assert ranking.achievable_used({**base, "achievable": None}) == 80
     assert ranking.achievable_used({"proof": 1}) == 0
@@ -182,15 +182,17 @@ def test_a_famous_unsolved_problem_no_longer_wins():
 def test_patent_option_boosts_ownable_only_for_patent_rows():
     base = dict(solvable_now=50, achievable=60, proof=50, payout=50, ownable=90, recognition=50, impact=50,
                 crowded=50, cost_usd=1000)
-    assert ranking.weights(["patent"])["ownable"] == 2.0  # no row: the plain option weights
-    assert ranking.weights(["patent"], {"payoff": "patent?"})["ownable"] == 2.0
-    assert ranking.weights(["patent"], {"payoff": ["build", "patent?"]})["ownable"] == 2.0
+    assert ranking.weights(["patent"])["ownable"] == 4.0  # no row: the plain option weights
+    assert ranking.weights(["patent"], {"payoff": "patent?"})["ownable"] == 4.0
+    assert ranking.weights(["patent"], {"payoff": ["build", "patent?"]})["ownable"] == 4.0
     assert ranking.weights(["patent"], {"payoff": "build"})["ownable"] == 1.0
     assert ranking.weights(["patent"], {})["ownable"] == 1.0
     patent_row = {**base, "payoff": "patent?"}
     other_row = {**base, "payoff": "name it"}
     assert ranking.score_row(patent_row, ["patent"]) > ranking.score_row(patent_row)  # boosted
-    assert ranking.score_row(other_row, ["patent"]) == ranking.score_row(other_row)  # no boost at all
+    # no ownable boost, and the patent option's factor is 0.05 for a row that can't be patented: it sinks
+    assert ranking.option_value(other_row, "patent") == 0.0 and ranking.option_value(patent_row, "patent") == 90.0
+    assert ranking.score_row(other_row, ["patent"]) < ranking.score_row(other_row)
     # a patent row beats an identical row of another kind under the patent option
     out = ranking.rank([{**other_row, "id": 1, "title": "a"}, {**patent_row, "id": 2, "title": "b"}], ["patent"])
     assert [r["id"] for r in out] == [2, 1]
@@ -212,7 +214,7 @@ def test_search_reads_summary_and_source_id():
 def test_explain_text_and_payload_carry_the_factor():
     p = ranking.weights_payload({})
     assert p["explain"] == ranking.SCORE_EXPLAIN and "achievab" in ranking.SCORE_EXPLAIN
-    assert p["achievable"] == {"floor": 0.15, "slope": 0.85, "fallback": "solvable_now"}
+    assert p["achievable"] == {"floor": 0.05, "slope": 0.95, "fallback": "solvable_now"}
     assert p["conditional_boosts"] == {"patent": {"payoff": "patent?"}}
 
 
@@ -451,3 +453,18 @@ def test_indexing_defaults_are_haiku_only():
     assert S.AnthropicVerifier(client=object()).model == "claude-haiku-5-5"
     env = open(__import__("pathlib").Path(__file__).parent.parent / ".env.example", encoding="utf-8").read()
     assert "ARCHIVED_VERIFY_MODEL=claude-haiku-5-5" in env and "sonnet" not in env.lower()
+
+
+def test_a_picked_option_multiplies_so_a_project_that_cannot_pay_sinks():
+    # a $0, very achievable sky-plate-like row vs a paying, less achievable one
+    free = dict(solvable_now=75, achievable=65, proof=60, payout=0, market=0, ownable=40, recognition=30,
+                impact=25, crowded=30, cost_usd=0)
+    pays = dict(solvable_now=40, achievable=30, proof=80, payout=90, market=60, ownable=40, recognition=60,
+                impact=30, crowded=60, cost_usd=500)
+    assert ranking.score_row(free) > ranking.score_row(pays)  # overall: achievability wins
+    assert ranking.option_value(free, "money") == 0.0 and ranking.option_value(pays, "money") == 75.0
+    assert ranking.score_row(pays, ["money"]) > ranking.score_row(free, ["money"])  # money: the payer wins
+    # options stack: each picked option is its own factor
+    two = ranking.score_row(pays, ["money", "recognition"])
+    assert two < ranking.score_row(pays, ["money"])
+    assert ranking.SCORE_EXPLAIN.startswith("score = value × achievability × each rank-by you pick")

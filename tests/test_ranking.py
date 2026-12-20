@@ -47,9 +47,9 @@ def test_weights():
     assert ranking.weights(None) == BASE_WEIGHTS
     assert ranking.weights(["overall"]) == BASE_WEIGHTS
     w = ranking.weights(["money", "recognition"])
-    assert w["payout"] == 2.0 and w["recognition"] == 2.0 and w["proof"] == 1.5 and w["impact"] == 1.0
-    assert ranking.weights("money,cheapest")["cheapness"] == 2.0
-    assert ranking.weights(["money", "money"])["payout"] == 2.0  # duplicates count once
+    assert w["payout"] == 4.0 and w["recognition"] == 4.0 and w["proof"] == 2.5 and w["impact"] == 1.0
+    assert ranking.weights("money,cheapest")["cheapness"] == 4.0
+    assert ranking.weights(["money", "money"])["payout"] == 4.0  # duplicates count once
     with pytest.raises(ValueError):
         ranking.weights(["fame"])
 
@@ -64,10 +64,10 @@ def test_score_formula_overall():
 def test_score_formula_with_boosts():
     r = row(solvable_now=80, proof=70, payout=40, ownable=50, recognition=30, impact=60,
             crowded=20, cost_usd=0)
-    # money: payout weight 2 -> (510 + 40) / 9 = 61.1
-    assert mean(r, ["money"]) == 61
-    # recognition: recognition 2, proof 1.5 -> (510 + 30 + 35) / 9.5 = 60.53 -> 61
-    assert mean(r, ["recognition"]) == 61
+    # money: payout weight 4 -> (510 + 3*40) / 11 = 57.27
+    assert mean(r, ["money"]) == 57
+    # recognition: recognition 4, proof 2.5 -> (510 + 3*30 + 1.5*70) / 12.5 = 56.4
+    assert mean(r, ["recognition"]) == 56
 
 
 def test_rounding_is_half_up():
@@ -78,8 +78,8 @@ def test_rounding_is_half_up():
 
 
 def test_patent_halves_ownable_only_for_obvious_combination():
-    obvious = row(ownable=80, obvious_combination=True)
-    specific = row(ownable=80, obvious_combination=False)
+    obvious = row(ownable=80, obvious_combination=True, payoff="patent?")
+    specific = row(ownable=80, obvious_combination=False, payoff="patent?")
     assert ranking.rank_values(obvious, ["patent"])["ownable"] == 40
     assert ranking.rank_values(obvious, ["money"])["ownable"] == 80
     assert ranking.rank_values(specific, ["patent"])["ownable"] == 80
@@ -283,10 +283,10 @@ def test_market_counts_in_the_mean_and_money_boosts_it():
     r = row(**base, market=90)
     # nine fields: (80+70+40+90+50+30+60+80+100)/9 = 66.67
     assert mean(r) == 67
-    # money: payout 2, market 2 -> (600 + 40 + 90) / 11 = 66.36
+    # money: payout 4, market 4 -> (600 + 3*40 + 3*90) / 15 = 66.0
     assert mean(r, ["money"]) == 66
-    assert ranking.weights(["money"])["market"] == 2.0 and ranking.weights(["money"])["payout"] == 2.0
-    assert mean(row(**base, market=0), ["money"]) == 50  # 0 is a real score, not unknown
+    assert ranking.weights(["money"])["market"] == 4.0 and ranking.weights(["money"])["payout"] == 4.0
+    assert mean(row(**base, market=0), ["money"]) == 42  # 0 is a real score, not unknown
 
 
 def test_unknown_market_leaves_the_mean():
@@ -296,7 +296,7 @@ def test_unknown_market_leaves_the_mean():
     missing = row(**base)  # an old row without the key at all
     # market's weight leaves both sums: the same as the eight-field score
     assert mean(unknown) == mean(missing) == 64  # 510 / 8 = 63.75
-    assert mean(unknown, ["money"]) == 61  # (510 + 40) / 9, never 0 or 50 for market
+    assert mean(unknown, ["money"]) == 57  # (510 + 3*40) / 11, never 0 or 50 for market
     assert mean(unknown) != mean(row(**base, market=0))
     assert mean(unknown) != mean(row(**base, market=50))
     assert ranking.rank_values(unknown)["market"] is None

@@ -261,7 +261,7 @@ def test_weights_serve_the_models_constants(client, seeded):
     assert w["hidden_statuses"] == ["skipped", "dead"]
     assert "budget_limit_usd" not in w  # budget is budget_min / budget_max now, no fixed limit
     assert "market" in w["rank_fields"] and w["base"]["market"] == 1.0
-    assert w["boosts"]["money"] == {"payout": 1.0, "market": 1.0}
+    assert w["boosts"]["money"] == {"payout": 3.0, "market": 3.0}
     assert w["cheapness"]["unknown"] == ranking.UNKNOWN_COST_CHEAPNESS
     # categories stored in the DB show up even when the source module is not installed
     assert "cooling" in w["categories"]["patents"]

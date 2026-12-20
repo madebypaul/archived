@@ -131,11 +131,14 @@ it can never form a markdown link, image, raw HTML, autolink or code span.
   `weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt])`.
   `value = sum(w*v) / sum(w)` over RANK_FIELDS (`achievable` is not in the mean);
   `a = achievable`, or `solvable_now` when `achievable` is NULL / missing / not a finite number
-  (clamped to 0-100); `score = round_half_up(value * (0.15 + 0.85 * a / 100))` where
+  (clamped to 0-100); `score = round_half_up(value * f(a) * f(option value) for each picked option)`, `f(x) = 0.05 + 0.95 * x / 100`, where
+  an option's value is the boost-weighted mean of its own fields (0 for `patent` on a row without `patent?`), and
   `round_half_up(x) = floor(x + 0.5)` (the same as JS `Math.round`; Python's banker's `round()` is
   NOT used). `rank()` also returns `achievable_used` (= a). `ranking.SCORE_EXPLAIN` is the one-line
   reason shown beside the score ("score = value × achievability: ...").
-- `money` boosts both `payout` and `market` (+1 each): prizes AND build-and-sell.
+- Each option adds +3 to its fields (`recognition` also +1.5 to `proof`), so one picked option
+  clearly reorders the board against the achievability factor.
+  `money` boosts both `payout` and `market`: prizes AND build-and-sell.
 - Unknown `market` (NULL): left out of that row's weighted mean, its weight removed from
   both sums. Never read as 0 or 50. (Raw rows: a value is read as Python `float()` reads text,
   in the JS mirror too; a market that is not a finite number is unknown, any other sub-score

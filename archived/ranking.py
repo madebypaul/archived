@@ -2,7 +2,8 @@
 
 value   = sum(w[f] * v[f]) / sum(w[f]) over models.RANK_FIELDS (achievable is NOT in the mean)
 a       = achievable, or solvable_now when achievable is NULL (cards made before it existed)
-score   = round_half_up(value * (0.15 + 0.85 * a / 100))   (a clamped to 0..100)
+score   = round_half_up(value * f(a) * f(option value) per picked option), f(x) = 0.05 + 0.95 * x / 100
+          (a and option values clamped to 0..100)
 weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt] for opt in options)   (empty = overall)
           an option in models.CONDITIONAL_BOOSTS ("patent") adds its boost only to rows whose
           payoff is (or lists) the tag "patent?"; other rows get no boost from it.
@@ -61,9 +62,9 @@ from archived.models import (
     SOURCES,
 )
 
-ACHIEVABLE_FLOOR = 0.15  # score = value * (FLOOR + SLOPE * a / 100)
-ACHIEVABLE_SLOPE = 0.85
-SCORE_EXPLAIN = "score = value × achievability: a project you can't win scores low whatever it pays"
+ACHIEVABLE_FLOOR = 0.05  # f(x) = FLOOR + SLOPE * x / 100: achievability and each picked option
+ACHIEVABLE_SLOPE = 0.95
+SCORE_EXPLAIN = "score = value × achievability × each rank-by you pick: a project you can't win, or that can't pay off the way you picked, scores low"
 UNKNOWN_COST_CHEAPNESS = 50.0
 CHEAPNESS_AT_1USD = 200.0  # cheapness = clamp(CHEAPNESS_AT_1USD - CHEAPNESS_PER_DECADE * log10(cost), 0, 100)
 CHEAPNESS_PER_DECADE = 50.0
@@ -225,11 +226,32 @@ def value_row(row: Mapping[str, Any], options: Any = None) -> float:
     return sum(w[f] * v[f] for f in present) / total_w
 
 
+def option_value(row: Mapping[str, Any], opt: str, options: Any = None) -> float:
+    """How well a row delivers one picked option (0-100): the boost-weighted mean of that option's
+    fields (a None field leaves it). A conditional option ("patent") is 0 for a row without its
+    payoff tag; an option with no known field is 0. Clamped to 0-100 like achievable_used."""
+    tag = CONDITIONAL_BOOSTS.get(opt)
+    if tag is not None and not has_payoff(row, tag):
+        return 0.0
+    v = rank_values(row, options)
+    boosts = RANK_BOOSTS[opt]
+    present = [f for f in boosts if v.get(f) is not None]
+    total_w = sum(boosts[f] for f in present)
+    if total_w <= 0:
+        return 0.0
+    return max(0.0, min(100.0, sum(boosts[f] * v[f] for f in present) / total_w))
+
+
 def score_row(row: Mapping[str, Any], options: Any = None) -> int:
-    """round_half_up(value * (0.15 + 0.85 * a / 100)), a = achievable_used(row)."""
-    value = value_row(row, options)
-    a = achievable_used(row)
-    return round_half_up(value * (ACHIEVABLE_FLOOR + ACHIEVABLE_SLOPE * a / 100))
+    """round_half_up(value * f(a) * f(option_value) for each picked option), f(x) = 0.05 + 0.95 * x / 100.
+
+    a = achievable_used(row). The factors multiply in this order (achievability, then options in
+    normalize_options order) so the JS mirror rounds identically."""
+    s = value_row(row, options)
+    s *= ACHIEVABLE_FLOOR + ACHIEVABLE_SLOPE * achievable_used(row) / 100
+    for opt in normalize_options(options):
+        s *= ACHIEVABLE_FLOOR + ACHIEVABLE_SLOPE * option_value(row, opt, options) / 100
+    return round_half_up(s)
 
 
 # ----------------------------------------------------------------------------- filters

@@ -54,15 +54,16 @@ RANK_FIELDS = (
 
 # "rank by" options. Weights = BASE + sum of BOOSTS of every selected option.
 # value = sum(w[f] * v[f]) / sum(w[f]) over RANK_FIELDS (a NULL market is left out of both sums);
-# score = round(value * (0.15 + 0.85 * achievable / 100)), see ranking.py.
+# score = round(value * f(achievable) * f(each picked option)), f(x) = 0.05 + 0.95 * x / 100; see ranking.py.
 BASE_WEIGHTS = {f: 1.0 for f in RANK_FIELDS}
 RANK_BOOSTS: dict[str, dict[str, float]] = {
     "overall": {},
-    "money": {"payout": 1.0, "market": 1.0},  # prizes AND build-and-sell
-    "patent": {"ownable": 1.0},  # boost counts only for rows whose payoff is "patent?"; obvious_combination halves ownable
-    "recognition": {"recognition": 1.0, "proof": 0.5},
-    "cheapest": {"cheapness": 1.0},
-    "impact": {"impact": 1.0},
+    # +3 each, so one picked option clearly reorders the board against the achievability factor
+    "money": {"payout": 3.0, "market": 3.0},  # prizes AND build-and-sell
+    "patent": {"ownable": 3.0},  # boost counts only for rows whose payoff is "patent?"; obvious_combination halves ownable
+    "recognition": {"recognition": 3.0, "proof": 1.5},
+    "cheapest": {"cheapness": 3.0},
+    "impact": {"impact": 3.0},
 }
 RANK_OPTIONS = tuple(RANK_BOOSTS)
 # Options whose boost counts only for some rows: option -> the payoff tag a row must carry
