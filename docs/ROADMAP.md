@@ -68,7 +68,7 @@ low one turns out great, that is the signal to adjust. Every tune goes through
 | patents | Zenodo "U.S. Historic Patent Claims 1836-1975" (1870-1899 file imported); BigQuery code is written but not yet run | build it, sell it, or improve it and file a provisional patent |
 | ciphers | Wikipedia lists + the DECODE database | first to read it: recognition, sometimes a prize |
 | prizes | the Erdős problems database + a hand-verified seed: Clay, Collatz, EFF primes, XPRIZE, Discovered Materials, Hutter, ARC-AGI-3, Vesuvius Challenge | prize money and recognition |
-| math | the open Erdős problems without prize money (those with money are under prizes) | a proof or a counterexample a checker accepts |
+| math | the open Erdős problems without prize money (those with money are under prizes), then the Kourovka Notebook: about 1,000 open questions in group theory, collected since 1965 | a proof or a counterexample a checker accepts |
 | physics | old laboratory reports that say themselves something went unexplained (OSTI.gov, 1940-1975), and Wikipedia's categories of open problems and unexplained lights, sounds and weather | a repeatable measurement, a published result |
 | medical | a picked list of major diseases (cancers, brain, infections, immune system), and Wikipedia's categories of illnesses of unknown cause, old outbreaks and abandoned drugs | a documented answer from records or open data (desk research only) |
 | astronomy | old reports about the sky (OSTI.gov), Wikipedia's open problems, Harvard's scanned plates (DASCH, Tang 2012) | an explanation that fits the data, or a confirmed variable star |
@@ -79,8 +79,8 @@ low one turns out great, that is the signal to adjust. Every tune goes through
 - v1 is built and on `main` (PRs #1 to #3): the leaderboard UI, the filter, the project
   page, the star, the scoring pipeline, 4 sources, prizes beyond math, and the logo. Since then:
   physics and medical, the history view, backup and export, then math, astronomy (which took in
-  the sky plates), lost languages, the first old-report archive, the `only the hunt` filter, and
-  the `laptop only` switch.
+  the sky plates), lost languages, the first old-report archive, the `only the hunt` filter,
+  the `laptop only` switch, and the Kourovka Notebook as a second math list.
 - The patents file holds about 480k patents. The code filter keeps about 15k, and only a few
   dozen have been scored so far.
 - **Scores are low across the board** (the best are in the 20s out of 100). That is honest:
@@ -94,10 +94,10 @@ low one turns out great, that is the signal to adjust. Every tune goes through
 1. **The road to 1,000 per topic, then the big cut.** Every topic should list about 1,000
    projects; after that, everything that does not feel like a hunt is set to `skipped` (nothing is
    deleted, and what the user starred or marked stays). Until then the board already lists only what
-   passes the hunt, and the rest is in the history. Extreme ones are not cut for being hard. Medical and patents are past 1,000 and
+   passes the hunt, and the rest is in the history. Extreme ones are not cut for being hard. Medical, patents and math are past 1,000 and
    ciphers are close. The way there for the rest is forgotten papers, not more encyclopedia pages:
    Europe PMC for medicine (old abstracts with citation counts), more paper archives for physics
-   and astronomy, a second problem list for math. Lost languages (about 200) and prizes may
+   and astronomy. Lost languages (about 200) and prizes may
    not have 1,000 in existence, so they count as full when their sources run dry. Read a sample
    of each new archive before scoring it: of the first hundred old laboratory reports scored, none
    passed the hunt. Most are routine measurements, however forgotten.
