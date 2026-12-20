@@ -5,8 +5,8 @@ to requests addressed to 127.0.0.1 / localhost (a DNS-rebinding guard).
     GET  /api/board?include_hidden=0&starred_only=0&budget_min=&budget_max=   (budget bounds optional, USD, inclusive)
     GET  /api/weights             the ranking constants from archived.models (JS mirrors ranking.py)
     GET  /api/counts
-    GET  /api/history?source=&from=&to=&undated=0&q=&offset=0&limit=200
-                                  every kept record, oldest first, with counts per source and century
+    GET  /api/history?source=math,physics&from=&to=&undated=0&q=&hunt=0&offset=0&limit=200
+                                  every kept record, oldest first, with counts per source and era
     GET  /api/project/{id}        one kept record, scored or not
     POST /api/status              {id, status, note?} -> {id, status, note, starred}
                                   (status "starred" is an alias: it stars the row, status unchanged)
@@ -408,16 +408,16 @@ def create_app(db_path: Path | str | None = None, *, allowed_hosts: set[str] | N
             conn.close()
 
     @app.get("/api/history")
-    def api_history(source: str | None = Query(None, max_length=40),
+    def api_history(source: str | None = Query(None, max_length=200),
                     year_from: int | None = Query(None, alias="from", ge=-99999, le=99999),
                     year_to: int | None = Query(None, alias="to", ge=-99999, le=99999),
-                    undated: bool = Query(False), q: str = Query("", max_length=200),
+                    undated: bool = Query(False), q: str = Query("", max_length=200), hunt: bool = Query(False),
                     offset: int = Query(0, ge=0, le=10_000_000),
                     limit: int = Query(history.DEFAULT_LIMIT, ge=1, le=history.MAX_LIMIT)) -> dict:
         conn = connect()
         try:
             return history.timeline(conn, source=source or None, year_from=year_from, year_to=year_to,
-                                    undated=undated, q=q, offset=offset, limit=limit)
+                                    undated=undated, q=q, only_hunt=hunt, offset=offset, limit=limit)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         finally:

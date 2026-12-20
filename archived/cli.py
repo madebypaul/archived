@@ -228,7 +228,7 @@ def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None
                    help="comma list of: overall, money, patent, recognition, cheapest, impact")
     if with_source:
         p.add_argument("--source", action="append", default=None, metavar="S",
-                       help="patents, ciphers, prizes, physics, medical, skyplates (comma list or repeat)")
+                       help="math, physics, astronomy, medical, ciphers, languages, prizes, patents (comma list or repeat)")
     p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
     p.add_argument("--difficulty", default=None, metavar="LEVELS",
                    help="comma list of: easy, medium, hard, extreme")
@@ -247,14 +247,10 @@ def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None
 
 def _rank_inputs(args: argparse.Namespace) -> tuple[list[str], dict]:
     from archived import ranking
-    from archived.models import BY_NAME_ONLY, SOURCES
 
     options = ranking.normalize_options(args.rank_by)
-    sources = args.source
-    if not (sources or args.starred_only or args.search):  # same default as the page
-        sources = [s for s in SOURCES if s not in BY_NAME_ONLY]
     filters = ranking.make_filters(
-        sources=sources, years=args.years, difficulty=args.difficulty, budget_min=args.budget_min,
+        sources=args.source, years=args.years, difficulty=args.difficulty, budget_min=args.budget_min,
         budget_max=args.budget_max, category=args.category, search=args.search,
         include_hidden=args.include_hidden, starred_only=args.starred_only,
     )

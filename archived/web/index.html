@@ -41,6 +41,12 @@ a{color:inherit;text-decoration:none}
 .ln a:hover{color:var(--fg)}
 .ln a[aria-current]{color:var(--fg);text-decoration:underline 1px;text-underline-offset:4px}
 #hq{width:36ch;margin-top:3px}
+.ln .h .all{margin-left:12px}
+.ln .ck i{margin-left:-2px;padding-left:0;min-width:0}
+.ln .hy{display:flex;align-items:center;gap:7px;color:var(--mid)}
+.ln .hy .tb{top:0}
+.ln .say{font-size:12px;color:var(--dim)}
+.ln .say.on{color:var(--mid)}
 #hsum{font-size:12px;line-height:20px;color:var(--dim);margin-top:6px;min-height:20px}
 .hh,.hr{display:grid;grid-template-columns:88px 1fr 130px 54px;align-items:center}
 .hh{margin-top:12px;font-size:10px;letter-spacing:2px;color:var(--dim);padding-bottom:8px;border-bottom:1px solid var(--mid)}
@@ -103,7 +109,9 @@ a{color:inherit;text-decoration:none}
 #c-rng .say{contain:inline-size}  /* the boxes set the width; a long sentence is cut, never widens it */
 /* search: the one wide box, no submit button (everything applies as you type) */
 .col.q{flex:1 1 22ch;min-width:22ch}
-.col.q .ck{margin-top:auto}  /* "starred only" sits on the search column's bottom line */
+#k-hunt{margin-top:auto}  /* "only the hunt" and "starred only" sit on the search column's bottom lines */
+.col.q .ck i{margin-left:0}
+.ctl .h .all{margin-left:12px}  /* "none" / "all": one click empties or fills a list of boxes */
 #q{width:100%;max-width:44ch}
 /* category: a plain select on the source column's bottom line when exactly one source is ticked */
 .sw{position:relative;display:block;margin-top:auto;padding-top:6px;max-width:100%}
@@ -149,6 +157,9 @@ a{color:inherit;text-decoration:none}
   display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}  /* row 1 wraps to two lines, NEXT stays on the first */
 .r.one .src,.r.one .lv,.r.one .c,.r.one .pay{color:var(--fg)}
 .tag{flex:none;display:inline-block;font-size:10px;letter-spacing:2px;color:var(--dim);margin-left:12px;font-weight:normal}
+.tag.more{letter-spacing:0;font-size:11px;background:none;border:0;padding:0;font-family:inherit;cursor:pointer}
+.tag.more:hover,.tag.more:focus-visible{color:var(--fg)}
+.r.alike .t{padding-left:2ch;color:var(--mid)}  /* a near-copy, opened under the row it repeats */
 .empty{padding:26px 0 10px 88px;font-size:13px;color:var(--mid);line-height:1.9}
 .empty b{color:var(--fg);font-size:14px}
 .empty code{color:var(--fg)}
@@ -175,7 +186,10 @@ a{color:inherit;text-decoration:none}
   #s-bud,.sw{padding-top:0}  /* nothing shares the bottom line here: straight under the boxes */
   .hdr{margin-top:10px} .foot{margin-top:16px}
 }
-@media (max-width:800px){#g-rank{column-gap:16px}}  /* "none = best overall" stays whole down to 760 */
+@media (max-width:800px){  /* "none = best overall" stays whole down to 760 */
+  #g-rank{column-gap:16px}
+  .ctl .sum .mt{white-space:normal} .ln .hy{flex-wrap:wrap}  /* "show them" stays in reach */
+}
 
 /* project page */
 .back{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:24px;margin-bottom:38px}
@@ -245,11 +259,11 @@ a{color:inherit;text-decoration:none}
   <fieldset id="g-rank" data-g="rank"><legend id="k-rank">rank by</legend>
     <p class="help" id="h-rank">none = best overall</p>
   </fieldset>
-  <fieldset id="g-f"><legend>filter <span class="lh">(all must match)</span></legend>
-    <div class="col" data-g="src" role="group" aria-labelledby="k-src"><div class="h" id="k-src">source</div>
+  <fieldset id="g-f"><legend>filter <span class="lh">(unticked = hidden)</span></legend>
+    <div class="col" data-g="src" role="group" aria-labelledby="k-src"><div class="h"><span id="k-src">source</span><button class="lk all" type="button" data-all="src"></button></div>
       <span class="sw" id="w-cat" hidden><select class="tb" id="f-cat" aria-label="category"></select></span>
     </div>
-    <div class="col" data-g="lvl" role="group" aria-labelledby="k-lvl"><div class="h" id="k-lvl">level</div></div>
+    <div class="col" data-g="lvl" role="group" aria-labelledby="k-lvl"><div class="h"><span id="k-lvl">level</span><button class="lk all" type="button" data-all="lvl"></button></div></div>
     <div class="col" id="c-rng">
       <div class="h" id="k-yrs">years</div>
       <div class="rng" data-g="yrs"><input class="tb yr" id="y-from" data-i="0" placeholder="from" inputmode="numeric" autocomplete="off" aria-label="from year, negative = BCE" aria-describedby="s-yrs"><span class="dash">–</span><input class="tb yr" id="y-to" data-i="1" placeholder="to" inputmode="numeric" autocomplete="off" aria-label="to year, negative = BCE" aria-describedby="s-yrs"></div>
@@ -260,10 +274,11 @@ a{color:inherit;text-decoration:none}
     </div>
     <div class="col q"><label class="h" id="k-q" for="q">search <span class="key" title="press / anywhere to jump here">/</span></label>
       <input class="tb" id="q" type="search" maxlength="200" placeholder="fog mesh" autocomplete="off" spellcheck="false" aria-label="search title, why, summary, excerpt and id; each word must appear" title="matches title, why, summary, excerpt and id; each word must appear">
+      <label class="ck" id="k-hunt"><input type="checkbox" name="hunt" value="hunt" id="f-hunt"><span>only the hunt</span><i></i></label>
       <label class="ck" id="k-star"><input type="checkbox" name="star" value="starred" id="f-star"><span>starred only</span></label>
     </div>
   </fieldset>
-  <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span> · <span id="rk">ranked best overall</span></p><div class="stat" id="stat"><span id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div></div>
+  <div class="sum"><p class="mt"><span id="cnt" aria-live="polite"></span><span id="hid" hidden> · <span id="hid-n"></span> · <button id="past" class="lk" type="button">show them</button></span> · <span id="rk">ranked best overall</span></p><div class="stat" id="stat"><span id="n">nothing set</span><span id="rs" hidden> · <button id="reset" type="button">reset</button></span></div></div>
 </form>
 
 <div class="hdr"><span>#</span><span>SCORE</span><span>PROJECT</span><span>SOURCE</span><span>LEVEL</span><span>COST</span><span>PAYOFF</span></div>
@@ -276,10 +291,10 @@ a{color:inherit;text-decoration:none}
 <main id="history" hidden>
 <div class="top"><b>archived_</b><nav class="views" aria-label="views"><a href="#/">ranked</a><a href="#/history" aria-current="page">history</a></nav></div>
 <fieldset id="browse"><legend>browse</legend>
-  <div class="ln"><span class="h" id="k-hs">source</span><div id="h-src" role="group" aria-labelledby="k-hs"></div></div>
-  <div class="ln"><span class="h" id="k-hc">century</span><div id="h-cen" role="group" aria-labelledby="k-hc"></div></div>
-  <div class="ln" id="l-dec" hidden><span class="h" id="k-hd">decade</span><div id="h-dec" role="group" aria-labelledby="k-hd"></div></div>
-  <div class="ln"><label class="h" for="hq">search</label><div><input class="tb" id="hq" type="search" maxlength="200" placeholder="electric lamp" autocomplete="off" spellcheck="false" aria-label="search titles and descriptions; each word must appear"></div></div>
+  <div class="ln"><span class="h"><span id="k-hs">source</span><button class="lk all" type="button" id="h-all"></button></span><div id="h-src" role="group" aria-labelledby="k-hs"></div></div>
+  <div class="ln"><span class="h" id="k-hy">years</span><div role="group" aria-labelledby="k-hy"><span class="hy"><input class="tb yr" id="h-from" placeholder="from" maxlength="9" autocomplete="off" spellcheck="false" aria-label="from year; 500 BC or -500 both work" aria-describedby="h-say"><span>–</span><input class="tb yr" id="h-to" placeholder="to" maxlength="9" autocomplete="off" spellcheck="false" aria-label="to year; 500 BC or -500 both work" aria-describedby="h-say"></span><span class="say" id="h-say" aria-live="polite"></span></div></div>
+  <div class="ln"><span class="h" id="k-he">jump to</span><div id="h-era" role="group" aria-labelledby="k-he"></div></div>
+  <div class="ln"><label class="h" for="hq">search</label><div><input class="tb" id="hq" type="search" maxlength="200" placeholder="electric lamp" autocomplete="off" spellcheck="false" aria-label="search titles and descriptions; each word must appear"><label class="ck" id="k-hh" title="only the finds worth chasing: worth winning, movable with today's tools, not crowded"><input type="checkbox" id="h-hunt"><span>only the hunt</span></label></div></div>
 </fieldset>
 <p id="hsum" aria-live="polite"></p>
 <div class="hh"><span>YEAR</span><span>RECORD</span><span>SOURCE</span><span>SCORE</span></div>
@@ -351,7 +366,7 @@ a{color:inherit;text-decoration:none}
 {"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":260,"obvious_combination":false,"source":"patents","year":1931,"category":"cooling","why_line":"sim it","difficulty":"medium","id":1,"title":"Night sky panel","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":90,"obvious_combination":false,"source":"patents","year":1935,"category":"water","id":2,"title":"Fog mesh","difficulty":"easy","why_line":"","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","year":1944,"difficulty":"easy","excerpt":"short NIGHT text, sky","id":3,"title":"Field message","category":null,"why_line":"","status":"new"},
-{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"skyplates","year":null,"id":4,"title":"Undated plate","difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"astronomy","year":null,"id":4,"title":"Undated plate","difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":5000,"obvious_combination":false,"source":"patents","year":1910,"difficulty":"hard","id":5,"title":"Pricey rig","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"patents","year":1920,"status":"skipped","id":6,"title":"Skipped one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
 {"solvable_now":50,"proof":99,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":1000,"obvious_combination":false,"source":"prizes","year":1900,"status":"dead","id":7,"title":"Dead one","difficulty":"easy","category":null,"why_line":"","excerpt":""},
@@ -388,7 +403,7 @@ a{color:inherit;text-decoration:none}
 ],
 "search":[
 {"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":1,"title":"US 223,275 (untitled in source)","source":"patents","source_id":"US-223275-A","summary":"A glass-blowing aid."},
-{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":2,"title":"Undated plate","source":"skyplates","source_id":"DASCH-77","summary":"A plate of the ASAS field with a Harvard stamp."},
+{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":2,"title":"Undated plate","source":"astronomy","source_id":"DASCH-77","summary":"A plate of the ASAS field with a Harvard stamp."},
 {"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false,"excerpt":"short text","category":null,"difficulty":"easy","year":1930,"status":"new","payoff":"build","why_line":"","achievable":50,"id":3,"title":"Other","source":"ciphers","source_id":"enwiki:9","summary":""}
 ]
 },
@@ -458,8 +473,10 @@ a{color:inherit;text-decoration:none}
   "use strict";
   var OPTION_ALIASES = {"best": "overall", "best overall": "overall", "best-overall": "overall",
     "all": "overall", "cheap": "cheapest", "patents": "patent"};
-  var EXTRA_SOURCE_ALIASES = {"sky plates": "skyplates", "sky-plates": "skyplates", "skyplate": "skyplates",
-    "plates": "skyplates", "patent": "patents", "cipher": "ciphers", "prize": "prizes"};
+  var EXTRA_SOURCE_ALIASES = {"sky plates": "astronomy", "sky-plates": "astronomy", "skyplates": "astronomy",
+    "skyplate": "astronomy", "sky plate": "astronomy", "plates": "astronomy", "space": "astronomy",
+    "lost languages": "languages", "lost language": "languages", "scripts": "languages",
+    "patent": "patents", "cipher": "ciphers", "prize": "prizes", "maths": "math", "mathematics": "math"};
   var BUDGET_NUMBER = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;  /* ranking._BUDGET_NUMBER */
   /* Python str.split() whitespace (str.isspace), not JS \s (which adds U+FEFF and misses \x1c-\x1f). */
   var PY_WS = /[\t\n\v\f\r \x1c-\x1f\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+/;
@@ -889,14 +906,63 @@ a{color:inherit;text-decoration:none}
   root.Ranker = {make: make, selfCheck: selfCheck, casefold: casefold, cmpStr: cmpStr, roundHalfUp: roundHalfUp};
 })(typeof globalThis !== "undefined" ? globalThis : this);
 </script>
+<script id="view">
+/* What the board leaves out, decided from the scores it already has. Nothing here changes a score.
+   THE HUNT: worth winning (money, credit or use; an old patent counts on money alone) and not already
+   crowded, however hard. Rows the user starred or marked always stay. LATER: worth winning, but today's
+   tools barely move it. It stays on the list with a tag, for a stronger model.
+   FOLDING: near-copies (same source, same title once "(from claim 1)" and punctuation are gone)
+   sit behind the best-ranked one. */
+(function (root) {
+  "use strict";
+  var HUNT = {worth: 50, crowded: 75}, NOW = 30;
+  function num(v) { return typeof v === "number" && isFinite(v) ? v : 0; }
+  function worth(r) {
+    var money = Math.max(num(r.payout), num(r.market));
+    return r.source === "patents" ? money : Math.max(money, num(r.recognition), num(r.impact));
+  }
+  function inHunt(r) {
+    if (r.starred === true || (r.status && r.status !== "new")) return true;
+    return worth(r) >= HUNT.worth && num(r.crowded) <= HUNT.crowded;
+  }
+  function isLater(r) {
+    return typeof r.solvable_now === "number" && r.solvable_now < NOW && worth(r) >= HUNT.worth;
+  }
+  function foldKey(r) {
+    var t = String(r.title || "").toLowerCase().replace(/\((?:from claim|untitled)[^)]*\)/g, " ")
+      .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    return t ? r.source + "|" + t : "";
+  }
+  /* list (best first) -> [{row, n, alike}]: n = how many near-copies sit behind the row, alike = this
+     row is one of them, shown because its key is in `open` */
+  function fold(list, open) {
+    var out = [], seen = {};
+    list.forEach(function (r) {
+      var k = foldKey(r), head = k ? seen[k] : null;
+      if (!head) {
+        head = {row: r, n: 0, key: k, alike: false, copies: []};
+        if (k) seen[k] = head;
+        out.push(head);
+      } else { head.n++; head.copies.push(r); }
+    });
+    var flat = [];
+    out.forEach(function (h) {
+      flat.push({row: h.row, n: h.n, key: h.key, alike: false});
+      if (open && open[h.key]) h.copies.forEach(function (r) { flat.push({row: r, n: 0, key: h.key, alike: true}); });
+    });
+    return flat;
+  }
+  root.BoardView = {HUNT: HUNT, NOW: NOW, worth: worth, inHunt: inHunt, isLater: isLater, foldKey: foldKey, fold: fold};
+})(typeof globalThis !== "undefined" ? globalThis : this);
+</script>
 <script id="app">
 (function () {
   "use strict";
   /* Every string from the API is untrusted: DOM is built with createElement/textContent only,
      links are set only after an http(s) check, nothing from the API is ever parsed as HTML. */
-  var STORE = "archived.filters.v1";
-  var SOURCE_NAMES = {patents: "patents", ciphers: "ciphers", prizes: "prizes", physics: "physics", medicine: "medical",
-    skyplates: "sky plates"};
+  var STORE = "archived.filters.v2";  /* v2: the boxes say what is shown, so it keeps the unticked ones */
+  var SOURCE_NAMES = {math: "math", physics: "physics", medicine: "medical", ciphers: "ciphers", prizes: "prizes",
+    patents: "patents", astronomy: "astronomy", languages: "lost languages"};
   var STATUS_TABS = [["new", "new"], ["working", "working"], ["solved", "solved"], ["skip", "skipped"], ["dead", "dead"]];
   var NOT_NEXT = ["solved", "skipped", "dead"];  /* models.NOT_NEXT_STATUSES: the NEXT tag skips these */
   var BAR_LABELS = {solvable_now: "solvable now", uncrowded: "not crowded"};
@@ -913,11 +979,11 @@ a{color:inherit;text-decoration:none}
   var W = null, R = null, RANK_OPTS = [];
   var S = {all: [], inBudget: null, counts: null, loaded: false, loadError: null,
     opts: [], sources: [], years: ["", ""], difficulty: [], budgetMin: "", budgetMax: "", category: null,
-    search: "", showHidden: false, starredOnly: false,
+    search: "", showHidden: false, starredOnly: false, hunt: true, open: {},  /* open: folds shown in full */
     view: null, detailId: null, backOk: false, boardScroll: null, lastOpened: null, lastIndex: -1,
     drafts: {}, saved: {}, evOpen: null, job: null, jobText: "",
     extra: {}, listHash: "#/", histScroll: null,  /* records the board does not hold; the list to go back to */
-    hist: {at: {source: "", from: null, to: null, undated: false, q: ""}, key: null, data: null, rows: [], error: null}};
+    hist: {at: {source: null, from: null, to: null, undated: false, q: "", hunt: false}, key: null, data: null, rows: [], error: null}};
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, cls, text) {
@@ -1019,40 +1085,45 @@ a{color:inherit;text-decoration:none}
 
   /* ----------------------------------------------------------------- state */
   function bound(v) { return v === "" ? null : Number(v); }
-  /* with no source ticked, sources kept "by name only" stay off the board (starred or searched rows still show) */
-  function pickedSources() {
-    if (S.sources.length || S.starredOnly || S.search.trim()) return S.sources;
-    return W.sources.filter(function (s) { return (W.by_name_only || []).indexOf(s) < 0; });
-  }
+  /* S.sources / S.difficulty hold the ticked boxes. All ticked = no filter, so a row with an unknown
+     value still shows; none ticked = nothing shows (the ranker reads [] as "any": see matching()). */
+  function isAll(list, all) { return list.length === all.length; }
+  function oneSource() { return S.sources.length === 1 ? S.sources[0] : ""; }
   function filters() {
     var yv = function (s) { return /^-?\d+$/.test(s || "") ? s : null; };
-    return {sources: pickedSources(), years: [yv(S.years[0]), yv(S.years[1])], difficulty: S.difficulty,
+    return {sources: isAll(S.sources, W.sources) ? [] : S.sources, years: [yv(S.years[0]), yv(S.years[1])],
+      difficulty: isAll(S.difficulty, W.difficulty) ? [] : S.difficulty,
       budget_min: bound(S.budgetMin), budget_max: bound(S.budgetMax),
-      category: S.sources.length === 1 ? S.category : null, search: S.search,
+      category: oneSource() ? S.category : null, search: S.search,
       include_hidden: S.showHidden, starred_only: S.starredOnly};
   }
+  /* a search or "starred only" asks for something by name, so it reaches past the hunt */
+  function hunting() { return S.hunt && !S.starredOnly && !S.search.trim(); }
   function save() {
     try {
-      localStorage.setItem(STORE, JSON.stringify({opts: S.opts, sources: S.sources, years: S.years,
-        difficulty: S.difficulty, budgetMin: S.budgetMin, budgetMax: S.budgetMax, category: S.category,
+      localStorage.setItem(STORE, JSON.stringify({opts: S.opts, years: S.years, hunt: S.hunt,
+        noSources: W.sources.filter(function (x) { return S.sources.indexOf(x) < 0; }),  /* a source added later starts ticked */
+        noLevels: W.difficulty.filter(function (x) { return S.difficulty.indexOf(x) < 0; }), budgetMin: S.budgetMin, budgetMax: S.budgetMax, category: S.category,
         search: S.search, showHidden: S.showHidden, starredOnly: S.starredOnly}));
     } catch (e) { /* storage off: filters just don't persist */ }
   }
   function canon(list, all) { /* W's own order, no duplicates, nothing unknown */
     return Array.isArray(list) ? all.filter(function (x) { return list.indexOf(x) >= 0; }) : [];
   }
+  function without(all, off) { return all.filter(function (x) { return !Array.isArray(off) || off.indexOf(x) < 0; }); }
   function restore() {
     var d = null;
+    S.sources = W.sources.slice();
+    S.difficulty = W.difficulty.slice();
     try { d = JSON.parse(localStorage.getItem(STORE) || "null"); } catch (e) { d = null; }
     if (!d || typeof d !== "object") return;
     var digits = function (v) { return typeof v === "string" && /^\d{0,5}$/.test(v) ? v : ""; };
     S.opts = canon(d.opts, RANK_OPTS);
-    S.sources = canon(d.sources, W.sources);
-    S.difficulty = canon(d.difficulty, W.difficulty);
-    if (S.difficulty.length === W.difficulty.length) S.difficulty = [];
+    S.sources = without(W.sources, d.noSources);
+    S.difficulty = without(W.difficulty, d.noLevels);
+    S.hunt = d.hunt !== false;
     S.budgetMin = digits(d.budgetMin);
     S.budgetMax = digits(d.budgetMax);
-    if (d.budget === "<1k" && !S.budgetMin && !S.budgetMax) S.budgetMax = "1000";  /* the old "< $1k" button */
     var yr = Array.isArray(d.years) ? d.years : [];
     S.years = [0, 1].map(function (i) { var v = typeof yr[i] === "string" ? cleanYear(yr[i]) : ""; return v === "-" ? "" : v; });
     S.category = typeof d.category === "string" && d.category ? d.category : null;
@@ -1100,12 +1171,21 @@ a{color:inherit;text-decoration:none}
   function eachCopy(id, fn) {
     S.all.concat(S.inBudget ? S.inBudget.rows : [], S.extra[id] || []).forEach(function (r) { if (r.id === id) fn(r); });
   }
-  function ranked() { return R.rank(boardRows(), S.opts, filters()); }
+  function matching(f, opts) {
+    var rows = R.rank(boardRows(), opts, f);
+    return hunting() ? rows.filter(BoardView.inHunt) : rows;
+  }
+  /* the board: every row that matches, near-copies folded behind the best one, numbered as shown */
+  function folded() {
+    var none = !S.sources.length || !S.difficulty.length;
+    return none ? [] : BoardView.fold(matching(filters(), S.opts), S.open);
+  }
+  function ranked() { return folded().filter(function (x) { return !x.alike; }).map(function (x) { return x.row; }); }
 
   /* ----------------------------------------------------------------- controls */
   function groupAll(g) { return g === "rank" ? RANK_OPTS : g === "src" ? W.sources : W.difficulty; }
   function groupOn(g) { return g === "rank" ? S.opts : g === "src" ? S.sources : S.difficulty; }
-  function groupLabel(g, v) { return g === "src" ? (SOURCE_NAMES[v] || v) : v; }
+  function groupLabel(g, v) { return g === "src" || g === "hsrc" ? (SOURCE_NAMES[v] || v) : v; }
   function grp(g) { return $("ctl").querySelector('[data-g="' + g + '"]'); }
   function boxes(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".ck input")); }
   function fields(g) { return Array.prototype.slice.call(grp(g).querySelectorAll(".tb")); }
@@ -1136,7 +1216,7 @@ a{color:inherit;text-decoration:none}
   }
   var catKey = null;
   function renderCats() {
-    var cats = S.sources.length === 1 ? categoriesFor(S.sources[0]) : [];
+    var cats = oneSource() ? categoriesFor(oneSource()) : [];
     if (cats.length && S.category && cats.indexOf(S.category) < 0) cats.push(S.category);  /* stale saved pick stays clearable */
     var sel = $("f-cat"), key = JSON.stringify(cats);
     $("w-cat").hidden = cats.length === 0;  /* on the bottom line, which the source column leaves empty: its height never changes */
@@ -1152,8 +1232,8 @@ a{color:inherit;text-decoration:none}
     sel.classList.toggle("on", cats.length > 0 && !!S.category);
   }
   function nSet() { /* everything in the form, search included: reset clears all of it */
-    return [S.opts.length, S.sources.length, S.years[0] || S.years[1], S.difficulty.length,
-      S.budgetMin || S.budgetMax, S.sources.length === 1 && S.category, S.search.trim(), S.starredOnly].filter(Boolean).length;
+    return [S.opts.length, !isAll(S.sources, W.sources), S.years[0] || S.years[1], !isAll(S.difficulty, W.difficulty),
+      S.budgetMin || S.budgetMax, oneSource() && S.category, S.search.trim(), S.starredOnly, !S.hunt].filter(Boolean).length;
   }
   function fieldValue(g, i) { return g === "yrs" ? S.years[i] : (i ? S.budgetMax : S.budgetMin); }
   function setField(g, i, v) {
@@ -1206,24 +1286,41 @@ a{color:inherit;text-decoration:none}
   /* facet counts: each option counted with every OTHER filter applied (Discogs, Steam) */
   function tally(field, drop) {
     var f = filters(), out = {};
+    if ((drop !== "sources" && !S.sources.length) || (drop !== "difficulty" && !S.difficulty.length)) return out;
     f[drop] = [];
     if (drop === "sources") f.category = null;
-    R.rank(boardRows(), [], f).forEach(function (r) { out[r[field]] = (out[r[field]] || 0) + 1; });
+    BoardView.fold(matching(f, [])).forEach(function (x) { out[x.row[field]] = (out[x.row[field]] || 0) + 1; });
     return out;
   }
+  function pastHunt(fn) {  /* what fn() gives with "only the hunt" off */
+    var was = S.hunt;
+    S.hunt = false;
+    try { return fn(); } finally { S.hunt = was; }
+  }
+  function comma(n) { return n.toLocaleString("en-US"); }
   function renderFacets() {
     if (!S.loaded) return;
-    [["src", tally("source", "sources")], ["lvl", tally("difficulty", "difficulty")]].forEach(function (x) {
+    var on = hunting();
+    [["src", "source", "sources"], ["lvl", "difficulty", "difficulty"]].forEach(function (x) {
+      var t = tally(x[1], x[2]), every = on ? pastHunt(function () { return tally(x[1], x[2]); }) : t;
       boxes(x[0]).forEach(function (b) {
-        var c = x[1][b.value] || 0;
-        b.parentNode.querySelector("i").textContent = c;
-        b.parentNode.classList.toggle("zero", c === 0 && !b.checked);  /* greyed, never hidden (mc) */
+        var c = t[b.value] || 0, rest = (every[b.value] || 0) - c;
+        b.parentNode.querySelector("i").textContent = comma(c);
+        b.parentNode.classList.toggle("zero", c === 0);  /* greyed, never hidden (mc) */
+        b.parentNode.title = rest > 0 ? comma(rest) + " more hidden by the hunt" : "";
       });
     });
-    var n = ranked().length, all = R.rank(S.all, [], {include_hidden: S.showHidden, sources: S.sources.length ? [] : pickedSources()}).length, box = $("cnt");
+    var n = ranked().length, box = $("cnt");
+    var all = BoardView.fold(R.rank(S.all, [], {include_hidden: S.showHidden})).length;
+    var hid = on ? pastHunt(ranked).length - n : 0;
+    $("hid").hidden = hid <= 0;
+    $("hid-n").textContent = comma(hid) + " hidden by the hunt";
     box.replaceChildren();
-    if (n === all) box.textContent = "all " + all + " match";
-    else { box.appendChild(el("b", null, n)); box.appendChild(document.createTextNode(" of " + all + " match")); }
+    if (n === all) box.textContent = "all " + comma(all) + " match";
+    else {
+      box.appendChild(el("b", null, comma(n)));
+      box.appendChild(document.createTextNode(hid > 0 ? " shown" : " of " + comma(all) + " match"));
+    }
   }
   function renderControls() {
     GROUPS.forEach(function (g) {
@@ -1239,8 +1336,12 @@ a{color:inherit;text-decoration:none}
     } else rk.textContent = "ranked best overall";
     rk.title = W.explain || "";
     document.querySelector(".hdr span:nth-child(2)").title = W.explain || "";
-    $("k-src").classList.toggle("on", S.sources.length > 0);
-    $("k-lvl").classList.toggle("on", S.difficulty.length > 0);
+    [["src", S.sources, W.sources], ["lvl", S.difficulty, W.difficulty]].forEach(function (x) {
+      var b = $("ctl").querySelector('[data-all="' + x[0] + '"]'), every = isAll(x[1], x[2]);
+      $("k-" + x[0]).parentNode.classList.toggle("on", !every);
+      b.textContent = every ? "none" : "all";
+      b.title = every ? "untick them all, then tick the ones you want" : "tick them all";
+    });
     ["yrs", "bud"].forEach(function (g) {
       var any = false;
       fields(g).forEach(function (f) {
@@ -1255,6 +1356,9 @@ a{color:inherit;text-decoration:none}
     if ($("q").value !== S.search) $("q").value = S.search;
     $("k-q").classList.toggle("on", S.search.trim() !== "");
     $("f-star").checked = S.starredOnly;
+    $("f-hunt").checked = S.hunt;
+    $("k-hunt").title = "worth winning (money, credit or use at " + BoardView.HUNT.worth + " or more; patents on money alone), " +
+      "not crowded, however hard. Untick to see the rest. Search and starred only reach everything.";
     renderFacets();
     var n = nSet();
     $("g-f").classList.toggle("set", n > (S.opts.length ? 1 : 0));
@@ -1264,8 +1368,8 @@ a{color:inherit;text-decoration:none}
   }
   function resetFrame() {
     var had = document.activeElement === $("reset");
-    S.opts = []; S.sources = []; S.years = ["", ""]; S.difficulty = []; S.budgetMin = ""; S.budgetMax = ""; S.category = null;
-    S.search = ""; S.starredOnly = false;
+    S.opts = []; S.sources = W.sources.slice(); S.years = ["", ""]; S.difficulty = W.difficulty.slice(); S.budgetMin = ""; S.budgetMax = ""; S.category = null;
+    S.search = ""; S.starredOnly = false; S.hunt = true; S.open = {};
     budgetChanged();
     changed();
     if (had) boxes("rank")[0].focus();  /* reset hides itself: keep focus in the form */
@@ -1277,12 +1381,20 @@ a{color:inherit;text-decoration:none}
       var b = e.target;
       if (b.id === "f-cat") { S.category = b.value || null; changed(); return; }
       if (b.id === "f-star") { S.starredOnly = b.checked; changed(); return; }
+      if (b.id === "f-hunt") { S.hunt = b.checked; changed(); return; }
       if (!b.closest || !b.closest(".ck")) return;
       var g = b.name, on = groupOn(g);
       var next = groupAll(g).filter(function (x) { return x === b.value ? b.checked : on.indexOf(x) >= 0; });
       if (g === "rank") S.opts = next;
       else if (g === "src") { S.sources = next; S.category = null; }
       else S.difficulty = next;
+      changed();
+    });
+    ctl.addEventListener("click", function (e) {
+      var g = e.target && e.target.dataset ? e.target.dataset.all : null;
+      if (g !== "src" && g !== "lvl") return;
+      var all = groupAll(g), next = isAll(groupOn(g), all) ? [] : all.slice();
+      if (g === "src") { S.sources = next; S.category = null; } else S.difficulty = next;
       changed();
     });
     var fieldOf = function (t) { return t && t.classList && t.classList.contains("tb") && t.closest(".rng") ? t : null; };
@@ -1364,6 +1476,7 @@ a{color:inherit;text-decoration:none}
       }
     });
     $("reset").addEventListener("click", resetFrame);
+    $("past").addEventListener("click", function () { S.hunt = false; changed(); $("f-hunt").focus(); });
     $("q").addEventListener("input", function () { S.search = $("q").value.slice(0, 200); changed(); });
     $("q").addEventListener("keydown", function (e) {  /* esc = clear and leave, enter = leave */
       if (e.key === "Escape") { e.preventDefault(); S.search = ""; $("q").value = ""; changed(); $("q").blur(); }
@@ -1402,17 +1515,38 @@ a{color:inherit;text-decoration:none}
     for (var i = 0; i < list.length; i++) if (NOT_NEXT.indexOf(list[i].status) < 0) return list[i].id;
     return null;
   }
-  function rowEl(r, next) {
+  function alikeEl(x) { /* "+2 similar": opens the near-copies under the row, without opening the project */
+    var open = S.open[x.key] === true, b = el("button", "tag more", (open ? "−" : "+") + x.n + " similar");
+    b.type = "button";
+    b.title = open ? "fold them away again" : "same title, same source: show them";
+    b.setAttribute("aria-expanded", String(open));
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (open) delete S.open[x.key]; else S.open[x.key] = true;
+      render();
+      var again = $("rows").querySelector('.r[data-id="' + CSS.escape(String(x.row.id)) + '"] .more');
+      if (again) again.focus({preventScroll: true});
+    });
+    return b;
+  }
+  function rowEl(x, at, next) {  /* x: BoardView.fold's entry; at: its place on the board */
     /* the whole row is one link (click, Enter, middle-click / new tab all open the project) */
-    var first = r.id === next, a = el("a", "r" + (first ? " one" : ""));
+    var r = x.row, first = r.id === next, a = el("a", "r" + (first ? " one" : "") + (x.alike ? " alike" : ""));
     a.href = "#/p/" + encodeURIComponent(String(r.id));
     a.dataset.id = String(r.id);
-    a.appendChild(cell("n", r.rank));
+    a.appendChild(cell("n", x.alike ? "" : at));
     a.appendChild(cell("s", r.score));
     var p = el("span", "p"), t = el("span", "t", r.title);
     t.title = r.title || "";
     p.appendChild(t);
     if (first) p.appendChild(el("span", "tag", "NEXT"));
+    if (BoardView.isLater(r)) {
+      var late = el("span", "tag", "LATER");
+      late.title = "worth winning, but today's tools barely move it: one for a stronger model";
+      p.appendChild(late);
+    }
+    if (x.n) p.appendChild(alikeEl(x));
     a.appendChild(p);
     var src = srcLabel(r) + (typeof r.year === "number" ? " · " + fmtYear(r.year, true, r.year_approx === true) : "");
     a.appendChild(cell("src", src, yearTitle(r)));
@@ -1448,9 +1582,17 @@ a{color:inherit;text-decoration:none}
       }
       return box;
     }
-    box.appendChild(el("b", null, "no project matches these filters"));
+    var empty = !S.sources.length ? "source" : !S.difficulty.length ? "level" : "";
+    box.appendChild(el("b", null, empty ? "no " + empty + " is ticked, so nothing shows" : "no project matches these filters"));
     var line = el("div");
+    if (!empty && hunting()) {
+      var rest = el("button", null, "look past the hunt");
+      rest.type = "button";
+      rest.addEventListener("click", function () { S.hunt = false; changed(); $("f-hunt").focus(); });
+      line.appendChild(rest);
+    }
     if (nSet() > (S.search.trim() ? 1 : 0)) {  /* search alone: the "clear search" below covers it */
+      if (line.childNodes.length) line.appendChild(el("span", "dim", "  ·  "));
       var reset = el("button", null, "reset filters");
       reset.type = "button";
       reset.addEventListener("click", function () { resetFrame(); boxes("rank")[0].focus(); });  /* the button goes away */
@@ -1477,11 +1619,11 @@ a{color:inherit;text-decoration:none}
     if (S.loadError) frag.appendChild(emptyEl("error"));
     else if (!W) frag.appendChild(el("div", "empty", "loading…"));
     else {
-      var list = ranked();
+      var list = folded(), at = 0;
       if (!S.all.length) frag.appendChild(emptyEl("nothing"));
       else if (!list.length) frag.appendChild(emptyEl("filtered"));
-      var next = nextId(list);
-      list.forEach(function (r) { frag.appendChild(rowEl(r, next)); });
+      var next = nextId(list.map(function (x) { return x.row; }));
+      list.forEach(function (x) { if (!x.alike) at++; frag.appendChild(rowEl(x, at, next)); });
     }
     host.replaceChildren(frag);
     if (focusId) {
@@ -1918,31 +2060,41 @@ a{color:inherit;text-decoration:none}
   }
 
   /* ----------------------------------------------------------------- history: every record, oldest first */
-  var HIST_PAGE = 200, histSeq = 0, histTimer = null;
+  /* at.source: the ticked sources, or null for the opening set (all but the ones only searched by name) */
+  var HIST_PAGE = 200, histSeq = 0, histBad = {};
   function histParams(hash) {
     var q = new URLSearchParams((hash.split("?")[1] || "")), year = function (k) {
       return /^-?\d{1,5}$/.test(q.get(k) || "") ? Number(q.get(k)) : null;
     };
-    return {source: W && W.sources.indexOf(q.get("source")) < 0 ? "" : q.get("source") || "", from: year("from"), to: year("to"),
-      undated: q.get("undated") === "1", q: (q.get("q") || "").slice(0, 200)};
+    return {source: q.get("source") ? q.get("source").split(",") : null, from: year("from"), to: year("to"),
+      undated: q.get("undated") === "1", q: (q.get("q") || "").slice(0, 200), hunt: q.get("hunt") === "1"};
+  }
+  function histOpening() {
+    return W.sources.filter(function (s) { return (W.by_name_only || []).indexOf(s) < 0; });
+  }
+  function histSources() {
+    var on = S.hist.at.source;
+    return on ? W.sources.filter(function (s) { return on.indexOf(s) >= 0; }) : histOpening();
   }
   function histQuery(h) {
     var q = new URLSearchParams();
-    if (h.source) q.set("source", h.source);
+    if (h.source) q.set("source", h.source.join(",") || "none");
     if (h.undated) q.set("undated", "1");
     else {
       if (h.from !== null) q.set("from", h.from);
       if (h.to !== null) q.set("to", h.to);
     }
     if (h.q) q.set("q", h.q);
-    return q.toString();
+    if (h.hunt) q.set("hunt", "1");
+    return q.toString().replace(/%2C/g, ",");
   }
   function histHash(h) { var q = histQuery(h); return "#/history" + (q ? "?" + q : ""); }
   function histWith(change) { return histHash(Object.assign({}, S.hist.at, change)); }
   function loadHistory(more) {
+    if (!W) { renderHistory(); return Promise.resolve(); }  /* render() asks again once the sources are known */
     var at = S.hist.at, key = histQuery(at), seq = ++histSeq;
     var rows = more ? S.hist.rows : [];
-    return api("/api/history?" + (key ? key + "&" : "") + "limit=" + HIST_PAGE + "&offset=" + rows.length).then(function (res) {
+    return api("/api/history?" + histQuery(Object.assign({}, at, {source: histSources()})) + "&limit=" + HIST_PAGE + "&offset=" + rows.length).then(function (res) {
       if (seq !== histSeq) return;
       S.hist.data = res;
       S.hist.key = key;
@@ -1954,6 +2106,26 @@ a{color:inherit;text-decoration:none}
       S.hist.error = err.message || String(err);
       renderHistory();
     });
+  }
+  function histSet(change) {  /* a box was ticked or typed in: same history entry, so Back leaves in one step */
+    S.hist.at = Object.assign({}, S.hist.at, change);
+    S.listHash = histHash(S.hist.at);
+    history.replaceState(null, "", S.listHash);
+    return loadHistory(false);
+  }
+  function readYear(t) {  /* "1950", "-500", "500 BC" -> a year; "" -> null; anything else -> undefined */
+    var m = /^\s*(-?)(\d{1,4})\s*(bce?|ad|ce)?\s*$/i.exec(t);
+    if (!t.trim()) return null;
+    if (!m || (m[1] && m[3])) return undefined;
+    return m[1] || /^b/i.test(m[3] || "") ? -m[2] || 0 : +m[2];
+  }
+  function histSay(at) {
+    var a = at.from, b = at.to;
+    if (histBad["h-from"] || histBad["h-to"]) return "a year looks like 1950, 500 BC or -500";
+    if (at.undated) return "only records with no known year";
+    if (a === null && b === null) return "type a year: 1950, or 500 BC";
+    if (a === null || b === null) return a === null ? yr(b) + " or earlier" : yr(a) + " or later";
+    return a === b ? "only " + yr(a) : yr(Math.min(a, b)) + " to " + yr(Math.max(a, b));
   }
   function facetLink(label, count, on, change) {
     var a = el("a", null, label);
@@ -1986,27 +2158,35 @@ a{color:inherit;text-decoration:none}
   function renderHistory() {
     var h = S.hist, at = h.at, d = h.data, host = $("hrows"), frag = document.createDocumentFragment();
     if (document.activeElement !== $("hq")) $("hq").value = at.q;
-    if (h.error) {
-      frag.appendChild(el("div", "empty", "could not load the history: " + h.error));
+    [["h-from", at.from], ["h-to", at.to]].forEach(function (x) {
+      if (document.activeElement !== $(x[0])) { $(x[0]).value = x[1] === null || at.undated ? "" : yr(x[1]); histBad[x[0]] = false; }
+    });
+    var say = $("h-say"), bad = h.error || (!W && S.loadError);
+    say.textContent = histSay(at);
+    say.classList.toggle("on", at.undated || at.from !== null || at.to !== null);
+    if (bad) {
+      frag.appendChild(el("div", "empty", "could not load the history: " + bad));
       host.replaceChildren(frag);
       return;
     }
     if (!d || !W) return;  /* the first answer is on its way */
-    var noYears = {from: null, to: null, undated: false}, all = function (list) {
-      return list.reduce(function (n, x) { return n + x.count; }, 0);
-    };
-    renderFacetLine($("h-src"), [facetLink("all", all(d.sources), !at.source, {source: ""})].concat(d.sources.map(function (s) {
-      return facetLink(SOURCE_NAMES[s.source] || s.source, s.count, at.source === s.source, {source: s.source});
-    })));
-    renderFacetLine($("h-cen"), [facetLink("all", all(d.centuries), at.from === null && at.to === null && !at.undated, noYears)].concat(
-      d.centuries.map(function (c) {
-        var un = c.from === null, on = un ? at.undated : !at.undated && at.from !== null && at.from >= c.from && at.to !== null && at.to <= c.to;
-        return facetLink(c.label, c.count, on, un ? {from: null, to: null, undated: true} : {from: c.from, to: c.to, undated: false});
+    var ticked = histSources(), counts = {}, src = $("h-src");
+    d.sources.forEach(function (s) { counts[s.source] = s.count; });
+    if (!src.firstChild) W.sources.forEach(function (s) { src.appendChild(checkbox("hsrc", s)); });
+    src.querySelectorAll("input").forEach(function (b) {
+      b.checked = ticked.indexOf(b.value) >= 0;
+      b.parentNode.querySelector("i").textContent = comma(counts[b.value] || 0);
+      b.parentNode.classList.toggle("zero", !counts[b.value]);
+    });
+    var full = histOpening().every(function (s) { return ticked.indexOf(s) >= 0; });
+    $("h-all").textContent = full ? "none" : "all";
+    $("h-all").setAttribute("aria-label", full ? "untick every source" : "tick every source but patents");
+    $("h-hunt").checked = at.hunt;
+    renderFacetLine($("h-era"), [facetLink("any year", null, at.from === null && at.to === null && !at.undated, {from: null, to: null, undated: false})].concat(
+      d.eras.map(function (c) {
+        var un = c.from === null && c.to === null, on = un ? at.undated : !at.undated && at.from === c.from && at.to === c.to;
+        return facetLink(c.label, c.count, on, {from: c.from, to: c.to, undated: un});
       })));
-    $("l-dec").hidden = !d.decades.length;
-    renderFacetLine($("h-dec"), d.decades.map(function (c) {
-      return facetLink(c.label, c.count, at.from === c.from && at.to === c.to, {from: c.from, to: c.to, undated: false});
-    }));
     var span = typeof d.first === "number" ? " · " + (d.first === d.last ? yr(d.first) : yr(d.first) + " to " + yr(d.last)) : "";
     $("hsum").textContent = d.total.toLocaleString("en-US") + (d.total === 1 ? " record" : " records") + span;
     var last = null;
@@ -2016,7 +2196,7 @@ a{color:inherit;text-decoration:none}
       last = p;
       frag.appendChild(histRow(r));
     });
-    if (!h.rows.length) frag.appendChild(el("div", "empty", "nothing in the archive matches"));
+    if (!h.rows.length) frag.appendChild(el("div", "empty", ticked.length ? "nothing in the archive matches" : "no source is ticked, so nothing shows"));
     host.replaceChildren(frag);
     var left = d.total - h.rows.length;
     $("hmore").hidden = left <= 0;
@@ -2029,14 +2209,30 @@ a{color:inherit;text-decoration:none}
   }
   function bindHistory() {
     $("hmore").addEventListener("click", function () { loadHistory(true); });
-    $("hq").addEventListener("input", function () {
-      clearTimeout(histTimer);
-      histTimer = setTimeout(function () {  /* typing edits this entry, so Back leaves the search in one step */
-        S.hist.at = Object.assign({}, S.hist.at, {q: $("hq").value.trim()});
-        S.listHash = histHash(S.hist.at);
-        history.replaceState(null, "", S.listHash);
-        loadHistory(false);
-      }, 250);
+    var typed = function (wait, apply) {  /* applied after a pause, on Enter, or at once when the box is left */
+      var timer = null, now = function () { if (timer !== null) { clearTimeout(timer); timer = null; apply(); } };
+      return {later: function () { clearTimeout(timer); timer = setTimeout(now, wait); }, now: now};
+    };
+    var words = typed(250, function () { histSet({q: $("hq").value.trim()}); });
+    $("hq").addEventListener("input", words.later);
+    $("hq").addEventListener("blur", words.now);
+    $("h-src").addEventListener("change", function () {
+      var on = Array.prototype.filter.call($("h-src").querySelectorAll("input"), function (b) { return b.checked; })
+        .map(function (b) { return b.value; });
+      histSet({source: on.join() === histOpening().join() ? null : on});
+    });
+    $("h-all").addEventListener("click", function () { histSet({source: $("h-all").textContent === "none" ? [] : null}); });
+    $("h-hunt").addEventListener("change", function () { histSet({hunt: $("h-hunt").checked}); });
+    var years = typed(400, function () {
+      var a = readYear($("h-from").value), b = readYear($("h-to").value);
+      histBad = {"h-from": a === undefined, "h-to": b === undefined};
+      if (a === undefined || b === undefined) { $("h-say").textContent = histSay(S.hist.at); return; }
+      histSet({from: a, to: b, undated: S.hist.at.undated && a === null && b === null});
+    });
+    ["h-from", "h-to"].forEach(function (id) {
+      $(id).addEventListener("input", years.later);
+      $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") years.now(); });
+      $(id).addEventListener("blur", function () { years.now(); renderHistory(); });  /* the resting form: "500 BC" */
     });
   }
 
@@ -2093,8 +2289,9 @@ a{color:inherit;text-decoration:none}
     }
     var more = $("more");
     more.disabled = running || !W;
-    more.title = S.sources.length === 1 ? "fetch the next " + FIND_LIMIT + " from " + (SOURCE_NAMES[S.sources[0]] || S.sources[0]) :
-      "fetch the next " + FIND_LIMIT + " records (sky plates only when ticked)";
+    more.title = "fetch the next " + FIND_LIMIT + (oneSource() ? " from " + groupLabel("src", oneSource()) :
+      " records, from every source but " + (W && (W.by_name_only || []).map(function (s) { return groupLabel("src", s); }).join(", ") || "none") +
+      " (tick one source alone to fetch only that one)");
   }
   function jobLine(job) {
     var p = job.status === "done" && job.result && typeof job.result === "object" ? job.result : (job.progress || {});
@@ -2155,12 +2352,12 @@ a{color:inherit;text-decoration:none}
   }
   function scoreBacklog() {
     var body = {};  /* the server's default --max-calls applies */
-    if (S.sources.length === 1) body.source = S.sources[0];
+    if (oneSource()) body.source = oneSource();
     startJob("/api/score", body, "score");
   }
   function findMore() {
     var body = {limit: FIND_LIMIT};
-    if (S.sources.length === 1) body.source = S.sources[0];
+    if (oneSource()) body.source = oneSource();
     startJob("/api/find-more", body, "find more");
   }
   function showError(err) {
@@ -2236,7 +2433,7 @@ a{color:inherit;text-decoration:none}
   /* ----------------------------------------------------------------- top level */
   function render() {
     if (S.view === "detail") { renderDetail(); renderFoot(); return; }
-    if (S.view === "history") { if (S.hist.key === null && S.hist.data) loadHistory(false); else renderHistory(); renderFoot(); return; }
+    if (S.view === "history") { if (S.hist.key === null && !S.loadError) loadHistory(false); else renderHistory(); renderFoot(); return; }
     if (W) { buildControls(); renderControls(); }
     renderRows();
     renderFoot();

@@ -9,16 +9,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-SOURCES = ("patents", "ciphers", "prizes", "physics", "medicine", "skyplates")
-# Left out when a run covers "all" sources: a short fixed list with nothing new to fetch. Ask for it by name.
-BY_NAME_ONLY = ("skyplates",)
+SOURCES = ("math", "physics", "astronomy", "medicine", "ciphers", "languages", "prizes", "patents")
+# Left out when a run covers "all" sources (ask for it by name): the patent backlog is ~27,000 long and
+# few old patents can still earn anything, so a default run never spends calls on it.
+BY_NAME_ONLY: tuple[str, ...] = ("patents",)
 SOURCE_LABELS = {
+    "math": "MATH",
     "patents": "PATENT",
     "ciphers": "CIPHER",
+    "languages": "LANGUAGE",
     "prizes": "PRIZE",
     "physics": "PHYSICS",
+    "astronomy": "ASTRONOMY",
     "medicine": "MEDICAL",  # the stored key stays "medicine", so records already loaded keep working
-    "skyplates": "SKY PLATE",
 }
 
 # 0-100 sub-scores stored on every scorecard.

@@ -1,4 +1,4 @@
-"""ciphers: unsolved historical ciphers, encrypted documents and undeciphered writing.
+"""ciphers: unsolved historical ciphers, and encrypted documents. Undeciphered scripts are in ``languages``.
 
 Real sources only (nothing here is invented; every record comes from a fetched page):
 
@@ -7,7 +7,6 @@ Real sources only (nothing here is invented; every record comes from a fetched p
      rows marked Unsolved or Partially solved become candidates,
    - members of "Category:Undeciphered historical codes and ciphers" and
      "Category:Manuscripts written in undeciphered writing systems",
-   - the bulleted "Undeciphered writing systems" list page (script + date),
    - intro extracts, categories, Wikidata id and canonical URL for each page.
    Wikimedia's robot policy applies: one request at a time, a descriptive
    User-Agent, ``maxlag``, gzip, and Retry-After on 429/503. Unidentified clients
@@ -58,7 +57,7 @@ from archived.sources.base import Source, SourceUnavailable
 USER_AGENT = "archived/0.1 (personal research index)"
 
 WIKI_API = "https://en.wikipedia.org/w/api.php"
-WIKI_LIST_PAGES = ("List of ciphertexts", "Undeciphered writing systems")
+WIKI_LIST_PAGES = ("List of ciphertexts",)
 WIKI_CATEGORIES = (
     "Category:Undeciphered historical codes and ciphers",
     "Category:Manuscripts written in undeciphered writing systems",
@@ -518,8 +517,6 @@ def wiki_url(title: str, fragment: str = "") -> str:
 
 
 def _category_for(label: str, categories: list[str], origin: str) -> str:
-    if origin == "Undeciphered writing systems":
-        return "script"
     joined = " ".join(categories).lower() + " " + label.lower()
     if "inscription" in joined:
         return "inscription"
@@ -858,7 +855,6 @@ class CiphersSource(Source):
                 if t and not t.startswith("List of"):
                     cands.append({"label": t, "target": t, "fragment": "", "year": None, "year_approx": False,
                                   "year_text": "", "status": "", "status_text": "", "list": cat})
-        cands += parse_writing_systems(texts.get("Undeciphered writing systems", ""))
         return cands
 
     def _fetch_wikipedia(self, http: _Polite, limit: int, state: dict[str, Any],

@@ -87,7 +87,8 @@ def test_suggestion_follows_difficulty(conn, difficulty, expect, reject):
     ("patents", "provisional is filed BEFORE"),
     ("ciphers", "shuffled or random ciphertext"),
     ("prizes", "official prize page"),
-    ("skyplates", "Plate defects"),
+    ("astronomy", "plate flaws"),
+    ("languages", "not used to build it"),
 ])
 def test_skeptic_pass_is_source_specific(conn, source, needle):
     pid = add(conn, source=source)

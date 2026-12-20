@@ -74,9 +74,9 @@ SEED_ENTRIES = sp.load_seed()
 
 
 def test_registered_and_contract():
-    src = get_source("skyplates")
-    assert src is sp.SOURCE
-    assert src.name == "skyplates" and "skyplates" in SOURCES
+    src = sp.SOURCE  # the plate half of the astronomy topic
+    assert type(get_source("astronomy").plates) is type(src)
+    assert src.name == "astronomy" and "astronomy" in SOURCES and "skyplates" not in SOURCES
     assert src.categories == sp.CATEGORIES
     rec = sp.record_from_entry(SEED_ENTRIES[0])
     assert src.default_payoff(rec) == "name it"
@@ -159,7 +159,7 @@ def test_fetch_enriches_seed_and_tracks_state():
     recs, state = src.fetch(2, {})
     assert [r.source_id for r in recs] == [SEED_ENTRIES[0]["source_id"], SEED_ENTRIES[1]["source_id"]]
     r = recs[0]
-    assert r.source == "skyplates" and r.link == SEED_ENTRIES[0]["link"]
+    assert r.source == "astronomy" and r.link == SEED_ENTRIES[0]["link"]
     assert r.extra["dasch"]["status"] == "ok"
     assert r.extra["dasch"]["match"]["ref_text"] == "APASS_J184008.2+433434"
     assert r.extra["dasch"]["lightcurve"]["n_good"] == 72
@@ -340,7 +340,7 @@ def test_import_rejects_unknown_suffix(tmp_path):
 
 
 def _rec(**extra) -> RawRecord:
-    return RawRecord(source="skyplates", source_id="KIC 7797807", title="Variable candidate KIC 7797807",
+    return RawRecord(source="astronomy", source_id="KIC 7797807", title="Variable candidate KIC 7797807",
                      year=None, link="https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=165",
                      category="variable", extra=extra)
 

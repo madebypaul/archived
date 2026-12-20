@@ -334,7 +334,7 @@ def test_rescore_of_an_old_card_adds_market_and_keeps_the_old_card(conn, monkeyp
 
 
 def test_all_sources_split_limit_and_unavailable(conn, monkeypatch):
-    a = FakeSource("patents", [rec(n) for n in range(1, 10)])
+    a = FakeSource("physics", [rec(n, source="physics") for n in range(1, 10)])
     b = FakeSource("ciphers", unavailable="needs network")
     c = FakeSource("prizes", [rec(n, source="prizes") for n in range(1, 10)])
     use(monkeypatch, a, b, c, backend=FakeBackend())
@@ -344,10 +344,10 @@ def test_all_sources_split_limit_and_unavailable(conn, monkeypatch):
 
 
 def test_unavailable_sources_raise(conn, monkeypatch):
-    use(monkeypatch, FakeSource("patents", unavailable="set GOOGLE_CLOUD_PROJECT"), backend=FakeBackend())
-    with pytest.raises(SourceUnavailable, match="GOOGLE_CLOUD_PROJECT"):
-        stages.run_find_more(conn, "patents", 10, 25)
-    with pytest.raises(SourceUnavailable, match="patents: set GOOGLE_CLOUD_PROJECT"):
+    use(monkeypatch, FakeSource("physics", unavailable="needs network"), backend=FakeBackend())
+    with pytest.raises(SourceUnavailable, match="needs network"):
+        stages.run_find_more(conn, "physics", 10, 25)
+    with pytest.raises(SourceUnavailable, match="physics: needs network"):
         stages.run_find_more(conn, None, 10, 25)
 
 
@@ -625,7 +625,7 @@ def test_broken_source_does_not_sink_all_sources_run(conn, monkeypatch):
         def fetch(self, limit, state):
             raise KeyError("bug")
 
-    use(monkeypatch, Broken("ciphers"), FakeSource("patents", [rec(1)]), backend=FakeBackend())
+    use(monkeypatch, Broken("ciphers"), FakeSource("physics", [rec(1, source="physics")]), backend=FakeBackend())
     s = stages.run_find_more(conn, None, 10, 25)
     assert s["scored"] == 1 and s["unavailable"]["ciphers"].startswith("fetch failed: KeyError")
     with pytest.raises(KeyError):

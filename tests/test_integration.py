@@ -21,12 +21,15 @@ FIX = ROOT / "tests" / "fixtures"
 SEEDS = ROOT / "archived" / "sources" / "data"
 
 IMPORTS = [
+    ("math", SEEDS / "math_seed.json"),
     ("patents", FIX / "patents_sample.jsonl"),
     ("ciphers", SEEDS / "ciphers_seed.json"),
     ("prizes", SEEDS / "prizes_seed.json"),
     ("physics", SEEDS / "physics_seed.json"),
     ("medicine", SEEDS / "medicine_seed.json"),
-    ("skyplates", SEEDS / "skyplates_seed.json"),
+    ("astronomy", SEEDS / "skyplates_seed.json"),
+    ("astronomy", SEEDS / "astronomy_seed.json"),
+    ("languages", SEEDS / "languages_seed.json"),
 ]
 
 
@@ -155,7 +158,7 @@ def test_score_source_flag_is_passed_through(offline, monkeypatch, capsys):
     mod.run_score = run_score
     monkeypatch.setitem(sys.modules, "archived.pipeline", mod)
     assert cli.main(["score", "--source", "sky plates", "--max-calls", "3"]) == 0
-    assert seen == {"max_calls": 3, "source": "skyplates"}
+    assert seen == {"max_calls": 3, "source": "astronomy"}
     assert cli.main(["score"]) == 0
     assert seen == {"max_calls": 25, "source": None}
 
@@ -246,14 +249,14 @@ def test_server_find_more_runs_the_real_pipeline(offline, monkeypatch, capsys):
 
     app = create_app()
     client = TestClient(app, base_url="http://127.0.0.1")
-    # limit 125 over 5 sources = 25 each (sky plates run only when asked for by name), more than the 19 seed prizes
-    job = client.post("/api/find-more", json={"limit": 125, "max_calls": 0}).json()
+    # limit 150 over 7 sources = 21 each (patents run only when asked for by name), more than the 19 seed prizes
+    job = client.post("/api/find-more", json={"limit": 150, "max_calls": 0}).json()
     app.state.jobs.join(job["id"], timeout=60)
     done = client.get(f"/api/jobs/{job['id']}").json()
     assert done["status"] == "done", done
     result = done["result"]
     assert result["fetched"] == len(seed) and result["new"] == len(seed)
-    assert set(result["unavailable"]) == {"patents", "ciphers", "physics", "medicine"}
+    assert set(result["unavailable"]) == {"math", "physics", "astronomy", "medicine", "ciphers", "languages"}
     board = client.get("/api/board").json()
     kept = [r for r in seed if get_source("prizes").prefilter(r)[0]]
     assert {r["source_id"] for r in board} == {r.source_id for r in kept}

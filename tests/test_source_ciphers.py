@@ -256,8 +256,7 @@ def test_fetch_end_to_end_with_fixtures():
     shug = by["enwiki:30873666"]  # category-only page: year from "18th-century inscriptions"
     assert shug.year == 1700 and shug.extra["year_approx"] is True and shug.category == "inscription"
 
-    linear_a = by["enwiki:17989"]
-    assert linear_a.category == "script" and linear_a.year == -1800
+    assert "enwiki:17989" not in by  # Linear A: scripts nobody can read are the languages topic
 
     assert {"decode:59", "decode:60", "decode:61"} <= set(by)
 
@@ -287,7 +286,7 @@ def test_fetch_respects_limit_and_resumes_without_duplicates():
     rest, state = src.fetch(100, state)
     ids = [r.source_id for r in first + rest]
     assert len(ids) == len(set(ids))
-    assert "enwiki:17989" in ids and "decode:59" in ids
+    assert "enwiki:45845" in ids and "decode:59" in ids
 
 
 def test_prefilter_on_fetched_records():
@@ -299,7 +298,6 @@ def test_prefilter_on_fetched_records():
     assert verdict["Cicada 3301 puzzles"][0] is False and "entertainment" in verdict["Cicada 3301 puzzles"][1]
     assert verdict["The Secret (treasure hunt)"][0] is False
     assert verdict["Codex Seraphinianus"] == (False, "fiction per source")
-    assert verdict["Linear A"] == (True, "listed as undeciphered")
     assert verdict["ASV_i1025_SdS_France_62-1"] == (True, "unsolved per source")
 
 

@@ -100,6 +100,11 @@ SKEPTIC_BY_SOURCE = {
         "You solved exactly the official statement, not a weaker variant.",
         "The proof is checked formally (e.g. Lean) or by an expert; any computation is reproducible from code.",
     ),
+    "math": (
+        "The problem page and recent papers are read first: the question is still open.",
+        "You solved exactly the stated question, not a weaker variant.",
+        "The proof is checked formally (e.g. Lean) or by an expert; a counterexample is checked by a second, separate program.",
+    ),
     "physics": (
         "Ordinary causes are ruled out one by one, and the list of what was ruled out is written down.",
         "The measurement repeats: another day, another instrument or another open data set gives the same result.",
@@ -112,10 +117,19 @@ SKEPTIC_BY_SOURCE = {
         "Recent reviews and trial registries are read first: the question is still open.",
         "Someone qualified has read it before anything is published.",
     ),
-    "skyplates": (
-        "Plate defects, emulsion flaws, dust, ghosts and scan artifacts are ruled out on more than one plate or epoch.",
-        "Cross-matched against modern catalogs (e.g. Gaia, SIMBAD, VSX): it is not an already-known object.",
-        "The plate's astrometric and photometric calibration is checked for that region.",
+    "astronomy": (
+        "Papers since then are searched by object and by effect: nobody explained it later.",
+        "A star: plate flaws, dust, ghosts and scan artifacts are ruled out on more than one plate or epoch.",
+        "A star: matched against modern catalogs (e.g. Gaia, SIMBAD, VSX), and it is not an already-known object.",
+        "An old reading: the instrument, the weather and the sun's activity that day are checked against archived records.",
+        "The result shows up in a second, independent data set, with honest error bars.",
+    ),
+    "languages": (
+        "Every sign or word is read the same way each time it appears, with no exceptions made up along the way.",
+        "The reading works on texts that were not used to build it.",
+        "Control test: the same method on shuffled signs, or on an unrelated language, does not work as well.",
+        "Earlier claimed readings are compared, and you can say why yours differs.",
+        "The sign list or wordlist is checked against photographs or the first publication, not a later copy.",
     ),
 }
 
