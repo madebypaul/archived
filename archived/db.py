@@ -28,13 +28,14 @@ from archived.models import (
     SOURCE_LABELS,
     SOURCES,
     STAGES,
+    STAR_STATUS_ALIAS,
     STATUSES,
     WHY_DIED,
     RawRecord,
     ScoreCard,
 )
 
-SCHEMA_VERSION = 2  # 2: scores.market (NULL on older cards) and scores.summary
+SCHEMA_VERSION = 3  # 2: scores.market (NULL on older cards) and scores.summary; 3: my_status.starred
 
 _SCORE_COLUMNS = ",\n  ".join(
     f"{f} INTEGER" if f in NULLABLE_SCORE_FIELDS else f"{f} INTEGER NOT NULL" for f in SCORE_FIELDS
@@ -80,7 +81,8 @@ CREATE TABLE IF NOT EXISTS my_status (
   project_id INTEGER PRIMARY KEY REFERENCES projects(id),
   status TEXT NOT NULL,
   note TEXT,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  starred INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS source_state (
   source TEXT PRIMARY KEY,
@@ -98,21 +100,25 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 # Columns added after v1. connect() adds any that an existing database lacks (ALTER TABLE
-# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and "" summary.
+# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and "" summary,
+# old status rows get starred = 0 (then migrate_star() turns the old "starred" status into the flag).
 MIGRATIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "scores": (
         ("market", "INTEGER"),
         ("summary", "TEXT NOT NULL DEFAULT ''"),
     ),
+    "my_status": (
+        ("starred", "INTEGER NOT NULL DEFAULT 0"),
+    ),
 }
 
 # The board-row keys, in the order the spec lists them. market may be None (old cards) and
-# summary may be "" (old and code-only cards: displays fall back to the excerpt).
+# summary may be "" (old and code-only cards: displays fall back to the excerpt). starred is a bool.
 BOARD_KEYS = (
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary",
     "category", *SCORE_FIELDS, "cost_usd", "difficulty", "payoff", "why_it_died",
     "what_changed", "why_line", "first_test", "physics_risk", "obvious_combination",
-    "evidence", "stage", "model", "status", "note",
+    "evidence", "stage", "model", "status", "note", "starred",
 )
 
 
@@ -138,6 +144,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
         conn.execute("PRAGMA journal_mode = WAL")
     conn.executescript(SCHEMA)
     migrate(conn)
+    migrate_star(conn)
     conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
     conn.commit()
     return conn
@@ -172,6 +179,28 @@ def migrate(conn: sqlite3.Connection) -> list[str]:
         conn.rollback()
         raise
     return added
+
+
+def migrate_star(conn: sqlite3.Connection) -> int:
+    """Turn the old "starred" status (schema < 3) into the star flag: starred = 1, status "new".
+
+    The note and updated_at are kept. Run after migrate() (it needs my_status.starred). Idempotent
+    and safe on every connect: once converted no row matches, so it only reads. Returns the rows
+    converted.
+    """
+    probe = "SELECT 1 FROM my_status WHERE status = ? LIMIT 1"
+    if conn.execute(probe, (STAR_STATUS_ALIAS,)).fetchone() is None:
+        return 0
+    conn.commit()
+    conn.execute("BEGIN IMMEDIATE")
+    try:  # the WHERE re-checks under the write lock: another connection may have won
+        cur = conn.execute("UPDATE my_status SET starred = 1, status = 'new' WHERE status = ?",
+                           (STAR_STATUS_ALIAS,))
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+    return cur.rowcount
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -397,11 +426,12 @@ def score_history(conn: sqlite3.Connection, project_id: int) -> list[dict]:
 # ----------------------------------------------------------------------------- board
 
 
-def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
-    """One row per non-dropped project with a scorecard (newest card), by project id."""
+def board(conn: sqlite3.Connection, include_hidden: bool = False, starred_only: bool = False) -> list[dict]:
+    """One row per non-dropped project with a scorecard (newest card), by project id.
+    starred_only=True keeps only starred projects (hidden ones still need include_hidden)."""
     sql = (
         "SELECT p.id AS id, p.source, p.source_id, p.title, p.year, p.link, p.excerpt,"
-        " p.category, s.*, ms.status AS my_status, ms.note AS my_note"
+        " p.category, s.*, ms.status AS my_status, ms.note AS my_note, ms.starred AS my_starred"
         " FROM projects p"
         " JOIN scores s ON s.id = (SELECT MAX(id) FROM scores WHERE project_id = p.id)"
         " LEFT JOIN my_status ms ON ms.project_id = p.id"
@@ -411,6 +441,8 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
     if not include_hidden:
         sql += f" AND (ms.status IS NULL OR ms.status NOT IN ({','.join('?' for _ in HIDDEN_STATUSES)}))"
         params.extend(HIDDEN_STATUSES)
+    if starred_only:
+        sql += " AND ms.starred = 1"
     sql += " ORDER BY p.id"
     out = []
     for r in conn.execute(sql, params).fetchall():
@@ -421,6 +453,7 @@ def board(conn: sqlite3.Connection, include_hidden: bool = False) -> list[dict]:
         d["obvious_combination"] = bool(d["obvious_combination"])
         d["status"] = d.get("my_status") or "new"
         d["note"] = d.get("my_note")
+        d["starred"] = bool(d.get("my_starred"))
         d["summary"] = d.get("summary") or ""
         out.append({k: d.get(k) for k in BOARD_KEYS})
     return out
@@ -458,31 +491,53 @@ def count_unscored(conn: sqlite3.Connection) -> int:
 # ----------------------------------------------------------------------------- status
 
 
-def set_status(conn: sqlite3.Connection, project_id: int, status: str, note: str | None = None) -> None:
-    """Set my status for a project. note=None keeps the existing note; "" clears it."""
-    _choice("status", status, STATUSES)
+def _require_project(conn: sqlite3.Connection, project_id: int) -> None:
     if conn.execute("SELECT 1 FROM projects WHERE id = ?", (project_id,)).fetchone() is None:
         raise KeyError(f"no project with id {project_id}")
-    if note is None:
-        conn.execute(
-            "INSERT INTO my_status (project_id, status, note, updated_at) VALUES (?, ?, NULL, ?)"
-            " ON CONFLICT(project_id) DO UPDATE SET status = excluded.status,"
-            " updated_at = excluded.updated_at",
-            (project_id, status, now()),
-        )
-    else:
-        conn.execute(
-            "INSERT INTO my_status (project_id, status, note, updated_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT(project_id) DO UPDATE SET status = excluded.status,"
-            " note = excluded.note, updated_at = excluded.updated_at",
-            (project_id, status, note if note != "" else None, now()),
-        )
+
+
+def set_status(conn: sqlite3.Connection, project_id: int, status: str, note: str | None = None) -> None:
+    """Set my status for a project. note=None keeps the existing note; "" clears it.
+
+    status "starred" (models.STAR_STATUS_ALIAS, a status before schema 3) is an alias: it stars
+    the project and leaves its status unchanged ("new" if it had none); a given note still applies.
+    """
+    star = status == STAR_STATUS_ALIAS
+    if not star:
+        _choice("status", status, STATUSES)
+    _require_project(conn, project_id)
+    sets = ["starred = 1" if star else "status = excluded.status", "updated_at = excluded.updated_at"]
+    if note is not None:
+        sets.append("note = excluded.note")
+    conn.execute(
+        "INSERT INTO my_status (project_id, status, note, updated_at, starred) VALUES (?, ?, ?, ?, ?)"
+        f" ON CONFLICT(project_id) DO UPDATE SET {', '.join(sets)}",
+        (project_id, "new" if star else status, note or None, now(), 1 if star else 0),
+    )
+    conn.commit()
+
+
+def set_star(conn: sqlite3.Connection, project_id: int, starred: bool) -> None:
+    """Star or unstar a project. Its status and note stay; a project with no status row gets
+    one with status "new". KeyError for an unknown id."""
+    if not isinstance(starred, bool):
+        raise ValueError(f"starred must be true or false, got {starred!r}")
+    _require_project(conn, project_id)
+    conn.execute(
+        "INSERT INTO my_status (project_id, status, note, updated_at, starred) VALUES (?, 'new', NULL, ?, ?)"
+        " ON CONFLICT(project_id) DO UPDATE SET starred = excluded.starred, updated_at = excluded.updated_at",
+        (project_id, now(), 1 if starred else 0),
+    )
     conn.commit()
 
 
 def get_status(conn: sqlite3.Connection, project_id: int) -> dict:
-    row = conn.execute("SELECT status, note FROM my_status WHERE project_id = ?", (project_id,)).fetchone()
-    return {"status": row["status"], "note": row["note"]} if row else {"status": "new", "note": None}
+    """{"status", "note", "starred"} for a project ("new", None, False when it has no status row)."""
+    row = conn.execute("SELECT status, note, starred FROM my_status WHERE project_id = ?",
+                       (project_id,)).fetchone()
+    if row is None:
+        return {"status": "new", "note": None, "starred": False}
+    return {"status": row["status"], "note": row["note"], "starred": bool(row["starred"])}
 
 
 # ----------------------------------------------------------------------------- source state

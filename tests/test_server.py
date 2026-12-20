@@ -272,8 +272,9 @@ def test_weights_serve_the_models_constants(client, seeded):
 
 def test_status_roundtrip_and_hiding(client, seeded):
     pid = seeded["top"]
-    r = client.post("/api/status", json={"id": pid, "status": "starred", "note": "fake private note"})
-    assert r.status_code == 200 and r.json() == {"id": pid, "status": "starred", "note": "fake private note"}
+    r = client.post("/api/status", json={"id": pid, "status": "solved", "note": "fake private note"})
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake private note", "starred": False}
     r = client.post("/api/status", json={"id": pid, "status": "working"})  # note kept
     assert r.json()["note"] == "fake private note"
     r = client.post("/api/status", json={"id": pid, "status": "working", "note": ""})  # "" clears
@@ -285,8 +286,54 @@ def test_status_roundtrip_and_hiding(client, seeded):
     assert pid in {row["id"] for row in client.get("/api/board").json()}
 
 
+def test_status_starred_is_an_alias_for_the_star(client, seeded):
+    pid = seeded["top"]
+    client.post("/api/status", json={"id": pid, "status": "working", "note": "fake note"})
+    r = client.post("/api/status", json={"id": pid, "status": "starred"})  # stars it, the status stays
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "working", "note": "fake note", "starred": True}
+    row = next(x for x in client.get("/api/board").json() if x["id"] == pid)
+    assert row["status"] == "working" and row["starred"] is True
+
+
+def test_star_api(client, seeded):
+    pid = seeded["cipher"]
+    client.post("/api/status", json={"id": pid, "status": "working", "note": "fake note"})
+    r = client.post("/api/star", json={"id": pid, "starred": True})
+    assert r.status_code == 200
+    assert r.json() == {"id": pid, "status": "working", "note": "fake note", "starred": True}
+    r = client.post("/api/star", json={"id": seeded["plate"], "starred": True})  # no status row yet
+    assert r.json() == {"id": seeded["plate"], "status": "new", "note": None, "starred": True}
+    rows = {x["id"]: x for x in client.get("/api/board").json()}
+    assert rows[pid]["starred"] is True and rows[seeded["top"]]["starred"] is False
+    r = client.post("/api/status", json={"id": pid, "status": "solved"})  # a status change keeps the star
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake note", "starred": True}
+    r = client.post("/api/star", json={"id": pid, "starred": False})
+    assert r.json() == {"id": pid, "status": "solved", "note": "fake note", "starred": False}
+    assert client.post("/api/star", json={"id": 424242, "starred": True}).status_code == 404
+    for bad in ({"id": pid}, {"starred": True}, {"id": 0, "starred": True}, {"id": pid, "starred": "yes"},
+                {"id": pid, "starred": 1}, {"id": pid, "starred": None}):
+        assert client.post("/api/star", json=bad).status_code == 422, bad
+    body = {"id": pid, "starred": True}
+    assert client.post("/api/star", json=body, headers={"Origin": "http://evil.example"}).status_code == 403
+    assert client.post("/api/star", content=json.dumps(body), headers={"Content-Type": "text/plain"}).status_code == 415
+
+
+def test_board_starred_only(client, seeded):
+    client.post("/api/star", json={"id": seeded["top"], "starred": True})
+    client.post("/api/star", json={"id": seeded["skip"], "starred": True})  # skipped AND starred
+    ids = lambda q: {r["id"] for r in client.get("/api/board" + q).json()}  # noqa: E731
+    assert ids("") == {seeded["top"], seeded["cipher"], seeded["plate"]}
+    assert ids("?starred_only=1") == {seeded["top"]}
+    assert ids("?starred_only=true&include_hidden=1") == {seeded["top"], seeded["skip"]}
+    assert ids("?starred_only=0") == ids("")
+    assert ids("?starred_only=1&budget_max=50") == set()  # the top row costs $90
+    assert client.get("/api/board?starred_only=maybe").status_code == 422
+
+
 def test_status_rejects_bad_input(client, seeded):
-    assert client.post("/api/status", json={"id": seeded["top"], "status": "famous"}).status_code == 422
+    r = client.post("/api/status", json={"id": seeded["top"], "status": "famous"})
+    assert r.status_code == 422 and "starred" in r.json()["detail"]  # the error names the alias
     assert client.post("/api/status", json={"id": 424242, "status": "starred"}).status_code == 404
     assert client.post("/api/status", json={"status": "starred"}).status_code == 422
     assert client.post("/api/status", json={"id": seeded["top"], "status": "new", "note": "x" * 10_001}).status_code == 422
@@ -310,10 +357,12 @@ def test_brief_is_written_and_returned(client, seeded, findings):
 
 
 def test_export_starred(client, seeded, findings):
-    client.post("/api/status", json={"id": seeded["cipher"], "status": "starred"})
+    client.post("/api/star", json={"id": seeded["cipher"], "starred": True})
+    client.post("/api/status", json={"id": seeded["cipher"], "status": "working"})
     r = client.post("/api/export-starred", json={})
     assert r.status_code == 200 and r.json() == {"path": "findings/starred.md", "count": 1}
-    assert "Fake field message" in (findings / "starred.md").read_text(encoding="utf-8")
+    md = (findings / "starred.md").read_text(encoding="utf-8")
+    assert "Fake field message" in md and "my status working" in md
 
 
 # ----------------------------------------------------------------------------- find-more jobs
@@ -490,6 +539,15 @@ def test_page_self_check_cases_hold_in_ranking_py():
     for f in cases["budget_bad"]:
         with pytest.raises(ValueError):
             ranking.normalize_filters(f)
+    # starred_only: on, on + include_hidden, off, null; non-booleans are refused in both languages
+    assert any(r.get("starred") is True for r in cases["rowsets"]["starred"])
+    assert any("starred" not in r for r in cases["rowsets"]["starred"])  # an old row shape
+    assert {"starred_only": True} in rank_filters and {"starred_only": False} in rank_filters
+    assert any(f.get("starred_only") is True and f.get("include_hidden") for f in rank_filters)
+    assert len(cases["starred_only_bad"]) >= 5
+    for f in cases["starred_only_bad"]:
+        with pytest.raises(ValueError, match="starred_only"):
+            ranking.normalize_filters(f)
     # year text: BCE suffixes, leading minus, "..", "to", dashes; the page parses them like parse_years
     assert len(cases["years"]) >= 15 and len(cases["years_bad"]) >= 5
     for text, want in cases["years"]:
@@ -532,7 +590,7 @@ def random_rows(rng: random.Random, n: int) -> list[dict]:
                "why_line": rng.choice(["", "sim it", "Night sky", "prize still open"]),
                "excerpt": rng.choice(["", "short text", "FOG and sky"]),
                "cost_usd": cost, "difficulty": rng.choice(DIFFICULTY),
-               "status": rng.choice(["new", "new", "new", "starred", "working", "skipped", "dead", "solved"]),
+               "status": rng.choice(["new", "new", "new", "working", "working", "skipped", "dead", "solved"]),
                "obvious_combination": rng.random() < 0.3}
         for f in ("solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded"):
             row[f] = rng.choice([0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
@@ -541,6 +599,11 @@ def random_rows(rng: random.Random, n: int) -> list[dict]:
             row["market"] = market
         row["cheapness"] = ranking.cheapness(cost)  # as /api/board sends it
         rows.append(row)
+    star_rng = random.Random(n)  # its own stream: rng's draws (and the runs drawn after) stay as they were
+    for row in rows:
+        starred = star_rng.choice([True, False, False, "absent"])
+        if starred != "absent":  # "absent" = a row without the key (treated as not starred)
+            row["starred"] = starred
     return rows
 
 
@@ -568,6 +631,13 @@ def random_runs(rng: random.Random, n: int) -> list[dict]:
         if rng.random() < 0.3:
             f["include_hidden"] = True
         runs.append({"options": opts, "filters": f})
+    star_rng = random.Random(n)  # its own stream: rng's draws stay as they were
+    for run in runs[1:]:
+        pick = star_rng.random()
+        if pick < 0.3:
+            run["filters"]["starred_only"] = True
+        elif pick < 0.4:
+            run["filters"]["starred_only"] = star_rng.choice([False, None])
     return runs
 
 
@@ -602,6 +672,8 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
         assert js == py, run
         nonempty += bool(py)
     assert nonempty > 60  # the random filters still leave most runs with rows to compare
+    starred_runs = [i for i, r in enumerate(runs) if r["filters"].get("starred_only") is True]
+    assert len(starred_runs) > 20 and sum(1 for i in starred_runs if out["runs"][i]) > 10
     assert sum(1 for r in runs if "budget_min" in r["filters"] or "budget_max" in r["filters"]) > 30
     unknown_market = sum(1 for r in rows if r.get("market") is None)
     assert unknown_market > 20 and len(rows) - unknown_market > 60
@@ -719,7 +791,7 @@ PLAYWRIGHT_SCRIPT = textwrap.dedent("""
       await page.waitForSelector(".r.one");
       out.moneyStillOn = await page.$eval("#f-rank button:has-text('money')", b => b.classList.contains("on"));
       const board = await page.evaluate(() => fetch("/api/board").then(r => r.json()));
-      out.starred = board.filter(r => r.status === "starred").map(r => [r.title, r.note]);
+      out.starred = board.filter(r => r.starred === true).map(r => [r.title, r.note, r.status]);
       out.foot = await page.textContent("#job");
       // the screenshot: rank by money + recognition, like the mockup
       await page.click("#f-rank button:has-text('recognition')");
@@ -841,7 +913,7 @@ def test_page_renders_in_chromium(findings, tmp_path):
     assert any(h.startswith("https://github.com/search?q=") for h in out["links"])
     assert any(h.startswith("https://scholar.google.com/scholar?q=") for h in out["links"])
     assert out["moneyStillOn"]
-    assert out["starred"] == [[expected_money[0], "fake note from the browser test"]]
+    assert out["starred"] == [[expected_money[0], "fake note from the browser test", "new"]]
     assert "1 starred" in out["foot"]
     assert out["light"]
     assert Path(shot).stat().st_size > 10_000

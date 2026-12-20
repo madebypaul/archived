@@ -225,14 +225,33 @@ def test_filter_search_and_hidden():
     assert ids({"search": "mesh", "include_hidden": True}) == [1, 4]
 
 
+def test_filter_starred_only():
+    rows = [row(1, starred=True), row(2, starred=False), row(3), row(4, starred=True, status="working"),
+            row(5, starred=True, status="skipped"), row(6, status="dead")]
+    ids = lambda f: sorted(r["id"] for r in ranking.rank(rows, [], f))  # noqa: E731
+    assert ids({}) == [1, 2, 3, 4]
+    assert ids({"starred_only": False}) == ids({"starred_only": None}) == [1, 2, 3, 4]
+    assert ids({"starred_only": True}) == [1, 4]  # a hidden status still needs include_hidden
+    assert ids({"starred_only": True, "include_hidden": True}) == [1, 4, 5]
+    assert ids({"starred_only": True, "search": "row 4"}) == [4]
+    assert ranking.passes(row(7, starred=1), {"starred_only": True}) is False  # only True counts, as in JS
+
+
+@pytest.mark.parametrize("bad", [1, 0, "true", "yes", "", [True], {"on": True}])
+def test_starred_only_rejects_non_booleans(bad):
+    with pytest.raises(ValueError, match="starred_only"):
+        ranking.normalize_filters({"starred_only": bad})
+
+
 def test_make_filters_normalizes():
     f = ranking.make_filters(sources=["patents,ciphers"], years="1800-1950",
                              difficulty="easy,medium", budget_min="1,000", budget_max=100, category="cooling",
                              search=" mesh ")
     assert f == {"sources": ["patents", "ciphers"], "years": (1800, 1950),
                  "difficulty": ["easy", "medium"], "budget_min": 100, "budget_max": 1000,
-                 "category": "cooling", "search": "mesh", "include_hidden": False}
+                 "category": "cooling", "search": "mesh", "include_hidden": False, "starred_only": False}
     assert ranking.make_filters(sources="all")["sources"] == []
+    assert ranking.make_filters(starred_only=True)["starred_only"] is True
     assert ranking.make_filters()["budget_min"] is None and ranking.make_filters()["budget_max"] is None
 
 

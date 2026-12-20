@@ -34,6 +34,8 @@ Filters (a dict; every key optional):
   search         text; every whitespace-separated term must appear (case-insensitive)
                  in title, why_line or excerpt
   include_hidden bool; skipped/dead rows are excluded unless True
+  starred_only   bool (None = False); True keeps only rows whose `starred` is exactly True. Hidden
+                 statuses still follow include_hidden. Any other value raises ValueError.
 """
 
 from __future__ import annotations
@@ -346,12 +348,23 @@ def make_filters(
     category: str | None = None,
     search: str | None = None,
     include_hidden: bool = False,
+    starred_only: bool = False,
 ) -> dict[str, Any]:
     """Build a normalized filters dict (raises ValueError on bad values)."""
     return normalize_filters({
         "sources": sources, "years": years, "difficulty": difficulty, "budget_min": budget_min,
         "budget_max": budget_max, "category": category, "search": search, "include_hidden": include_hidden,
+        "starred_only": starred_only,
     })
+
+
+def normalize_starred_only(value: Any) -> bool:
+    """The starred_only filter: True / False, None = False. Anything else (1, "yes", ...) raises."""
+    if value is None:
+        return False
+    if not isinstance(value, bool):
+        raise ValueError(f"starred_only must be true or false, got {value!r}")
+    return value
 
 
 def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -371,6 +384,7 @@ def normalize_filters(filters: Mapping[str, Any] | None) -> dict[str, Any]:
         "category": category,
         "search": search,
         "include_hidden": bool(f.get("include_hidden", False)),
+        "starred_only": normalize_starred_only(f.get("starred_only")),
     }
 
 
@@ -381,6 +395,8 @@ def passes(row: Mapping[str, Any], filters: Mapping[str, Any] | None) -> bool:
 
 def _passes(row: Mapping[str, Any], f: Mapping[str, Any]) -> bool:
     if not f["include_hidden"] and row.get("status") in HIDDEN_STATUSES:
+        return False
+    if f["starred_only"] and row.get("starred") is not True:
         return False
     if f["sources"] and row.get("source") not in f["sources"]:
         return False

@@ -130,11 +130,12 @@ archived score [--source S] [--max-calls 25]                       score records
 archived verify [--top 10] [--rank-by ...] [filters] [--max-calls 25]   web-check the top N
 archived top [--n 10] [--rank-by money,recognition] [--source ...] [--years 1800-1950]
              [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
-             [--category C] [--search TEXT] [--all]
+             [--category C] [--search TEXT] [--all] [--starred]
 archived brief ID                     findings/briefs/<id>-<slug>.md (the SOLVE brief)
-archived export-starred               findings/starred.md
+archived export-starred               findings/starred.md (every starred project, any status)
 archived serve [--port 8787]          the leaderboard on http://127.0.0.1:8787 (local only)
-archived status ID STATUS [--note T]  new | starred | skipped | working | solved | dead
+archived status ID STATUS [--note T]  new | skipped | working | solved | dead
+archived star ID [--off]              star (or unstar) a project; its status stays
 archived counts                       scanned | dropped | scored | ranked (+ how many wait for a score)
 archived patents build-cache [--project P] [--dataset D] [--table T] [--location US]
                              [--max-gb GB] [--dry-run] [--yes]   one-time compact BigQuery table (above)
@@ -149,7 +150,11 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 - `--budget-min 100 --budget-max 1000` keeps costs from $100 to $1,000 (both inclusive; text
   like `1,000` or `$250` works; min > max is swapped). Either flag hides rows whose cost is
   unknown; with neither, every row stays. The old `--budget 1k` is refused (exit 2).
-- `--all` shows skipped/dead too.
+- `--all` shows skipped/dead too. `--starred` keeps starred projects only (add `--all` for
+  starred ones you skipped or marked dead).
+- The star is a flag beside the status, so a project can be `working` and starred.
+  `archived status ID starred` (the old status) still works: it stars the project and leaves
+  its status as it was. `POST /api/star {id, starred}` does the same from the board.
 - Exit codes: 0 ok, 1 error (a run that reports an error, a malformed import file, a
   source unavailable), 2 bad usage, 3 missing part/package.
 
@@ -177,6 +182,7 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
   newest card has the current `PROMPT_VERSION` (`archived/pipeline/prompts.py`).
 - Upgrading keeps your data: opening an older `findings/archived.db` adds the new columns in
   place (old cards get an unknown market and an empty summary; the board shows their excerpt).
+  A project with the old `starred` status becomes starred with status `new`, note kept.
   `archived score` re-scores old cards (new `PROMPT_VERSION`) and keeps the old ones. A Message
   Batch the old version left pending is still collected for free (as old cards).
 - Stage 2 is a queue, oldest record first. `find-more` and `import` spend their calls on
@@ -211,8 +217,8 @@ archived patents build-cache [--project P] [--dataset D] [--table T] [--location
 - `patent` chosen and `obvious_combination` set: `ownable` is halved first (market is not).
 - Ties: higher proof, then lower cost (unknown last), then title A-Z.
 - Filters: sources, years, difficulty, budget min/max (either bound drops unknown cost),
-  category (one source only), search;
-  skipped/dead hidden unless asked. The UI re-ranks in the browser with the same math
+  category (one source only), search, starred only;
+  skipped/dead hidden unless asked (starred or not). The UI re-ranks in the browser with the same math
   (it self-checks against Python's results on load).
 
 ## Add a source

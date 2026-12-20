@@ -108,6 +108,7 @@ a{color:inherit;text-underline-offset:3px}
 "cheapness":[[0,100.0],[-3,100.0],[50,100.0],[100,100.0],[1000,50.0],[10000,0.0],[1000000,0.0],[null,50.0],[300,76.14393726401687],[2500,30.102999566398125]],
 "budget":[[{},[null,null]],[{"budget_min":null,"budget_max":null},[null,null]],[{"budget_max":500},[null,500]],[{"budget_min":100,"budget_max":1000},[100,1000]],[{"budget_min":1000,"budget_max":100},[100,1000]],[{"budget_min":"","budget_max":" 250 "},[null,250]],[{"budget_max":"$1,000"},[null,1000]],[{"budget_max":"2500.5"},[null,2500.5]],[{"budget_min":0},[0,null]],[{"budget":"any"},[null,null]],[{"budget_max":"1e3"},[null,1000]],[{"budget_min":"$ 75","budget_max":"+80"},[75,80]]],
 "budget_bad":[{"budget_min":-1},{"budget_max":"-5"},{"budget_max":"abc"},{"budget_min":true},{"budget_max":"1k"},{"budget":"<1k"},{"budget":"1k"},{"budget_max":"nan"},{"budget_max":"1e400"},{"budget_max":[500]},{"budget_min":"1,0x"},{"budget_max":"١٠٠"}],
+"starred_only_bad":[{"starred_only":1},{"starred_only":0},{"starred_only":"true"},{"starred_only":"yes"},{"starred_only":""},{"starred_only":[true]}],
 "score":[
 {"name":"overall","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":[],"expect":64},
 {"name":"money","row":{"solvable_now":80,"proof":70,"payout":40,"ownable":50,"recognition":30,"impact":60,"crowded":20,"cost_usd":0,"obvious_combination":false},"options":["money"],"expect":61},
@@ -160,6 +161,14 @@ a{color:inherit;text-underline-offset:3px}
 {"solvable_now":50,"proof":50,"payout":60,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":5,"title":"No market key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":50,"proof":50,"payout":50,"market":80,"ownable":90,"recognition":50,"impact":50,"crowded":50,"cost_usd":150,"obvious_combination":true,"id":6,"title":"Obvious kit","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
 {"solvable_now":70,"proof":50,"payout":50,"market":0,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":0,"obvious_combination":false,"source":"ciphers","id":7,"title":"Cipher, nothing to sell","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"}
+],
+"starred":[
+{"solvable_now":70,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":1,"title":"Starred new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":true},
+{"solvable_now":90,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":2,"title":"Plain new","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new","starred":false},
+{"solvable_now":95,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":300,"obvious_combination":false,"id":3,"title":"Starred skipped","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"skipped","starred":true},
+{"solvable_now":60,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":2000,"obvious_combination":false,"id":4,"title":"Starred working","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"working","starred":true},
+{"solvable_now":99,"proof":50,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":100,"obvious_combination":false,"id":5,"title":"Old row, no starred key","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"new"},
+{"solvable_now":50,"proof":80,"payout":50,"ownable":50,"recognition":50,"impact":50,"crowded":50,"cost_usd":null,"obvious_combination":false,"id":6,"title":"Starred dead","source":"patents","year":1930,"difficulty":"easy","category":null,"why_line":"","excerpt":"","status":"dead","starred":true}
 ]
 },
 "rank":[
@@ -185,7 +194,12 @@ a{color:inherit;text-underline-offset:3px}
 {"name":"market rowset, overall","rowset":"market","options":[],"filters":{},"expect":[[6,62],[1,56],[2,55],[5,55],[3,55],[4,53],[7,52]]},
 {"name":"market rowset, money (payout and market boosted)","rowset":"market","options":["money"],"filters":{},"expect":[[6,63],[1,56],[5,55],[3,55],[2,54],[4,52],[7,47]]},
 {"name":"market rowset, patent (ownable halved, market kept)","rowset":"market","options":["patent"],"filters":{},"expect":[[6,56],[2,55],[1,55],[5,54],[3,54],[4,53],[7,52]]},
-{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[6,60],[1,58],[2,57],[5,57],[3,57],[4,54],[7,52]]}
+{"name":"market rowset, money+patent+cheapest","rowset":"market","options":["money","patent","cheapest"],"filters":{},"expect":[[6,60],[1,58],[2,57],[5,57],[3,57],[4,54],[7,52]]},
+{"name":"starred_only keeps starred rows, hidden stay hidden","rowset":"starred","options":[],"filters":{"starred_only":true},"expect":[[1,59],[4,49]]},
+{"name":"starred_only + include_hidden","rowset":"starred","options":[],"filters":{"starred_only":true,"include_hidden":true},"expect":[[1,59],[3,59],[6,54],[4,49]]},
+{"name":"starred_only false keeps every visible row","rowset":"starred","options":[],"filters":{"starred_only":false},"expect":[[5,62],[2,61],[1,59],[4,49]]},
+{"name":"starred_only null is off","rowset":"starred","options":["cheapest"],"filters":{"starred_only":null,"include_hidden":true},"expect":[[5,67],[2,66],[1,63],[3,61],[6,53],[4,48]]},
+{"name":"starred_only + budget max 500","rowset":"starred","options":["cheapest"],"filters":{"starred_only":true,"include_hidden":true,"budget_max":500},"expect":[[1,63],[3,61]]}
 ]
 }
 </script>
@@ -199,6 +213,8 @@ a{color:inherit;text-underline-offset:3px}
    patent selected + obvious_combination -> ownable halved (market never is)
    budget_min / budget_max: USD, inclusive, null = no bound; either bound drops unknown cost;
    min > max swapped; negative or non-numeric throws (the old `budget` key throws unless "any")
+   starred_only: true keeps rows whose starred === true (hidden ones still need include_hidden);
+   null/undefined = false; any other non-boolean throws
    ties: score desc, proof desc, cost asc (unknown last), casefold(title), title, id
    Strings compare by code point (Python order, not UTF-16 order) and fold exactly like
    Python's str.casefold (toLowerCase + a generated table). Search splits on Python whitespace.
@@ -480,11 +496,18 @@ a{color:inherit;text-underline-offset:3px}
         budget_max: budget[1],
         category: cat,
         search: search,
-        include_hidden: Boolean(f.include_hidden)
+        include_hidden: Boolean(f.include_hidden),
+        starred_only: normalizeStarredOnly(f.starred_only)
       };
+    }
+    function normalizeStarredOnly(v) { /* ranking.normalize_starred_only */
+      if (isNone(v)) return false;
+      if (typeof v !== "boolean") throw new Error("starred_only must be true or false, got " + JSON.stringify(v));
+      return v;
     }
     function passesNormalized(row, f) {
       if (!f.include_hidden && HIDDEN.indexOf(row.status) >= 0) return false;
+      if (f.starred_only && row.starred !== true) return false;
       if (f.sources.length && f.sources.indexOf(row.source) < 0) return false;
       var lo = f.years[0], hi = f.years[1];
       if (lo !== null || hi !== null) {
@@ -576,6 +599,12 @@ a{color:inherit;text-underline-offset:3px}
       var threw = false;
       try { R.normalizeFilters(f); } catch (e) { threw = true; }
       if (!threw) fails.push("budget " + JSON.stringify(f) + " should be refused");
+    });
+    (cases.starred_only_bad || []).forEach(function (f) {
+      n++;
+      var threw = false;
+      try { R.normalizeFilters(f); } catch (e) { threw = true; }
+      if (!threw) fails.push("starred_only " + JSON.stringify(f) + " should be refused");
     });
     (cases.rank || []).forEach(function (c) {
       n++;
@@ -888,8 +917,19 @@ a{color:inherit;text-underline-offset:3px}
       if (note !== undefined) body.note = note;
       return post("/api/status", body).then(function (res) {
         var x = current(id);
-        if (x) { x.status = res.status; x.note = res.note; }
+        if (x) { x.status = res.status; x.note = res.note; x.starred = res.starred === true; }
         return refreshCounts();
+      });
+    };
+    var p = statusQueue.then(run, run);
+    statusQueue = p.catch(function () { /* reported by the caller */ });
+    return p;
+  }
+  function setStar(id, starred) { /* the star is a flag beside the status (POST /api/star), same queue */
+    var run = function () {
+      return post("/api/star", {id: id, starred: starred}).then(function (res) {
+        var x = current(id);
+        if (x) x.starred = res.starred === true;
       });
     };
     var p = statusQueue.then(run, run);
@@ -919,11 +959,12 @@ a{color:inherit;text-underline-offset:3px}
 
     var sb = el("span", "sb");
     STATUS_BUTTONS.forEach(function (pair) {
-      var on = r.status === pair[1], b = el("button", on ? "on" : "", pair[0]);
+      var star = pair[1] === "starred", on = star ? r.starred === true : r.status === pair[1];
+      var b = el("button", on ? "on" : "", pair[0]);
       b.type = "button";
       b.setAttribute("aria-pressed", on ? "true" : "false");
       b.addEventListener("click", function () {
-        setStatus(r.id, on ? "new" : pair[1]).then(render, showError);
+        (star ? setStar(r.id, !on) : setStatus(r.id, on ? "new" : pair[1])).then(render, showError);
       });
       sb.appendChild(b);
     });
@@ -1048,7 +1089,7 @@ a{color:inherit;text-underline-offset:3px}
     var job = $("job");
     job.replaceChildren();
     job.title = S.jobText || "";
-    var starred = S.rows.filter(function (r) { return r.status === "starred"; }).length;
+    var starred = S.rows.filter(function (r) { return r.starred === true; }).length;
     if (S.jobText) job.appendChild(el("span", null, S.jobText));
     if (starred) {
       if (S.jobText) job.appendChild(document.createTextNode("  ·  "));
