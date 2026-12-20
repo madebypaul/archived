@@ -295,7 +295,7 @@ def test_prefilter_on_fetched_records():
     recs, _ = src.fetch(100, {})
     verdict = {r.title: src.prefilter(r) for r in recs}
     assert verdict["Voynich manuscript"][0] is True
-    assert verdict["Babington Plot ciphers"] == (False, "solved per source: Solved")
+    assert "Babington Plot ciphers" not in verdict  # marked Solved in the list: never fetched
     assert verdict["Cicada 3301 puzzles"][0] is False and "entertainment" in verdict["Cicada 3301 puzzles"][1]
     assert verdict["The Secret (treasure hunt)"][0] is False
     assert verdict["Codex Seraphinianus"] == (False, "fiction per source")
@@ -358,7 +358,8 @@ def test_failure_part_way_keeps_progress_and_other_source():
     assert [r.source_id for r in recs] == ["decode:59", "decode:60", "decode:61"]
     assert "rate limited" in state["last_errors"]["wikipedia"]
     assert "wiki_pass_completed_on" not in state  # the Wikipedia pass is retried next run
-    assert state.get("wiki_titles_done", []) == []
+    assert state.get("wiki_titles_done", []) == ["Babington Plot"]  # a Solved row is skipped, not fetched
+    assert state["solved_skipped"] == 1
     assert len([s for s in sleeps if s >= 5]) == 4  # backoff between the retries
 
 
@@ -487,3 +488,37 @@ def test_ingest_strips_email_addresses(tmp_path):
     d = C.decode_record({"id": "5", "record_type": "Cipher", "status": "Non-decrypted",
                          "name": "Letter", "author": "x <x.y@example.com>"})
     assert "@" not in json.dumps([d.excerpt, d.extra])
+
+
+def test_solved_rows_do_not_use_up_the_limit_or_a_detail_call():
+    h = Recorder()
+    src = make_source(h)
+    recs, state = src.fetch(2, {})
+    assert len(recs) == 2 and all(r.extra.get("origin_source") == "wikipedia" for r in recs)
+    assert not any("Babington" in r.title for r in recs)  # marked Solved in the list: never a candidate
+    asked = [t for req in h.requests if req.url.params.get("prop", "").startswith("extracts")
+             for t in req.url.params["titles"].split("|")]
+    assert "Babington Plot" not in asked
+    assert state["solved_skipped"] == 1 and "Babington Plot" in state["wiki_titles_done"]
+    again, state2 = src.fetch(2, state)  # the counter is not added twice for the same row
+    assert state2["solved_skipped"] == 1
+
+
+def _wiki_rec(excerpt: str, **extra) -> RawRecord:
+    return RawRecord(source="ciphers", source_id="enwiki:1", title="Papyrus Oxyrhynchus 90", year=179,
+                     link="https://en.wikipedia.org/wiki/Papyrus_Oxyrhynchus_90", excerpt=excerpt,
+                     extra={"origin_source": "wikipedia", "status": "unsolved", **extra})
+
+
+def test_wikipedia_page_with_no_cipher_word_is_dropped():
+    src = C.CiphersSource()
+    receipt = _wiki_rec("Papyrus Oxyrhynchus 90 (P. Oxy. 90) is a receipt for the payment of wheat, written in Greek.")
+    assert src.prefilter(receipt) == (False, "page describes no cipher, code or unknown script")
+    real = _wiki_rec("The Voynich manuscript is a codex written in an unknown script.")
+    assert src.prefilter(real)[0] is True
+    # records that did not come from a Wikipedia page keep the old rule
+    other = RawRecord(source="ciphers", source_id="decode:1", title="A letter", year=1900, link="https://x.org/1",
+                      excerpt="A letter to a friend.", extra={"status": "unsolved"})
+    assert src.prefilter(other)[0] is True
+    # the check made before reading the full article does not apply the word rule
+    assert src._prefilter(receipt, require_words=False)[0] is True

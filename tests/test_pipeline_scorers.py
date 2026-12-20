@@ -53,10 +53,10 @@ def test_rubric_defines_everything():
     assert '"sell" = make it and sell it' in SCORE_SYSTEM and '"build"' in SCORE_SYSTEM
 
 
-def test_prompt_version_is_v3():
+def test_prompt_version_is_v4():
     from archived.pipeline.prompts import CODE_VERSION, PROMPT_VERSION
 
-    assert PROMPT_VERSION == "score-v3-2026-12-20" and CODE_VERSION == "code-v2-2026-12-20"
+    assert PROMPT_VERSION == "score-v4-2026-12-20" and CODE_VERSION == "code-v2-2026-12-20"
 
 
 def _keys(schema, out=None):
@@ -442,9 +442,9 @@ def test_sdk_bindings_serialize_as_documented():
                   {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_test",
                    "content": [{"type": "web_search_result", "url": "https://example.org/found", "title": "t",
                                 "encrypted_content": "x", "page_age": None}]}],
-                 stop="pause_turn", model="claude-sonnet-5-5"),
+                 stop="pause_turn", model="claude-haiku-5-5"),
         _message([{"type": "tool_use", "id": "toolu_test", "name": VERIFY_TOOL_NAME, "input": {"crowded": 1}}],
-                 stop="tool_use", model="claude-sonnet-5-5"),
+                 stop="tool_use", model="claude-haiku-5-5"),
     ]
     client = _sdk_client(replies, bodies)
     reply = S.AnthropicBackend(client=client).complete_json("SYS", "USER", SCORE_SCHEMA)
@@ -457,7 +457,7 @@ def test_sdk_bindings_serialize_as_documented():
     assert data == {"crowded": 1} and urls == ["https://example.org/found"] and meta["requests"] == 2
     for headers, body in bodies[1:]:
         assert "server-side-fallback-2026-07-01" in headers["anthropic-beta"]
-        assert body["fallbacks"] == "default" and body["model"] == "claude-sonnet-5-5"
+        assert body["fallbacks"] == "default" and body["model"] == "claude-haiku-5-5"
         assert [t.get("type", t.get("name")) for t in body["tools"]] == ["web_search_20260318", VERIFY_TOOL_NAME]
         assert not {"temperature", "top_p", "top_k", "tool_choice"} & set(body)
     resumed = bodies[2][1]["messages"]

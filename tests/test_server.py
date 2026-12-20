@@ -568,7 +568,7 @@ NODE_RUNNER = textwrap.dedent("""
     const R = ctx.Ranker.make(d.weights);
     const out = {
       selfcheck: ctx.Ranker.selfCheck(d.weights, d.cases),
-      runs: d.runs.map(run => R.rank(d.rows, run.options, run.filters).map(r => [r.id, r.score, r.rank])),
+      runs: d.runs.map(run => R.rank(d.rows, run.options, run.filters).map(r => [r.id, r.score, r.rank, r.achievable_used])),
       cheap: d.costs.map(c => R.cheapness(c)),
       fold: d.fold.map(s => ctx.Ranker.casefold(s)),
       years: d.years.map(s => { try { return R.normalizeFilters({years: s}).years; } catch (e) { return "error"; } }),
@@ -591,12 +591,18 @@ def random_rows(rng: random.Random, n: int) -> list[dict]:
                "excerpt": rng.choice(["", "short text", "FOG and sky"]),
                "cost_usd": cost, "difficulty": rng.choice(DIFFICULTY),
                "status": rng.choice(["new", "new", "new", "working", "working", "skipped", "dead", "solved"]),
-               "obvious_combination": rng.random() < 0.3}
+               "obvious_combination": rng.random() < 0.3,
+               "source_id": rng.choice(["US-223275-A", "enwiki:9", "DASCH-77", f"TEST-{i}"]),
+               "summary": rng.choice(["", "Harvard plate of a variable star", "A glass-blowing aid", "night sky survey"]),
+               "payoff": rng.choice(["build", "patent?", "prize", "sell", "name it", ["build", "patent?"], ["sell"], None])}
         for f in ("solvable_now", "proof", "payout", "ownable", "recognition", "impact", "crowded"):
             row[f] = rng.choice([0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
         market = rng.choice([None, None, "absent", 0, 50, 100, rng.randint(0, 100), rng.randint(0, 100)])
         if market != "absent":  # None = an old card (unknown market); "absent" = no key at all
             row["market"] = market
+        achievable = rng.choice([None, None, "absent", 0, 50, 100, 140, "40", "0x10", rng.randint(0, 100), rng.randint(0, 100)])
+        if achievable != "absent":  # None = an old card (falls back to solvable_now); "absent" = no key at all
+            row["achievable"] = achievable
         row["cheapness"] = ranking.cheapness(cost)  # as /api/board sends it
         rows.append(row)
     star_rng = random.Random(n)  # its own stream: rng's draws (and the runs drawn after) stay as they were
@@ -627,7 +633,7 @@ def random_runs(rng: random.Random, n: int) -> list[dict]:
         if rng.random() < 0.3:
             f["category"] = rng.choice(["cooling", "WATER", "storage"])
         if rng.random() < 0.3:
-            f["search"] = rng.choice(["sky", "night  sky", "FOG", "strasse", "apple 2", "ﬁ"])
+            f["search"] = rng.choice(["sky", "night  sky", "FOG", "strasse", "apple 2", "ﬁ", "harvard", "223275", "GLASS blowing", "dasch"])
         if rng.random() < 0.3:
             f["include_hidden"] = True
         runs.append({"options": opts, "filters": f})
@@ -668,13 +674,18 @@ def test_js_ranker_matches_ranking_py_on_random_rows(tmp_path):
     assert out["selfcheck"]["ok"], out["selfcheck"]["fails"]
     nonempty = 0
     for run, js in zip(runs, out["runs"]):
-        py = [[r["id"], r["score"], r["rank"]] for r in ranking.rank(rows, run["options"], run["filters"])]
+        py = [[r["id"], r["score"], r["rank"], r["achievable_used"]]
+              for r in ranking.rank(rows, run["options"], run["filters"])]
         assert js == py, run
         nonempty += bool(py)
     assert nonempty > 60  # the random filters still leave most runs with rows to compare
     starred_runs = [i for i, r in enumerate(runs) if r["filters"].get("starred_only") is True]
     assert len(starred_runs) > 20 and sum(1 for i in starred_runs if out["runs"][i]) > 10
     assert sum(1 for r in runs if "budget_min" in r["filters"] or "budget_max" in r["filters"]) > 30
+    assert sum(1 for r in rows if r.get("achievable") is None) > 30  # old cards: the solvable_now fallback
+    assert sum(1 for r in rows if "patent" in str(r.get("payoff"))) > 20
+    assert sum(1 for run in runs if "patent" in run["options"]) > 15
+    assert sum(1 for run in runs if run["filters"].get("search") in ("harvard", "223275", "dasch")) > 3
     unknown_market = sum(1 for r in rows if r.get("market") is None)
     assert unknown_market > 20 and len(rows) - unknown_market > 60
     for cost, js in zip(costs, out["cheap"]):
@@ -726,7 +737,8 @@ def test_js_number_text_matches_python_float(tmp_path):
     assert res.returncode == 0, res.stderr
     out = json.loads(res.stdout)
     for run, js in zip(runs, out["runs"]):
-        py = [[r["id"], r["score"], r["rank"]] for r in ranking.rank(rows, run["options"], run["filters"])]
+        py = [[r["id"], r["score"], r["rank"], r["achievable_used"]]
+              for r in ranking.rank(rows, run["options"], run["filters"])]
         assert js == py, run
     for text, js in zip(NUMBER_TEXTS, out["cheap"]):
         assert js == pytest.approx(ranking.cheapness(text), rel=1e-12, abs=1e-12), text

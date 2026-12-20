@@ -10,12 +10,14 @@ Rules this module enforces:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import sqlite3
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Collection
 from typing import Any
 
 from archived import config
@@ -35,7 +37,8 @@ from archived.models import (
     ScoreCard,
 )
 
-SCHEMA_VERSION = 3  # 2: scores.market (NULL on older cards) and scores.summary; 3: my_status.starred
+SCHEMA_VERSION = 4  # 2: scores.market (NULL on older cards) and scores.summary; 3: my_status.starred;
+# 4: scores.achievable (NULL on older cards)
 
 _SCORE_COLUMNS = ",\n  ".join(
     f"{f} INTEGER" if f in NULLABLE_SCORE_FIELDS else f"{f} INTEGER NOT NULL" for f in SCORE_FIELDS
@@ -100,12 +103,13 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 # Columns added after v1. connect() adds any that an existing database lacks (ALTER TABLE
-# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and "" summary,
+# ADD COLUMN): data is never dropped or rewritten; old cards get NULL market and achievable, "" summary,
 # old status rows get starred = 0 (then migrate_star() turns the old "starred" status into the flag).
 MIGRATIONS: dict[str, tuple[tuple[str, str], ...]] = {
     "scores": (
         ("market", "INTEGER"),
         ("summary", "TEXT NOT NULL DEFAULT ''"),
+        ("achievable", "INTEGER"),
     ),
     "my_status": (
         ("starred", "INTEGER NOT NULL DEFAULT 0"),
@@ -246,6 +250,26 @@ def record_from_project(project: dict[str, Any]) -> RawRecord:
     )
 
 
+# A dropped project keeps source, source_id, title, year, link, category, drop_reason and the
+# approximate-year note (extra.year_approx / year_text); its excerpt is cleared and the rest of
+# extra_json is cut. Nothing reads a dropped row's text again: re-seen records skip stages 0-1, and
+# the drop decision is already stored in drop_reason.
+LEAN_EXTRA_KEYS = ("year_approx", "year_text")
+
+
+def lean_extra(extra: Any) -> dict[str, Any]:
+    """The part of a dropped project's extra that is kept (LEAN_EXTRA_KEYS, short scalar values)."""
+    if not isinstance(extra, dict):
+        return {}
+    out = {}
+    for k in LEAN_EXTRA_KEYS:
+        v = extra.get(k)
+        if v is None or isinstance(v, (bool, int, float)) or (isinstance(v, str) and len(v) <= 80):
+            if k in extra:
+                out[k] = v
+    return out
+
+
 def _validate_record(rec: RawRecord) -> None:
     if rec.source not in SOURCES:
         raise ValueError(f"unknown source {rec.source!r}; expected one of {SOURCES}")
@@ -293,17 +317,17 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     drop_reason is recorded (an existing drop_reason is never cleared here).
     """
     _validate_record(rec)
-    extra_json = _dumps(rec.extra or {})
     row = conn.execute(
-        "SELECT id, extra_json FROM projects WHERE source = ? AND source_id = ?",
+        "SELECT id, extra_json, drop_reason FROM projects WHERE source = ? AND source_id = ?",
         (rec.source, rec.source_id),
     ).fetchone()
     if row is None:
+        lean = drop_reason is not None  # a dropped record is stored lean: no excerpt, a few extra keys
         cur = conn.execute(
             "INSERT INTO projects (source, source_id, title, year, link, excerpt, category,"
             " extra_json, drop_reason, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (rec.source, rec.source_id, rec.title, rec.year, rec.link, rec.excerpt or "",
-             rec.category, extra_json, drop_reason, now()),
+            (rec.source, rec.source_id, rec.title, rec.year, rec.link, "" if lean else (rec.excerpt or ""),
+             rec.category, _dumps(lean_extra(rec.extra) if lean else (rec.extra or {})), drop_reason, now()),
         )
         conn.commit()
         return int(cur.lastrowid), True
@@ -313,6 +337,14 @@ def upsert_project(conn: sqlite3.Connection, rec: RawRecord, drop_reason: str | 
     if not isinstance(merged, dict):
         merged = {}
     merged.update(rec.extra or {})
+    if drop_reason is not None or row["drop_reason"] is not None:  # dropped: stays lean
+        conn.execute(
+            "UPDATE projects SET title = ?, year = COALESCE(?, year), link = ?, category = COALESCE(?, category),"
+            " extra_json = ?, drop_reason = COALESCE(?, drop_reason) WHERE id = ?",
+            (rec.title, rec.year, rec.link, rec.category, _dumps(lean_extra(merged)), drop_reason, project_id),
+        )
+        conn.commit()
+        return project_id, False
     conn.execute(
         "UPDATE projects SET"
         " title = ?, year = COALESCE(?, year), link = ?,"
@@ -331,10 +363,45 @@ def set_drop_reason(conn: sqlite3.Connection, project_id: int, reason: str) -> N
     """Mark a stored project as dropped (junk). It stays in the database."""
     if not reason:
         raise ValueError("drop reason must be non-empty")
-    cur = conn.execute("UPDATE projects SET drop_reason = ? WHERE id = ?", (reason, project_id))
-    if cur.rowcount == 0:
+    row = conn.execute("SELECT extra_json FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if row is None:
         raise KeyError(f"no project with id {project_id}")
+    conn.execute("UPDATE projects SET drop_reason = ?, excerpt = '', extra_json = ? WHERE id = ?",
+                 (reason, _dumps(lean_extra(_loads(row["extra_json"]))), project_id))
     conn.commit()
+
+
+def compact(conn: sqlite3.Connection, *, vacuum: bool = True) -> dict[str, int]:
+    """Make every dropped project lean (clear its excerpt, trim extra_json to lean_extra) and
+    VACUUM the file. Code only, no model or network. Kept projects and scorecards are untouched.
+    Returns {"dropped": rows seen, "trimmed": rows changed, "bytes_before", "bytes_after"}."""
+    conn.commit()
+    path = conn.execute("PRAGMA database_list").fetchone()["file"]
+    if path:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # sizes below are the main file's
+    size = (lambda: Path(path).stat().st_size if path else 0)
+    before = size()
+    seen = trimmed = 0
+    last = 0
+    while True:
+        rows = conn.execute(
+            "SELECT id, excerpt, extra_json FROM projects WHERE drop_reason IS NOT NULL AND id > ?"
+            " ORDER BY id LIMIT 5000", (last,)).fetchall()
+        if not rows:
+            break
+        for r in rows:
+            seen += 1
+            lean = _dumps(lean_extra(_loads(r["extra_json"])))
+            if r["excerpt"] or lean != r["extra_json"]:
+                conn.execute("UPDATE projects SET excerpt = '', extra_json = ? WHERE id = ?", (lean, r["id"]))
+                trimmed += 1
+        last = rows[-1]["id"]
+        conn.commit()
+    if vacuum:
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the vacuumed pages are in the WAL until now
+    return {"dropped": seen, "trimmed": trimmed, "bytes_before": before, "bytes_after": size()}
 
 
 def get_project(conn: sqlite3.Connection, project_id: int) -> dict | None:
@@ -349,35 +416,108 @@ def find_project(conn: sqlite3.Connection, source: str, source_id: str) -> dict 
     return _project_dict(row) if row else None
 
 
+def _stable_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def queue_order(rows: list[dict[str, Any]]) -> list[int]:
+    """Project ids of ONE source's waiting rows in the order they should be scored.
+
+    Rows carrying a queue key (extra.queue_bucket, extra.queue_priority; patents get one at
+    ingest) are served round-robin over their buckets, buckets in sorted order, each bucket by
+    priority descending then sha256(source_id). Rows without a key keep project-id order and come
+    first in the same cycle as a bucket of their own. Deterministic: no clock, no randomness.
+    rows: dicts with id, source_id, bucket (str|None), priority (number|None)."""
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        buckets.setdefault(r["bucket"] if r.get("bucket") else "", []).append(r)
+    for key, items in buckets.items():
+        if key:
+            items.sort(key=lambda r: (-(r.get("priority") or 0), _stable_hash(str(r["source_id"])), r["id"]))
+        else:
+            items.sort(key=lambda r: r["id"])
+    queues = [buckets[k] for k in sorted(buckets)]
+    out: list[int] = []
+    depth = 0
+    while True:
+        took = False
+        for q in queues:
+            if depth < len(q):
+                out.append(q[depth]["id"])
+                took = True
+        if not took:
+            return out
+        depth += 1
+
+
+def interleave(per_source: dict[str, list[int]]) -> list[int]:
+    """Round-robin across sources (SOURCES order, then name): one per source per cycle."""
+    order = [s for s in SOURCES if s in per_source] + sorted(s for s in per_source if s not in SOURCES)
+    out: list[int] = []
+    depth = 0
+    while True:
+        took = False
+        for s in order:
+            if depth < len(per_source[s]):
+                out.append(per_source[s][depth])
+                took = True
+        if not took:
+            return out
+        depth += 1
+
+
 def projects_to_score(
-    conn: sqlite3.Connection, prompt_version: str, limit: int, source: str | None = None,
-    *, unscored_only: bool = False,
+    conn: sqlite3.Connection, prompt_version: str | Collection[str], limit: int, source: str | None = None,
+    *, unscored_only: bool = False, first_ids: Collection[int] = (),
 ) -> list[dict]:
     """Non-dropped projects whose newest card is missing or has another prompt_version.
 
+    prompt_version may be one version or several (cards of any listed version are current).
     Projects the user marked skipped/dead are not worth a call and are left out.
-    Oldest first. unscored_only=True: only projects with no card at all.
-    """
+    unscored_only=True: only projects with no card at all.
+
+    Order: the ids in first_ids (what this run just kept) come first, by id; then the backlog.
+    One source: its own queue order (queue_order: patents spread over category and 5-year
+    buckets in priority order, the rest oldest first). No source: those per-source queues
+    interleaved round-robin, so one big source cannot starve the others."""
     if limit is None or limit <= 0:
         return []
+    versions = [prompt_version] if isinstance(prompt_version, str) else list(prompt_version)
     hidden = ",".join("?" for _ in HIDDEN_STATUSES)
     sql = (
-        "SELECT p.* FROM projects p"
+        "SELECT p.id AS id, p.source AS source, p.source_id AS source_id,"
+        " json_extract(p.extra_json, '$.queue_bucket') AS bucket,"
+        " json_extract(p.extra_json, '$.queue_priority') AS priority FROM projects p"
         " LEFT JOIN my_status ms ON ms.project_id = p.id"
         " LEFT JOIN scores s ON s.id = (SELECT MAX(id) FROM scores WHERE project_id = p.id)"
         " WHERE p.drop_reason IS NULL"
         f" AND (ms.status IS NULL OR ms.status NOT IN ({hidden}))"
-        " AND (s.id IS NULL OR s.prompt_version <> ?)"
+        f" AND (s.id IS NULL OR s.prompt_version NOT IN ({','.join('?' for _ in versions)}))"
     )
     if unscored_only:
         sql += " AND s.id IS NULL"
-    params: list[Any] = [*HIDDEN_STATUSES, prompt_version]
+    params: list[Any] = [*HIDDEN_STATUSES, *versions]
     if source is not None:
         sql += " AND p.source = ?"
         params.append(source)
-    sql += " ORDER BY p.id LIMIT ?"
-    params.append(int(limit))
-    return [_project_dict(r) for r in conn.execute(sql, params).fetchall()]
+    sql += " ORDER BY p.id"
+    waiting = [dict(r) for r in conn.execute(sql, params).fetchall()]
+    first = set(first_ids or ())
+    head = [r["id"] for r in waiting if r["id"] in first]
+    per_source: dict[str, list[dict[str, Any]]] = {}
+    for r in waiting:
+        if r["id"] not in first:
+            per_source.setdefault(r["source"], []).append(r)
+    ordered = head + interleave({src: queue_order(rows) for src, rows in per_source.items()})
+    ids = ordered[: int(limit)]
+    if not ids:
+        return []
+    out: dict[int, dict] = {}
+    for k in range(0, len(ids), 500):
+        chunk = ids[k:k + 500]
+        for r in conn.execute(f"SELECT * FROM projects WHERE id IN ({','.join('?' for _ in chunk)})", chunk):
+            out[int(r["id"])] = _project_dict(r)
+    return [out[i] for i in ids]
 
 
 # ----------------------------------------------------------------------------- scores

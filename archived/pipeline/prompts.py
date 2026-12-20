@@ -15,8 +15,13 @@ from typing import Any
 
 from archived.models import DIFFICULTY, PAYOFF, SCORE_FIELDS, SOURCE_LABELS, WHY_DIED, RawRecord
 
-# v3: market sub-score, "sell" payoff, plain-English summary. v2: guidance block escaped, trust wording.
-PROMPT_VERSION = "score-v3-2026-12-20"
+# v4: achievable sub-score (scales the rank). v3: market sub-score, "sell" payoff, plain-English
+# summary. v2: guidance block escaped, trust wording.
+PROMPT_VERSION = "score-v4-2026-12-20"
+# Cards written under these versions stay current: `archived score` does not re-score them just
+# because the prompt grew a field (achievable stays NULL there; the ranker falls back to
+# solvable_now). `archived score --top N` re-scores only the top of a ranking.
+ACCEPTED_PROMPT_VERSIONS = (PROMPT_VERSION, "score-v3-2026-12-20")
 VERIFY_VERSION = "verify-v1-2026-12-20"
 JUNK_VERSION = "junk-v1-2026-12-20"
 # Cards written by the code-only scorer (ARCHIVED_SCORER=none). v2: market, empty summary.
@@ -89,6 +94,15 @@ reproduction of public art); 100 = a clear, specific, novel improvement or a nam
 nobody would notice; 100 = widely reported.
 - impact: tangible benefit if it works (energy, water, cooling, food, waste, health of the \
 environment, or knowledge). 0 = trivial; 100 = large real-world or scholarly benefit.
+- achievable: the chance that ONE person with modern tools and a modest budget gets a verifiable \
+win (a checked result, a working build, a confirmed discovery), not just runs a first test. This is \
+the most important score: a project nobody can win is worth nothing however much it pays. It is \
+separate from solvable_now (which asks whether the old blocker is gone) and from difficulty. \
+Anchors: P vs NP, the other Millennium Prize problems and famous decades-old math conjectures 0-5; a \
+heavily attacked famous cipher 5-15; an Erdos problem with partial results 5-20; a sky-plate \
+variable candidate that can be checked against public light curves 40-70 (a confirmed new variable \
+is the win, not running the check); a weekend build of a known mechanism 70-90. Never score above \
+30 for a problem that experts have attacked for decades without progress.
 - crowded: how many others are already working on it, or already solved it. HIGH = crowded = bad. \
 0 = nobody seems to be on it; 100 = heavily worked or already solved. Use code signals such as \
 has_wikipedia or github_repos as evidence of attention.

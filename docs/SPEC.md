@@ -55,8 +55,10 @@ Tables:
 - `scores(id PK, project_id FK, <SCORE_FIELDS> INTEGER 0-100, cost_usd, difficulty,
   payoff, why_it_died, what_changed, why_line, first_test, physics_risk,
   summary TEXT NOT NULL DEFAULT '', obvious_combination INTEGER, evidence_json, model,
-  prompt_version, stage, scored_at)`. `market` (one of SCORE_FIELDS) is the only nullable
-  sub-score: NULL on cards scored before it existed.
+  prompt_version, stage, scored_at)`. `market` and `achievable` (both in SCORE_FIELDS) are the
+  nullable sub-scores: NULL on cards scored before they existed. `achievable` = the chance one person
+  with modern tools and a modest budget gets a verifiable win; it scales the rank (below).
+  Dropped projects are stored lean (`db.lean_extra`, `db.compact`): no excerpt, a trimmed `extra_json`.
 - `my_status(project_id PK FK, status, note, updated_at, starred INTEGER NOT NULL DEFAULT 0)`:
   `status` is one of `models.STATUSES` (new, skipped, working, solved, dead); `starred` is the
   star, a flag beside the status (a project can be working AND starred)
@@ -68,7 +70,8 @@ Tables:
 connect(path: Path | None = None) -> sqlite3.Connection   # creates findings/ + schema
 upsert_project(conn, rec: RawRecord, drop_reason: str | None = None) -> tuple[int, bool]  # (id, is_new)
 get_project(conn, project_id: int) -> dict | None
-projects_to_score(conn, prompt_version: str, limit: int, source: str | None = None) -> list[dict]
+projects_to_score(conn, prompt_version: str | Collection[str], limit: int, source: str | None = None,
+                  *, unscored_only=False, first_ids=()) -> list[dict]   # first_ids first, then the queue
 save_score(conn, card: ScoreCard) -> int
 latest_score(conn, project_id: int) -> dict | None
 board(conn, include_hidden: bool = False, starred_only: bool = False) -> list[dict]  # see board row below
@@ -85,8 +88,8 @@ counts(conn) -> dict                                        # scanned, dropped, 
 
 Migration: `connect()` brings a database made by older code up to date in place
 (`PRAGMA table_info`, then `ALTER TABLE ADD COLUMN`; `db.MIGRATIONS` lists the columns,
-`PRAGMA user_version` is `db.SCHEMA_VERSION`, now 3). It only adds columns, never drops or
-rewrites a row: old cards get `market` NULL and `summary` "", old status rows `starred` 0.
+`PRAGMA user_version` is `db.SCHEMA_VERSION`, now 4). It only adds columns, never drops or
+rewrites a row: old cards get `market` and `achievable` NULL and `summary` "", old status rows `starred` 0.
 One data step follows (`db.migrate_star`, idempotent, run on every connect): a row with the
 old status `starred` becomes `starred = 1`, status `new` (note and updated_at kept).
 
@@ -126,20 +129,26 @@ it can never form a markdown link, image, raw HTML, autolink or code span.
   browser ranks with the same float.
 - Selected options (any combination of `models.RANK_OPTIONS`, empty = overall):
   `weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt])`.
-  `score = round_half_up(sum(w*v) / sum(w))` where `round_half_up(x) = floor(x + 0.5)`
-  (the same as JS `Math.round`; Python's banker's `round()` is NOT used).
+  `value = sum(w*v) / sum(w)` over RANK_FIELDS (`achievable` is not in the mean);
+  `a = achievable`, or `solvable_now` when `achievable` is NULL / missing / not a finite number
+  (clamped to 0-100); `score = round_half_up(value * (0.15 + 0.85 * a / 100))` where
+  `round_half_up(x) = floor(x + 0.5)` (the same as JS `Math.round`; Python's banker's `round()` is
+  NOT used). `rank()` also returns `achievable_used` (= a). `ranking.SCORE_EXPLAIN` is the one-line
+  reason shown beside the score ("score = value × achievability: ...").
 - `money` boosts both `payout` and `market` (+1 each): prizes AND build-and-sell.
 - Unknown `market` (NULL): left out of that row's weighted mean, its weight removed from
   both sums. Never read as 0 or 50. (Raw rows: a value is read as Python `float()` reads text,
   in the JS mirror too; a market that is not a finite number is unknown, any other sub-score
   that is not a finite number counts as 0.)
-- `patent` selected and `obvious_combination` true -> `ownable` halved before scoring
-  (`market` is never halved).
-- Ties: higher `proof`, then lower `cost_usd` (unknown last), then title A-Z.
+- `patent` selected: its `ownable` boost counts only for rows whose `payoff` is (or lists)
+  `patent?` (`models.CONDITIONAL_BOOSTS`; the weights differ per row). With `obvious_combination`
+  true, `ownable` is also halved before scoring (`market` is never halved).
+- Ties: higher score, higher `achievable_used`, higher `proof`, then lower `cost_usd` (unknown
+  last), then title A-Z.
 - Filters: `sources` (set), `years` (from, to inclusive; unknown year excluded only
   when a range is set), `difficulty` (set), `budget_min` / `budget_max` (USD, both
   inclusive), `category` (only when exactly one source is selected), text search over
-  title/why_line/excerpt, `starred_only` (true keeps rows whose `starred` is exactly true; a
+  title/why_line/summary/excerpt/source_id (case-insensitive), `starred_only` (true keeps rows whose `starred` is exactly true; a
   non-boolean raises `ValueError`). Hidden statuses (`skipped`, `dead`) excluded unless asked,
   starred or not.
 - Budget: each bound is a non-negative number or None (text such as `500`, `$1,000`,
@@ -169,7 +178,7 @@ Stages, each result saved so nothing re-runs:
    Default model `claude-haiku-5-5`, low effort.
    A `None` code signal means unknown (never 0 or false); a non-USD prize has
    `prize_usd = None` plus `prize_amount` and `prize_currency` (no invented exchange rate).
-3. **verify** (`archived verify --top 10 [filters]`): a Sonnet 5.5 agent with web
+3. **verify** (`archived verify --top 10 [filters]`): a Haiku agent (effort medium) with web
    search checks the top N for the chosen filters: crowded, recognition, prize
    reality, prior art, difficulty. Writes a new card with `stage="verified"` and the
    evidence URLs it actually found. Never touches `projects.link`.
@@ -184,8 +193,13 @@ Scorer backends (`ARCHIVED_SCORER`):
   defaults, so the board works with no AI at all. Its `market` is 40 for an expired patent
   (`patent_expired` signal), else 30 with reason "unknown"; its `summary` is always "".
 
-`PROMPT_VERSION` constant; bump it when the rubric changes (now `score-v3-2026-12-20`:
-market, sell, summary; `archived score` re-scores older cards and keeps them). A Message Batch
+`PROMPT_VERSION` constant; bump it when the rubric changes (now `score-v4-2026-12-20`:
+achievable; v3 added market, sell, summary). Cards of `ACCEPTED_PROMPT_VERSIONS` (v4 and v3) count
+as current, so `archived score` does not re-score the board; `archived score --top N [--rank-by ...
+filters]` re-scores only the top N rows whose `achievable` is NULL (respecting `--max-calls`).
+Stage 2 order: what a find-more/import run just kept first, then the backlog (one source: its queue
+order, patents spread over category/5-year buckets by a code-only priority and `sha256(source_id)`;
+all sources: round-robin across sources). A Message Batch
 still pending from an older prompt version is collected with no new call: its paid results are
 checked against what that prompt asked for (`market` may be missing -> NULL, `summary` "") and
 saved with their own `prompt_version`; an unusable item is not retried there (the queue scores
@@ -196,7 +210,10 @@ it with the current prompt).
 ```
 archived find-more [--source S] [--limit 100] [--max-calls 25]   # fetch -> stages 0-2
 archived import --source S FILE [--max-calls 25]                  # local bulk file -> stages 0-2
-archived score [--source S] [--max-calls 25]                       # (re)score unscored records
+archived score [--source S] [--max-calls 25]                       # score records without a card
+archived score --top N [--rank-by ...] [...filters] [--max-calls 25]  # re-score the top N rows lacking achievable
+archived retitle --source patents                                  # derived patent titles + queue keys, code only
+archived compact-db                                                # lean dropped rows + VACUUM, code only
 archived verify [--top 10] [--rank-by money,recognition] [...filters]
 archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget-min USD] [--budget-max USD] [--starred]
 archived brief ID                                                  # findings/briefs/<id>-<slug>.md
@@ -222,7 +239,7 @@ old `--budget` is refused with a usage error (exit 2) that names the new flags. 
   `starred_only=1` keeps starred rows only (skipped/dead still need `include_hidden=1`);
   rows stay in id order. A bad bound, or the old `budget` param, is a 422.
 - `GET /api/weights` -> `{base, boosts, rank_fields, options, difficulty, sources, source_labels, categories}`
-  (+ `cheapness`, `hidden_statuses`, `rounding`; `budget_limit_usd` is gone)
+  (+ `cheapness`, `achievable`, `conditional_boosts`, `explain`, `hidden_statuses`, `rounding`; `budget_limit_usd` is gone)
 - `GET /api/counts`
 - `POST /api/status {id, status, note?}` -> `{id, status, note, starred}`. Status `starred` is
   an alias: it sets the star and leaves the status unchanged.
@@ -247,6 +264,10 @@ Match `docs/mockup.html` (sample rows there are fake; the real page reads the AP
   Filters persist in localStorage. `/` focuses search.
 - Columns: # | SCORE | PROJECT | YEAR | SOURCE | LEVEL | WHY | COST | PAYOFF.
 - Row 1 boxed and tagged `NEXT`. Re-rank instantly in the browser on any change.
+  `NEXT` never goes to a row whose status is solved, skipped or dead (`models.NOT_NEXT_STATUSES`):
+  `archived top` tags the first open row. TODO: the page's app script (`rowEl`) still tags row 1
+  unconditionally; it should skip `NOT_NEXT_STATUSES` and may show `achievable_used` and
+  `SCORE_EXPLAIN` (`/api/weights` `explain`) beside the score.
 - Click a row to expand: source id + link, excerpt, why it died + what changed,
   physics risk, first test, prior-art links (Google Patents / GitHub / Scholar
   searches built from the title), evidence, star / skip / working / solved / dead,

@@ -307,7 +307,7 @@ def test_rescore_of_an_old_card_adds_market_and_keeps_the_old_card(conn, monkeyp
     assert stages.run_score(conn, 25)["scored"] == 1  # the prompt version changed: re-scored
     history = db.score_history(conn, pid)
     assert [c["market"] for c in history] == [None, 50] and history[0]["summary"] == ""
-    assert history[1]["prompt_version"] == PROMPT_VERSION == "score-v3-2026-12-20"
+    assert history[1]["prompt_version"] == PROMPT_VERSION == "score-v4-2026-12-20"
 
 
 # ----------------------------------------------------------------------------- sources
@@ -698,15 +698,15 @@ def test_invalid_output_goes_last_then_is_skipped(conn, monkeypatch):
     assert stages._failures(conn) == {} and db.latest_score(conn, 1) is not None
 
 
-def test_find_more_drains_the_unscored_backlog_oldest_first(conn, monkeypatch):
+def test_find_more_scores_its_own_new_records_first_then_drains_the_backlog(conn, monkeypatch):
     src = FakeSource(records=[rec(n) for n in range(1, 11)])
     use(monkeypatch, src, backend=FakeBackend())
     s1 = stages.run_find_more(conn, "patents", 5, 2)
     assert s1["scored"] == 2 and s1["unscored_left"] == 3 and s1["stopped"] == "max-calls reached"
-    s2 = stages.run_find_more(conn, "patents", 5, 2)  # left-over records 3 and 4 come before the new ones
+    s2 = stages.run_find_more(conn, "patents", 5, 2)  # what this run just kept (6, 7) comes before the left-overs
     assert s2["scored"] == 2 and s2["unscored_left"] == 6
     scored = [p["source_id"] for p in (db.get_project(conn, r["id"]) for r in db.board(conn))]
-    assert scored == ["TEST-1", "TEST-2", "TEST-3", "TEST-4"]
+    assert scored == ["TEST-1", "TEST-2", "TEST-6", "TEST-7"]
     s3 = stages.run_score(conn, 25)
     assert s3["scored"] == 6 and s3["unscored_left"] == 0
 

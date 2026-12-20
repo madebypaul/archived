@@ -3,6 +3,8 @@
     archived find-more [--source S] [--limit 100] [--max-calls 25]
     archived import --source S FILE [--max-calls 25]
     archived score [--source S] [--max-calls 25]
+    archived score --top N [--rank-by ...] [filters] [--max-calls 25]
+                 (re-score only the top N rows of that ranking that lack `achievable`)
     archived verify [--top 10] [--rank-by money,recognition] [filters] [--max-calls 25]
     archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950]
                  [--difficulty easy,medium] [--budget-min USD] [--budget-max USD]
@@ -14,6 +16,8 @@
                                                  "starred" = `star ID`, the status stays)
     archived star ID [--off]                     (the star: a flag beside the status)
     archived counts                              (extra: scanned / dropped / scored / ranked)
+    archived retitle --source patents            (recompute derived patent titles + queue keys; code only)
+    archived compact-db                          (shrink dropped rows, VACUUM; code only)
     archived patents build-cache [--project P] [--dataset D] [--table T] [--location US]
                                  [--max-gb GB] [--dry-run] [--yes]
                                  (one-time compact BigQuery table for patents FIND MORE)
@@ -217,11 +221,12 @@ def _add_max_calls(p: argparse.ArgumentParser) -> None:
                    help=f"cap on LLM calls for this run, all stages (default {config.DEFAULT_MAX_CALLS})")
 
 
-def _add_rank_args(p: argparse.ArgumentParser) -> None:
+def _add_rank_args(p: argparse.ArgumentParser, with_source: bool = True) -> None:
     p.add_argument("--rank-by", default="", metavar="OPTS",
                    help="comma list of: overall, money, patent, recognition, cheapest, impact")
-    p.add_argument("--source", action="append", default=None, metavar="S",
-                   help="patents, ciphers, prizes, skyplates (comma list or repeat)")
+    if with_source:
+        p.add_argument("--source", action="append", default=None, metavar="S",
+                       help="patents, ciphers, prizes, skyplates (comma list or repeat)")
     p.add_argument("--years", default=None, metavar="FROM-TO", help="e.g. 1800-1950, 1900-, -1950")
     p.add_argument("--difficulty", default=None, metavar="LEVELS",
                    help="comma list of: easy, medium, hard, extreme")
@@ -231,7 +236,7 @@ def _add_rank_args(p: argparse.ArgumentParser) -> None:
                    help="cost at most this many dollars (inclusive); hides unknown-cost rows")
     p.add_argument("--budget", action=_OldBudget, nargs="?", help=argparse.SUPPRESS)
     p.add_argument("--category", default=None, help="only with exactly one --source")
-    p.add_argument("--search", default=None, metavar="TEXT", help="match title / why / excerpt")
+    p.add_argument("--search", default=None, metavar="TEXT", help="match title, why, summary, excerpt or source id")
     p.add_argument("--all", dest="include_hidden", action="store_true",
                    help="include skipped and dead projects")
     p.add_argument("--starred", dest="starred_only", action="store_true",
@@ -327,6 +332,18 @@ def cmd_import(args: argparse.Namespace) -> int:
 
 
 def cmd_score(args: argparse.Namespace) -> int:
+    if args.top:
+        run = _pipeline("run_score_top", "score --top")
+        options, filters = _rank_inputs(args)
+        conn = _connect()
+        try:
+            _out(f"score top {args.top} without achievable: {_describe(options, filters)}")
+            result = _pipeline_run(run, conn, args.top, options, filters, args.max_calls)
+            _print_result(result)
+            _print_counts(conn)
+        finally:
+            conn.close()
+        return _run_status(result)
     run = _pipeline("run_score", "score")
     conn = _connect()
     try:
@@ -357,6 +374,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
 def cmd_top(args: argparse.Namespace) -> int:
     from archived import db, ranking
+    from archived.models import NOT_NEXT_STATUSES
 
     options, filters = _rank_inputs(args)
     conn = _connect()
@@ -380,18 +398,48 @@ def cmd_top(args: argparse.Namespace) -> int:
             f"{_clip('SOURCE', 9)}  {_clip('LEVEL', 7)}  {'COST':>8}  {_clip('PAYOFF', 7)}  WHY")
     _out(head)
     _out("-" * len(head.rstrip()) + "-" * 20)
+    # NEXT goes to the first row that is still open: never a solved, skipped or dead project
+    next_id = next((r["id"] for r in rows if r.get("status") not in NOT_NEXT_STATUSES), None)
     for r in rows[: args.n]:
         year = ranking.format_year(r.get("year"))
         if r["id"] in approx and r.get("year") is not None:
             year = "c." + year  # approximate (e.g. "18th century" stored as its first year)
         cost = f"${r['cost_usd']:,}" if r.get("cost_usd") is not None else "?"
-        title = ("NEXT " if r["rank"] == 1 else "") + (r.get("title") or "")
+        next_tag = "NEXT " if r["id"] == next_id else ""
+        title = next_tag + (r.get("title") or "")
         _out(f"{r['rank']:>3}  {r['score']:>5}  {r['id']:>5}  {_clip(title, 40)}  {year:>8}  "
              f"{_clip(r.get('source_label'), 9)}  {_clip(r.get('difficulty'), 7)}  {cost:>8}  "
              f"{_clip(r.get('payoff'), 7)}  {_clip(r.get('why_line'), 60).rstrip()}")
     _out("")
+    _out(ranking.SCORE_EXPLAIN)
     _out(f"{min(args.n, len(rows))} shown of {len(rows)} matching | {counts['ranked']} ranked | "
          f"`archived brief ID` writes the SOLVE brief")
+    return EXIT_OK
+
+
+def cmd_retitle(args: argparse.Namespace) -> int:
+    from archived.sources import patents
+
+    conn = _connect()
+    try:
+        counts = patents.retitle_stored(conn)
+    finally:
+        conn.close()
+    _out(f"patents: {counts['examined']} kept rows examined | {counts['retitled']} titles changed | "
+         f"{counts['queue_keys']} queue keys set or changed | {counts['unchanged']} unchanged (no model calls)")
+    return EXIT_OK
+
+
+def cmd_compact_db(args: argparse.Namespace) -> int:
+    from archived import db
+
+    conn = _connect()
+    try:
+        r = db.compact(conn)
+    finally:
+        conn.close()
+    _out(f"{r['dropped']} dropped rows seen | {r['trimmed']} made lean | file "
+         f"{r['bytes_before'] / 1e6:,.1f} MB -> {r['bytes_after'] / 1e6:,.1f} MB (no model calls)")
     return EXIT_OK
 
 
@@ -529,6 +577,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("score", help="(re)score records without a current scorecard")
     p.add_argument("--source", type=_one_source, default=None, help="only this source (default: all)")
+    p.add_argument("--top", type=_positive_int, default=None, metavar="N",
+                   help="instead: re-score only the top N rows of the ranking (same options and filters "
+                        "as `top`) whose achievable is still empty (cards made before it existed)")
+    _add_rank_args(p, with_source=False)
     _add_max_calls(p)
     p.set_defaults(func=cmd_score)
 
@@ -546,6 +598,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("brief", help="write findings/briefs/<id>-<slug>.md")
     p.add_argument("id", type=_positive_int, metavar="ID")
     p.set_defaults(func=cmd_brief)
+
+    p = sub.add_parser("retitle", help="recompute derived patent titles and queue keys in place (no model calls)")
+    p.add_argument("--source", choices=("patents",), required=True, help="only patents have derived titles")
+    p.set_defaults(func=cmd_retitle)
+
+    p = sub.add_parser("compact-db", help="shrink dropped rows to a few fields and VACUUM (no model calls)")
+    p.set_defaults(func=cmd_compact_db)
 
     p = sub.add_parser("export-starred", help="write findings/starred.md")
     p.set_defaults(func=cmd_export_starred)

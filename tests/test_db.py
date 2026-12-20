@@ -15,7 +15,7 @@ from archived.models import STAR_STATUS_ALIAS, STATUSES, RawRecord, ScoreCard
 
 SPEC_BOARD_KEYS = {
     "id", "source", "source_label", "source_id", "title", "year", "link", "excerpt", "summary", "category",
-    "solvable_now", "proof", "payout", "market", "ownable", "recognition", "impact", "crowded", "cost_usd",
+    "solvable_now", "proof", "payout", "market", "ownable", "recognition", "impact", "crowded", "achievable", "cost_usd",
     "difficulty", "payoff", "why_it_died", "what_changed", "why_line", "first_test",
     "physics_risk", "obvious_combination", "evidence", "stage", "model", "status", "note", "starred",
 }
@@ -126,7 +126,9 @@ def test_projects_to_score(conn):
 
     got = [p["id"] for p in db.projects_to_score(conn, "v2", limit=100)]
     assert ids[0] not in got and ids[2] not in got and ids[3] not in got
-    assert got[:3] == [ids[1], ids[4], ids[5]]  # oldest first
+    # no source given: sources interleaved round-robin, each oldest first (patents, then ciphers, ...)
+    assert got == [ids[1], 8, ids[4], ids[5]]  # cipher id 8 comes second
+    assert [p["id"] for p in db.projects_to_score(conn, "v2", 100, source="patents")] == [ids[1], ids[4], ids[5]]
     assert len(got) == 4  # + the cipher; dropped one excluded
     assert [p["source"] for p in db.projects_to_score(conn, "v2", 100, source="ciphers")] == ["ciphers"]
     assert len(db.projects_to_score(conn, "v2", limit=2)) == 2
@@ -456,7 +458,7 @@ def test_old_schema_db_is_migrated_in_place_and_keeps_every_row(tmp_path):
         for table, rows in before.items():
             now = [tuple(r) for r in c.execute(f"SELECT * FROM {table} ORDER BY 1")]
             if table == "scores":
-                assert now == [(*r, None, "") for r in rows]
+                assert now == [(*r, None, "", None) for r in rows]
             elif table == "my_status":  # status 'starred' -> 'new' + starred 1, the rest unchanged
                 assert now == [(r[0], "new" if r[1] == "starred" else r[1], *r[2:], int(r[1] == "starred"))
                                for r in rows]
@@ -491,7 +493,7 @@ def test_migrate_reports_what_it_added(tmp_path):
     _old_db(path)
     raw = sqlite3.connect(str(path))
     try:
-        assert db.migrate(raw) == ["scores.market", "scores.summary", "my_status.starred"]
+        assert db.migrate(raw) == ["scores.market", "scores.summary", "scores.achievable", "my_status.starred"]
         assert db.migrate(raw) == []
         assert raw.execute("SELECT COUNT(*) FROM scores WHERE market IS NULL AND summary = ''").fetchone()[0] == 3
     finally:
@@ -503,7 +505,7 @@ def test_two_connections_migrate_the_same_old_db(tmp_path):
     _old_db(path)
     first, second = sqlite3.connect(str(path), timeout=5), sqlite3.connect(str(path), timeout=5)
     try:
-        assert db.migrate(first) == ["scores.market", "scores.summary", "my_status.starred"]
+        assert db.migrate(first) == ["scores.market", "scores.summary", "scores.achievable", "my_status.starred"]
         assert db.migrate(second) == []  # the re-check under the write lock sees the new columns
         assert db.migrate_star(first) == 1
         assert db.migrate_star(second) == 0
@@ -544,6 +546,6 @@ def test_connect_converts_a_starred_status_written_later(tmp_path):
     try:
         assert db.get_status(c, a) == {"status": "new", "note": "n", "starred": True}
         assert db.get_status(c, b) == {"status": "working", "note": None, "starred": True}  # untouched
-        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 3
+        assert c.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION == 4
     finally:
         c.close()
