@@ -1,0 +1,4 @@
+id,title,link,prize,year_posed,status,category,sponsor,excerpt
+clay-hodge-conjecture,Hodge Conjecture (Millennium Prize Problem),https://www.claymath.org/millennium/hodge-conjecture/,$1 million,1950,open,algebraic geometry,Clay Mathematics Institute,The Hodge conjecture is known in certain special cases
+,Row without an id is skipped,https://www.claymath.org/millennium-problems/,$1 million,,open,,,
+eff-coop-1b-digit-prime,EFF Cooperative Computing Award: first prime with 1000000000 decimal digits,https://www.eff.org/awards/coop,"$250,000",1999,open,computation,Electronic Frontier Foundation,

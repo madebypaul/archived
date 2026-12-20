@@ -1,0 +1,268 @@
+{
+  "about": "Open cash prizes for long-standing problems, each checked on its official page on verified_on. Facts come only from the pages listed in verified_url / also_verified (quotes kept verbatim). status: open = no accepted solution and no pending public claim; claimed = a published or formalized solution claim is pending (dropped by the prefilter, kept in the database). year_posed is null when no fetched page states a single year. prize_usd is null when the prize is not in USD.",
+  "verified_on": "2026-12-20",
+  "not_included": [
+    "Beal Prize (AMS): ams.org robots.txt disallows AI agents (Claude-User), so it was not fetched or verified in this run.",
+    "Kremer human-powered aircraft prizes (aerosociety.com): robots.txt disallows all agents but Googlebot/Bingbot.",
+    "Wolfram Rule 30 Prizes (rule30prize.org): verified open ($10,000 each for 3 problems) but announced in 2019, so not a long-standing prize problem; add by import if wanted.",
+    "Erdős problem prizes: loaded live from the erdosproblems database, not seeded here."
+  ],
+  "entries": [
+    {
+      "id": "clay-riemann-hypothesis",
+      "title": "Riemann Hypothesis (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": 1859,
+      "year_basis": "Clay page: \"Formulated in Riemann’s 1859 paper, it asserts that all the ‘non-obvious’ zeros of the zeta function are complex numbers with real part 1/2.\"",
+      "status": "claimed",
+      "status_stated": "Clay lists it under \"Active problems\" (page label: Active)",
+      "status_basis": "Wikipedia (fetched 2026-12-20): \"On 20 November 2026, Levent Alpöge , a mathematician at the AI company Anthropic , posted a formal proof of the hypothesis.\" and \"As of November 2026 , the proof is not yet fully understood by mathematicians.\"",
+      "category": "number theory",
+      "excerpt": "The prime number theorem determines the average distribution of the primes. The Riemann hypothesis tells us about the deviation from the average. Formulated in Riemann’s 1859 paper, it asserts that all the ‘non-obvious’ zeros of the zeta function are complex numbers with real part 1/2.",
+      "link": "https://www.claymath.org/millennium/riemann-hypothesis/",
+      "verified_url": "https://www.claymath.org/millennium/riemann-hypothesis/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Riemann_hypothesis",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        },
+        {
+          "url": "https://en.wikipedia.org/wiki/Riemann_hypothesis",
+          "fact": "claimed solution",
+          "quote": "The Clay Mathematics Institute said that the formal verification was a \"moment of enormous historic signficance\", but that reaching \"the required state of rigorous human understanding\" would be \"arduous\"."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission."
+    },
+    {
+      "id": "clay-navier-stokes",
+      "title": "Navier–Stokes existence and smoothness (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": null,
+      "year_note": "Clay page: \"Although these equations were written down in the 19th Century, our understanding of them remains minimal.\" No single year stated.",
+      "status": "claimed",
+      "status_stated": "Clay lists it under \"Active problems\" (page label: Active)",
+      "status_basis": "Wikipedia (fetched 2026-12-20): \"On 8 September 2026, OpenAI stated that it had solved the Navier–Stokes Millennium Prize problem using an internal frontier large language model , demonstrating that there were initial conditions leading to finite time blowup.\" and \"On 20 November 2026, mathematicians Levent Alpöge and Tristan Buckmaster published a proof of the formation of a blow-up without intervention of an external force; the correctness of the proof has not been confirmed yet.\"",
+      "category": "mathematical physics",
+      "excerpt": "This is the equation which governs the flow of fluids such as water and air. However, for many decades no proof was found answering the most basic questions one can ask: do solutions exist, and are they unique? Why ask for a proof? Because a proof gives not only certitude, but also understanding.",
+      "link": "https://www.claymath.org/millennium/navier-stokes-equation/",
+      "verified_url": "https://www.claymath.org/millennium/navier-stokes-equation/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Navier%E2%80%93Stokes_existence_and_smoothness",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission."
+    },
+    {
+      "id": "clay-birch-swinnerton-dyer",
+      "title": "Birch and Swinnerton-Dyer Conjecture (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": null,
+      "year_note": "Wikipedia: \"It is named after mathematicians Bryan John Birch and Sir Peter Swinnerton-Dyer , who formulated the conjecture in the 1960s with the help of machine computation.\" No single year stated.",
+      "status": "claimed",
+      "status_stated": "Clay lists it under \"Unsolved problems\" (page label: Unsolved)",
+      "status_basis": "Wikipedia (fetched 2026-12-20, one day after the claim, so Clay's page may lag): \"On December 19, 2026, OpenAI published on GitHub both a Lean formalization, as well as a yet to be peer-reviewed natural language proof, of the weak version of the Birch and Swinnerton-Dyer conjecture, which is the actual Millenium Prize Problem.\"",
+      "category": "number theory",
+      "excerpt": "Supported by much experimental evidence, this conjecture relates the number of points on an elliptic curve mod p to the rank of the group of rational points. Elliptic curves, defined by cubic equations in two variables, are fundamental mathematical objects that arise in many areas: Wiles’ proof of the Fermat Conjecture, factorization of numbers into primes, and cryptography, to name three.",
+      "link": "https://www.claymath.org/millennium/birch-and-swinnerton-dyer-conjecture/",
+      "verified_url": "https://www.claymath.org/millennium/birch-and-swinnerton-dyer-conjecture/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Birch_and_Swinnerton-Dyer_conjecture",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission."
+    },
+    {
+      "id": "clay-hodge-conjecture",
+      "title": "Hodge Conjecture (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": 1950,
+      "year_basis": "Wikipedia: \"It received little attention before Hodge presented it in an address during the 1950 International Congress of Mathematicians , held in Cambridge, Massachusetts .\" (formulated from work between 1930 and 1940)",
+      "status": "open",
+      "status_stated": "Clay lists it under \"Unsolved problems\" (page label: Unsolved)",
+      "status_basis": "Clay page label Unsolved; the Wikipedia article (fetched 2026-12-20) reports no proof claim.",
+      "category": "algebraic geometry",
+      "excerpt": "The answer to this conjecture determines how much of the topology of the solution set of a system of algebraic equations can be defined in terms of further algebraic equations. The Hodge conjecture is known in certain special cases, e.g., when the solution set has dimension less than four. But in dimension four it is unknown.",
+      "link": "https://www.claymath.org/millennium/hodge-conjecture/",
+      "verified_url": "https://www.claymath.org/millennium/hodge-conjecture/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Hodge_conjecture",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission."
+    },
+    {
+      "id": "clay-p-vs-np",
+      "title": "P vs NP (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": 1971,
+      "year_basis": "Clay page: \"Stephen Cook and Leonid Levin formulated the P (i.e., easy to find) versus NP (i.e., easy to check) problem independently in 1971.\"",
+      "status": "open",
+      "status_stated": "Clay lists it under \"Unsolved problems\" (page label: Unsolved)",
+      "status_basis": "Clay page label Unsolved. Wikipedia (fetched 2026-12-20) notes a related but different claim: \"In November 2026, two AI companies, OpenAI and Anthropic , both published proposed AI-aided proofs of VP ≠ VNP, neither having been independently verified.\"",
+      "category": "computation",
+      "excerpt": "If it is easy to check that a solution to a problem is correct, is it also easy to solve the problem? This is the essence of the P vs NP question. Typical of the NP problems is that of the Hamiltonian Path Problem: given N cities to visit, how can one do this without visiting a city twice? If you give me a solution, I can easily check that it is correct. But I cannot so easily find a solution.",
+      "link": "https://www.claymath.org/millennium/p-vs-np/",
+      "verified_url": "https://www.claymath.org/millennium/p-vs-np/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/P_versus_NP_problem",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission. VP vs VNP is an algebraic analogue, not the prize problem."
+    },
+    {
+      "id": "clay-yang-mills-mass-gap",
+      "title": "Yang–Mills existence and mass gap (Millennium Prize Problem)",
+      "sponsor": "Clay Mathematics Institute",
+      "prize_stated": "$1 million",
+      "prize_amount": 1000000,
+      "prize_currency": "USD",
+      "prize_usd": 1000000,
+      "year_posed": null,
+      "year_note": "Clay page: \"Almost half a century ago, Yang and Mills introduced a remarkable new framework\". No single year stated.",
+      "status": "open",
+      "status_stated": "Clay lists it under \"Unsolved problems\" (page label: Unsolved)",
+      "status_basis": "Clay page label Unsolved. Wikipedia (fetched 2026-12-20) lists a claimed partial proof: \"On 26 October 2026, OpenAI announced an AI-generated proof for the existence portion, but not the mass gap.\"",
+      "category": "mathematical physics",
+      "excerpt": "Experiment and computer simulations suggest the existence of a “mass gap” in the solution to the quantum versions of the Yang-Mills equations. But no proof of this property is known.",
+      "link": "https://www.claymath.org/millennium/yang-mills-the-maths-gap/",
+      "verified_url": "https://www.claymath.org/millennium/yang-mills-the-maths-gap/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Yang%E2%80%93Mills_existence_and_mass_gap",
+      "also_verified": [
+        {
+          "url": "https://www.claymath.org/millennium-problems/",
+          "fact": "prize amount and section label",
+          "quote": "the Board of Directors of CMI designated a $7 million prize fund for the solutions to these problems, with $1 million allocated to the solution of each problem."
+        }
+      ],
+      "notes": "Clay rules page (https://www.claymath.org/millennium-problems/rules/): a proposed solution must be published in a Qualifying Outlet, at least two years must have passed since publication, and it must have received general acceptance in the global mathematics community. CMI does not accept direct submission. A claimed partial proof (existence only) is public, so this is crowded."
+    },
+    {
+      "id": "bakuage-collatz-conjecture",
+      "title": "Collatz conjecture prize (120 million JPY)",
+      "sponsor": "Bakuage Co., Ltd. (MathPrize)",
+      "prize_stated": "120 million JPY",
+      "prize_amount": 120000000,
+      "prize_currency": "JPY",
+      "prize_usd": null,
+      "year_posed": 1937,
+      "year_basis": "Wikipedia: \"It is named after the mathematician Lothar Collatz , who introduced the idea in 1937, two years after receiving his doctorate.\"",
+      "status": "open",
+      "status_stated": "Prize page dated July 7, 2021; change history lists only the first version",
+      "status_basis": "Prize page: \"A prize of 120 million JPY will be paid to those who have revealed the truth of the Collatz conjecture.\" Wikipedia (fetched 2026-12-20): \"The Collatz conjecture is one of the most famous unsolved problems in mathematics .\"",
+      "expires": "2031-07-06",
+      "category": "number theory",
+      "excerpt": "A prize of 120 million JPY will be paid to those who have revealed the truth of the Collatz conjecture. The conjecture is also known as the \\(3x + 1\\) problem or the \\(3n + 1\\) problem. ... Repeatedly applying the function \\(f(x)\\) defined below to any positive integers will eventually result in \\(1\\) .",
+      "link": "https://mathprize.net/posts/collatz-conjecture/",
+      "verified_url": "https://mathprize.net/posts/collatz-conjecture/",
+      "verified_on": "2026-12-20",
+      "wikipedia_url": "https://en.wikipedia.org/wiki/Collatz_conjecture",
+      "also_verified": [
+        {
+          "url": "https://mathprize.net/files/collatz-conjecture-rule-en-20210707-1.pdf",
+          "fact": "amount and validity",
+          "quote": "“Reward” means money of 120,000,000 (one hundred twenty million) JPY being offered by the Host to the Prize Winner ... The period of validity of these Terms shall be from 7/7/2021 to 7/6/2031."
+        }
+      ],
+      "notes": "Terms: the solution must be published in an appropriate journal, two or more years must have elapsed, and it must be accepted by the global mathematical community; the host does not accept direct submissions. No USD figure is stated (the page links a currency converter), so prize_usd is null."
+    },
+    {
+      "id": "eff-coop-100m-digit-prime",
+      "title": "EFF Cooperative Computing Award: first prime with 100,000,000 decimal digits",
+      "sponsor": "Electronic Frontier Foundation",
+      "prize_stated": "$150,000",
+      "prize_amount": 150000,
+      "prize_currency": "USD",
+      "prize_usd": 150000,
+      "year_posed": 1999,
+      "year_basis": "EFF press release \"EFF Offers Cooperative Computing Prizes\" is dated March 30, 1999 (https://www.eff.org/press/releases/eff-offers-cooperative-computing-prizes).",
+      "status": "open",
+      "status_stated": "Listed without an award date (the 1,000,000- and 10,000,000-digit prizes are marked awarded)",
+      "status_basis": "EFF page: \"$150,000 to the first individual or group who discovers a prime number with at least 100,000,000 decimal digits\"",
+      "category": "computation",
+      "excerpt": "EFF will confer prizes of: ... $150,000 to the first individual or group who discovers a prime number with at least 100,000,000 decimal digits ... (Prize money comes from a special donation provided by an individual EFF supporter, earmarked specifically for this project.",
+      "link": "https://www.eff.org/awards/coop",
+      "verified_url": "https://www.eff.org/awards/coop",
+      "verified_on": "2026-12-20",
+      "also_verified": [
+        {
+          "url": "https://www.eff.org/press/releases/eff-offers-cooperative-computing-prizes",
+          "fact": "year announced",
+          "quote": "Press Release March 30, 1999"
+        }
+      ],
+      "notes": "Read the EFF rules page (https://www.eff.org/awards/coop/rules) before any claim; the page says \"Thinking about claiming this award? You MUST read this entire page first!\""
+    },
+    {
+      "id": "eff-coop-1b-digit-prime",
+      "title": "EFF Cooperative Computing Award: first prime with 1,000,000,000 decimal digits",
+      "sponsor": "Electronic Frontier Foundation",
+      "prize_stated": "$250,000",
+      "prize_amount": 250000,
+      "prize_currency": "USD",
+      "prize_usd": 250000,
+      "year_posed": 1999,
+      "year_basis": "EFF press release \"EFF Offers Cooperative Computing Prizes\" is dated March 30, 1999 (https://www.eff.org/press/releases/eff-offers-cooperative-computing-prizes).",
+      "status": "open",
+      "status_stated": "Listed without an award date (the 1,000,000- and 10,000,000-digit prizes are marked awarded)",
+      "status_basis": "EFF page: \"$250,000 to the first individual or group who discovers a prime number with at least 1,000,000,000 decimal digits\"",
+      "category": "computation",
+      "excerpt": "EFF will confer prizes of: ... $250,000 to the first individual or group who discovers a prime number with at least 1,000,000,000 decimal digits ... (Prize money comes from a special donation provided by an individual EFF supporter, earmarked specifically for this project.",
+      "link": "https://www.eff.org/awards/coop",
+      "verified_url": "https://www.eff.org/awards/coop",
+      "verified_on": "2026-12-20",
+      "also_verified": [
+        {
+          "url": "https://www.eff.org/press/releases/eff-offers-cooperative-computing-prizes",
+          "fact": "year announced",
+          "quote": "Press Release March 30, 1999"
+        }
+      ],
+      "notes": "Read the EFF rules page (https://www.eff.org/awards/coop/rules) before any claim."
+    }
+  ]
+}
