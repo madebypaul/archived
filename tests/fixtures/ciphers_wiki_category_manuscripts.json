@@ -1,0 +1,17 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "categorymembers": [
+   {
+    "pageid": 73192,
+    "ns": 0,
+    "title": "Codex Seraphinianus"
+   },
+   {
+    "pageid": 45845,
+    "ns": 0,
+    "title": "Voynich manuscript"
+   }
+  ]
+ }
+}

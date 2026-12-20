@@ -22,11 +22,20 @@ SCORE_FIELDS = (
     "solvable_now",  # did it die for lack of something we now have?
     "proof",  # can a win be verified (bench test, readable plaintext, measured result)?
     "payout",  # prize, bounty or market value
+    "market",  # can ONE person build and sell a product, kit or service from it, and get there first?
     "ownable",  # patentable improvement, or a discovery you can name
     "recognition",  # would a win get public credit?
     "impact",  # tangible benefit (energy, water, cooling, food, waste, knowledge)
     "crowded",  # how many others are already on it (HIGH = crowded = bad)
+    "achievable",  # chance ONE person with modern tools and a modest budget gets a verifiable win
 )
+
+# Sub-scores that may be NULL: cards scored before the field existed. The ranker leaves an
+# unknown value out of the weighted mean for that row (its weight leaves both sums); it is
+# never read as 0 or 50.
+# achievable is NOT inside the weighted mean: it scales the result (see ranking.py). A NULL
+# achievable (cards made before it existed) falls back to solvable_now there.
+NULLABLE_SCORE_FIELDS = ("market", "achievable")
 
 # Derived 0-100 fields the ranker also uses (computed, never stored by the LLM):
 #   uncrowded = 100 - crowded
@@ -35,6 +44,7 @@ RANK_FIELDS = (
     "solvable_now",
     "proof",
     "payout",
+    "market",
     "ownable",
     "recognition",
     "impact",
@@ -43,17 +53,23 @@ RANK_FIELDS = (
 )
 
 # "rank by" options. Weights = BASE + sum of BOOSTS of every selected option.
-# score = round(sum(w[f] * v[f]) / sum(w[f])) over RANK_FIELDS.
+# value = sum(w[f] * v[f]) / sum(w[f]) over RANK_FIELDS (a NULL market is left out of both sums);
+# score = round(value * f(achievable) * f(each picked option)), f(x) = 0.05 + 0.95 * x / 100; see ranking.py.
 BASE_WEIGHTS = {f: 1.0 for f in RANK_FIELDS}
 RANK_BOOSTS: dict[str, dict[str, float]] = {
     "overall": {},
-    "money": {"payout": 1.0},
-    "patent": {"ownable": 1.0},  # + projects flagged obvious_combination get ownable halved
-    "recognition": {"recognition": 1.0, "proof": 0.5},
-    "cheapest": {"cheapness": 1.0},
-    "impact": {"impact": 1.0},
+    # +3 each, so one picked option clearly reorders the board against the achievability factor
+    "money": {"payout": 3.0, "market": 3.0},  # prizes AND build-and-sell
+    "patent": {"ownable": 3.0},  # boost counts only for rows whose payoff is "patent?"; obvious_combination halves ownable
+    "recognition": {"recognition": 3.0, "proof": 1.5},
+    "cheapest": {"cheapness": 3.0},
+    "impact": {"impact": 3.0},
 }
 RANK_OPTIONS = tuple(RANK_BOOSTS)
+# Options whose boost counts only for some rows: option -> the payoff tag a row must carry
+# (its payoff equals the tag, or its payoff list contains it). For every other row the option adds
+# no weight at all, so the weights differ per row.
+CONDITIONAL_BOOSTS: dict[str, str] = {"patent": "patent?"}
 
 DIFFICULTY = ("easy", "medium", "hard", "extreme")
 # easy    = a weekend, known methods
@@ -61,7 +77,10 @@ DIFFICULTY = ("easy", "medium", "hard", "extreme")
 # hard    = months, expert knowledge or equipment
 # extreme = experts have tried and failed; a long shot
 
-PAYOFF = ("patent?", "prize", "name it", "build")
+PAYOFF = ("patent?", "prize", "name it", "build", "sell")
+# patent? = a patentable improvement might exist; prize = a documented cash prize or bounty;
+# name it = a discovery you can name and publish; build = something useful to build and use;
+# sell = make it and sell it (a product, kit or service one person can sell).
 
 WHY_DIED = (
     "MISSING_ENABLER",  # sensing, control, simulation, materials, fabrication, compute
@@ -71,8 +90,16 @@ WHY_DIED = (
     "UNKNOWN",
 )
 
-STATUSES = ("new", "starred", "skipped", "working", "solved", "dead")
+STATUSES = ("new", "skipped", "working", "solved", "dead")
 HIDDEN_STATUSES = ("skipped", "dead")  # sink off the board, stay in the database
+# The star is a flag beside the status (my_status.starred), so a project can be working AND starred.
+# "starred" was a status before schema 3. It is still accepted wherever a status is set
+# (db.set_status, POST /api/status, `archived status ID starred`) as an alias: it stars the
+# project and leaves its status unchanged.
+STAR_STATUS_ALIAS = "starred"
+
+# A row with one of these statuses is never the board's NEXT pick (the ranker still lists it).
+NOT_NEXT_STATUSES = ("solved", "skipped", "dead")
 
 STAGES = ("code", "ollama", "llm", "verified")
 
@@ -84,7 +111,8 @@ class RawRecord:
     source: str  # one of SOURCES
     source_id: str  # stable id from the source itself, e.g. "US-1781541-A"
     title: str
-    year: int | None  # patent: grant year; cipher: year written; plate: year taken; prize: year first posed
+    year: int | None  # patent: grant year; cipher: year written; plate: year taken; prize: year first posed.
+    # BCE years are negative ints (-1800 = 1800 BCE); None = the source states no year.
     link: str  # URL of the real source record, built only from stored ids
     excerpt: str = ""  # the text the scorer reads (OCR excerpt, description...)
     category: str | None = None  # source-specific category, e.g. "cooling"
@@ -112,7 +140,10 @@ class ScoreCard:
     first_test: str  # cheapest simulation / bench check
     physics_risk: str  # one line
     obvious_combination: bool = False  # "old device + sensors/AI" with no specific mechanism
+    market: int | None = None  # 0-100 build-and-sell score; None = unknown (cards made before it existed)
+    achievable: int | None = None  # 0-100 chance one person gets a verifiable win; None = unknown (old cards)
+    summary: str = ""  # 2-3 plain-English sentences: what it is, why it may be doable now ("" = none)
     evidence: dict[str, Any] = field(default_factory=dict)  # per-field reasons + code signals + verify sources
-    model: str = ""  # e.g. "claude-haiku-5-5", "code", "claude-sonnet-5-5"
+    model: str = ""  # e.g. "claude-haiku-5-5", "code"
     prompt_version: str = ""
     stage: str = "llm"  # one of STAGES

@@ -1,0 +1,42 @@
+{
+ "batchcomplete": true,
+ "query": {
+  "categorymembers": [
+   {
+    "pageid": 449381,
+    "ns": 0,
+    "title": "List of ciphertexts"
+   },
+   {
+    "pageid": 37753913,
+    "ns": 0,
+    "title": "D-Day carrier pigeon cipher"
+   },
+   {
+    "pageid": 48515141,
+    "ns": 0,
+    "title": "Henry Debosnys"
+   },
+   {
+    "pageid": 6196386,
+    "ns": 0,
+    "title": "Olivier Levasseur"
+   },
+   {
+    "pageid": 62214624,
+    "ns": 0,
+    "title": "The Secret (treasure hunt)"
+   },
+   {
+    "pageid": 30873666,
+    "ns": 0,
+    "title": "Shugborough inscription"
+   },
+   {
+    "pageid": 45845,
+    "ns": 0,
+    "title": "Voynich manuscript"
+   }
+  ]
+ }
+}

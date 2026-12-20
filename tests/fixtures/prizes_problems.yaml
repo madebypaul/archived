@@ -1,0 +1,197 @@
+# Excerpt of data/problems.yaml from https://github.com/teorth/erdosproblems
+# (Erdős problems database, Bloom & Tao, Apache-2.0), fetched 2026-12-20. Unmodified entries.
+
+- number: "1"
+  prize: "$500"
+  informal_status:
+    state: "disproved"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "Lean"
+    last_update: "2026-09-03"
+  status:
+    state: "disproved (Lean)"
+    last_update: "2026-09-03"
+  oeis: ["A276661"]
+  formalized:
+    state: "yes"
+    last_update: "2025-08-31"
+  forum:
+    posts: 6
+    proof_claims: 4
+    proof_claim_posts: 6
+  tags: ["number theory", "additive combinatorics"]
+
+- number: "3"
+  prize: "$5000"
+  informal_status:
+    state: "open"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "Lean"
+    last_update: "2026-10-16"
+    url: "https://github.com/openai/math/blob/adc7f1241b42e322a6451854ab7e4b4c146bf78a/lean/OAI/Combinatorics/Progressions/Results/Conclusions.lean#L38"
+    note: "Linked as the formal proof of erdos_3 in formal-conjectures (#6898). Not
+      yet digested by a human reader, so the informal status remains open."
+  status:
+    state: "open (Lean)"
+    last_update: "2026-10-16"
+  oeis: ["A003002", "A003003", "A003004", "A003005"]
+  formalized:
+    state: "yes"
+    last_update: "2025-08-31"
+  forum:
+    posts: 2
+  tags: ["number theory", "additive combinatorics", "arithmetic progressions"]
+
+- number: "7"
+  prize: "$25"
+  informal_status:
+    state: "verifiable"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "verifiable"
+    last_update: "2025-08-31"
+  oeis: ["A399152"]
+  formalized:
+    state: "yes"
+    last_update: "2026-04-20"
+  forum:
+    posts: 23
+  tags: ["number theory", "covering systems"]
+
+- number: "14"
+  prize: "no"
+  informal_status:
+    state: "solved"
+    last_update: "2026-10-15"
+  formal_status:
+    state: "Lean"
+    last_update: "2026-11-29"
+    url: "https://palomar-registry.org/entry.html?id=PALOMAR-2026-11-27-000033"
+    note: "Linked via formal_proof annotations in google-deepmind/formal-conjectures
+      (FormalConjectures/ErdosProblems/14.lean, erdos_14.parts.i, erdos_14.parts.ii)."
+  status:
+    state: "solved (Lean)"
+    last_update: "2026-11-29"
+  oeis: ["A143824", "A402845"]
+  formalized:
+    state: "yes"
+    last_update: "2025-11-02"
+  forum:
+    posts: 2
+    proof_claims: 2
+  tags: ["number theory", "sidon sets", "additive combinatorics"]
+
+- number: "20"
+  prize: "$1000"
+  informal_status:
+    state: "open"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "open"
+    last_update: "2025-08-31"
+  oeis: ["A332077"]
+  formalized:
+    state: "yes"
+    last_update: "2025-08-31"
+  forum:
+    posts: 13
+  comments: "sunflower conjecture"
+  tags: ["combinatorics"]
+
+- number: "82"
+  prize: "no"
+  informal_status:
+    state: "open"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "open"
+    last_update: "2025-08-31"
+  oeis: ["A120414", "A390256", "A390257", "A390919", "A392636", "A394400", "A394462",
+    "A394539", "A394563", "A394564", "A394573", "A394574", "A394930", "A394933"]
+  formalized:
+    state: "yes"
+    last_update: "2026-01-17"
+  forum:
+    posts: 24
+  tags: ["graph theory"]
+
+- number: "89"
+  prize: "$500"
+  informal_status:
+    state: "open"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "open"
+    last_update: "2025-08-31"
+  oeis: ["A186704", "A131628"]
+  formalized:
+    state: "yes"
+    last_update: "2025-10-24"
+  comments: "Erdős distance problem"
+  tags: ["geometry", "distances"]
+
+- number: "474"
+  prize: "$100"
+  informal_status:
+    state: "not provable"
+    last_update: "2025-10-01"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "not provable"
+    last_update: "2025-10-01"
+  oeis: ["N/A"]
+  formalized:
+    state: "no"
+    last_update: "2025-08-31"
+  forum:
+    posts: 2
+  tags: ["set theory", "ramsey theory"]
+
+- number: "647"
+  prize: "£25"
+  informal_status:
+    state: "verifiable"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "verifiable"
+    last_update: "2025-08-31"
+  oeis: ["A062249", "A087280", "A400986"]
+  formalized:
+    state: "yes"
+    last_update: "2025-10-13"
+  forum:
+    posts: 18
+  tags: ["number theory"]
+
+- number: "710"
+  prize: "₹2000"
+  informal_status:
+    state: "open"
+    last_update: "2025-08-31"
+  formal_status:
+    state: "unformalized"
+  status:
+    state: "open"
+    last_update: "2025-08-31"
+  oeis: ["A390246"]
+  formalized:
+    state: "yes"
+    last_update: "2026-10-20"
+  forum:
+    posts: 7
+    proof_claims: 2
+    proof_claim_posts: 4
+  tags: ["number theory"]

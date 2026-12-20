@@ -1,0 +1,5 @@
+kic,ra,dec,B,rms,delta_b,asas_id,asas_type,period,delta_v,url,notes
+K7797807,280.03397,43.5762,9.74,0.18,0.7,NA,NA,NA,NA,https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=165,Tang (2012) thesis Table 7.2 row
+K11229003,282.87552,48.9119,12.46,0.55,1.18,185130+4854.7,MIRA,396,6.16,https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=165,Tang (2012) thesis Table 7.2 row
+K7662831,283.16208,43.3878,12.41,0.23,0.64,NA,NA,NA,NA,,row with no link on purpose (prefilter must drop it)
+,283.25914,42.8456,12.07,0.21,0.7,NA,NA,NA,NA,https://dasch.cfa.harvard.edu/publications/thesis_bound_20120510.pdf#page=165,row with no id on purpose (importer must skip it)

@@ -39,6 +39,7 @@ archived/
   web/index.html       ui: the single-file leaderboard
   sources/patents.py   source agent        sources/ciphers.py   source agent
   sources/prizes.py    source agent        sources/skyplates.py source agent
+  sources/patents_cache.py  one-time compact BigQuery table for patents (not a Source)
   sources/data/*.json  verified seed files (source agents)
 tests/                 each owner tests its own part (pytest, no network by default)
 ```
@@ -53,8 +54,14 @@ Tables:
   extra_json, drop_reason NULL, fetched_at, UNIQUE(source, source_id))`
 - `scores(id PK, project_id FK, <SCORE_FIELDS> INTEGER 0-100, cost_usd, difficulty,
   payoff, why_it_died, what_changed, why_line, first_test, physics_risk,
-  obvious_combination INTEGER, evidence_json, model, prompt_version, stage, scored_at)`
-- `my_status(project_id PK FK, status, note, updated_at)`
+  summary TEXT NOT NULL DEFAULT '', obvious_combination INTEGER, evidence_json, model,
+  prompt_version, stage, scored_at)`. `market` and `achievable` (both in SCORE_FIELDS) are the
+  nullable sub-scores: NULL on cards scored before they existed. `achievable` = the chance one person
+  with modern tools and a modest budget gets a verifiable win; it scales the rank (below).
+  Dropped projects are stored lean (`db.lean_extra`, `db.compact`): no excerpt, a trimmed `extra_json`.
+- `my_status(project_id PK FK, status, note, updated_at, starred INTEGER NOT NULL DEFAULT 0)`:
+  `status` is one of `models.STATUSES` (new, skipped, working, solved, dead); `starred` is the
+  star, a flag beside the status (a project can be working AND starred)
 - `source_state(source PK, state_json, updated_at)`
 - `runs(id PK, started_at, command, max_calls, calls_used, notes)`
 
@@ -63,11 +70,15 @@ Tables:
 connect(path: Path | None = None) -> sqlite3.Connection   # creates findings/ + schema
 upsert_project(conn, rec: RawRecord, drop_reason: str | None = None) -> tuple[int, bool]  # (id, is_new)
 get_project(conn, project_id: int) -> dict | None
-projects_to_score(conn, prompt_version: str, limit: int, source: str | None = None) -> list[dict]
+projects_to_score(conn, prompt_version: str | Collection[str], limit: int, source: str | None = None,
+                  *, unscored_only=False, first_ids=()) -> list[dict]   # first_ids first, then the queue
 save_score(conn, card: ScoreCard) -> int
 latest_score(conn, project_id: int) -> dict | None
-board(conn, include_hidden: bool = False) -> list[dict]     # see board row below
+board(conn, include_hidden: bool = False, starred_only: bool = False) -> list[dict]  # see board row below
 set_status(conn, project_id: int, status: str, note: str | None = None) -> None
+                                                            # status "starred" = alias: stars it, status stays
+set_star(conn, project_id: int, starred: bool) -> None     # KeyError for an unknown id
+get_status(conn, project_id: int) -> dict                  # {status, note, starred}
 get_source_state(conn, source: str) -> dict
 set_source_state(conn, source: str, state: dict) -> None
 start_run(conn, command: str, max_calls: int) -> int
@@ -75,32 +86,83 @@ add_calls(conn, run_id: int, n: int = 1) -> int            # returns calls used 
 counts(conn) -> dict                                        # scanned, dropped, scored, ranked
 ```
 
+Migration: `connect()` brings a database made by older code up to date in place
+(`PRAGMA table_info`, then `ALTER TABLE ADD COLUMN`; `db.MIGRATIONS` lists the columns,
+`PRAGMA user_version` is `db.SCHEMA_VERSION`, now 4). It only adds columns, never drops or
+rewrites a row: old cards get `market` and `achievable` NULL and `summary` "", old status rows `starred` 0.
+One data step follows (`db.migrate_star`, idempotent, run on every connect): a row with the
+old status `starred` becomes `starred = 1`, status `new` (note and updated_at kept).
+
+`source_state` also holds one reserved row, `_pipeline` (pending Message Batches);
+it is not a source and the server/UI ignore it.
+
+`RawRecord.year`: BCE years are negative ints (`-1800` = 1800 BCE); `None` = the
+source states no year. Displays write them as `1800 BCE`.
+
 Board row (one per non-dropped project that has a scorecard):
 ```json
 {"id": 1, "source": "patents", "source_label": "PATENT", "source_id": "US-1781541-A",
- "title": "...", "year": 1930, "link": "https://...", "excerpt": "...", "category": "cooling",
- "solvable_now": 80, "proof": 70, "payout": 40, "ownable": 50, "recognition": 30,
- "impact": 60, "crowded": 20, "cost_usd": 140, "difficulty": "easy", "payoff": "build",
+ "title": "...", "year": 1930, "link": "https://...", "excerpt": "...", "summary": "...",
+ "category": "cooling", "solvable_now": 80, "proof": 70, "payout": 40, "market": 55,
+ "ownable": 50, "recognition": 30, "impact": 60, "crowded": 20, "cost_usd": 140,
+ "difficulty": "easy", "payoff": "build",
  "why_it_died": "MISSING_ENABLER", "what_changed": "...", "why_line": "...",
  "first_test": "...", "physics_risk": "...", "obvious_combination": false,
  "evidence": {}, "stage": "llm", "model": "claude-haiku-5-5",
- "status": "new", "note": null}
+ "status": "new", "note": null, "starred": false}
 ```
+
+`market` is an int 0-100 or `null` (a card scored before market existed). `summary` is 2-3
+plain-English sentences from the scorer, or `""` (old cards and code-only cards): displays
+fall back to the excerpt. Scorer text, the summary included, has every URL removed (any
+`scheme://`, `www.`, protocol-relative `//host.tld`, `javascript:` / `vbscript:` / `data:` /
+`file:`). Briefs and the starred export also escape model text (`[ ] < > \` and backticks), so
+it can never form a markdown link, image, raw HTML, autolink or code span.
 
 ## Ranking (`ranking.py`, mirrored in JS from `/api/weights`)
 
 - Fields: `models.RANK_FIELDS`. `uncrowded = 100 - crowded`.
-  `cheapness = 100` at $0, `~50` at $1,000, `0` at $10,000+ (log10 scale, clamp);
-  unknown cost -> 50.
+  `cheapness = clamp(200 - 50*log10(cost_usd), 0, 100)`: 100 at $100 or less
+  (cost <= 0 -> 100), 50 at $1,000, 0 at $10,000+; unknown cost -> 50.
+  `/api/weights` carries the constants (`cheapness.at_1usd`, `per_decade`, `unknown`)
+  and the server adds each row's exact Python `cheapness` to `/api/board` rows, so the
+  browser ranks with the same float.
 - Selected options (any combination of `models.RANK_OPTIONS`, empty = overall):
   `weights = BASE_WEIGHTS + sum(RANK_BOOSTS[opt])`.
-  `score = round(sum(w*v) / sum(w))`.
-- `patent` selected and `obvious_combination` true -> `ownable` halved before scoring.
-- Ties: higher `proof`, then lower `cost_usd` (unknown last), then title A-Z.
+  `value = sum(w*v) / sum(w)` over RANK_FIELDS (`achievable` is not in the mean);
+  `a = achievable`, or `solvable_now` when `achievable` is NULL / missing / not a finite number
+  (clamped to 0-100); `score = round_half_up(value * f(a) * f(option value) for each picked option)`, `f(x) = 0.05 + 0.95 * x / 100`, where
+  an option's value is the boost-weighted mean of its own fields (0 for `patent` on a row without `patent?`), and
+  `round_half_up(x) = floor(x + 0.5)` (the same as JS `Math.round`; Python's banker's `round()` is
+  NOT used). `rank()` also returns `achievable_used` (= a). `ranking.SCORE_EXPLAIN` is the one-line
+  reason shown beside the score ("score = value × achievability: ...").
+- Each option adds +3 to its fields (`recognition` also +1.5 to `proof`), so one picked option
+  clearly reorders the board against the achievability factor.
+  `money` boosts both `payout` and `market`: prizes AND build-and-sell.
+- Unknown `market` (NULL): left out of that row's weighted mean, its weight removed from
+  both sums. Never read as 0 or 50. (Raw rows: a value is read as Python `float()` reads text,
+  in the JS mirror too; a market that is not a finite number is unknown, any other sub-score
+  that is not a finite number counts as 0.)
+- `patent` selected: its `ownable` boost counts only for rows whose `payoff` is (or lists)
+  `patent?` (`models.CONDITIONAL_BOOSTS`; the weights differ per row). With `obvious_combination`
+  true, `ownable` is also halved before scoring (`market` is never halved).
+- Ties: higher score, higher `achievable_used`, higher `proof`, then lower `cost_usd` (unknown
+  last), then title A-Z.
 - Filters: `sources` (set), `years` (from, to inclusive; unknown year excluded only
-  when a range is set), `difficulty` (set), `budget` (`<1k`: cost <= 1000 or unknown;
-  `any`), `category` (only when exactly one source is selected), text search over
-  title/why_line/excerpt. Hidden statuses (`skipped`, `dead`) excluded unless asked.
+  when a range is set), `difficulty` (set), `budget_min` / `budget_max` (USD, both
+  inclusive), `category` (only when exactly one source is selected), text search over
+  title/why_line/summary/excerpt/source_id (case-insensitive), `starred_only` (true keeps rows whose `starred` is exactly true; a
+  non-boolean raises `ValueError`). Hidden statuses (`skipped`, `dead`) excluded unless asked,
+  starred or not.
+- Budget: each bound is a non-negative number or None (text such as `500`, `$1,000`,
+  `2500.5` is accepted). Both None = no budget filter, unknown-cost rows KEPT. Either bound
+  set = unknown-cost rows EXCLUDED, and so is every cost outside the range. `min > max` is
+  swapped, like years. Negative or non-numeric values raise `ValueError`. The old `budget`
+  key (`"<1k"`) raises a `ValueError` naming the new keys (`"any"` is accepted as a no-op).
+- The filters dict (CLI -> `run_verify` -> `rank`, and `ranking.make_filters`) has the keys
+  `sources`, `years` `(from, to)`, `difficulty`, `budget_min`, `budget_max`, `category`,
+  `search`, `include_hidden`. Years as text: `1800-1950`, `1900-`, `-1950` (= up to 1950),
+  `1900`, and BCE as `500BCE-1950` or `-500..1950`.
 - `rank(rows, options, filters) -> list[dict]` adds `score` and `rank` keys.
 
 ## Pipeline (`pipeline/`)
@@ -111,9 +173,15 @@ Stages, each result saved so nothing re-runs:
 1. **ollama** (optional, only if `OLLAMA_URL` answers): "is this junk?" yes/no with
    reason for borderline records. Counts toward `--max-calls`.
 2. **llm scorecard**: one call per record returns the whole ScoreCard (structured
-   JSON, strict schema). Code signals from `source.code_signals` are given to the
-   model as facts and stored in evidence. Default model `claude-haiku-5-5`, low effort.
-3. **verify** (`archived verify --top 10 [filters]`): a Sonnet 5.5 agent with web
+   JSON, strict schema), including `market` (can ONE person build and sell a product,
+   kit or service from it, and get there first?) and `summary` (2-3 plain-English
+   sentences, at most about 420 characters, URLs removed). Payoff labels: `patent?`,
+   `prize`, `name it`, `build`, `sell` (make it and sell it). Code signals from
+   `source.code_signals` are given to the model as facts and stored in evidence.
+   Default model `claude-haiku-5-5`, low effort.
+   A `None` code signal means unknown (never 0 or false); a non-USD prize has
+   `prize_usd = None` plus `prize_amount` and `prize_currency` (no invented exchange rate).
+3. **verify** (`archived verify --top 10 [filters]`): a Haiku agent (effort medium) with web
    search checks the top N for the chosen filters: crowded, recognition, prize
    reality, prior art, difficulty. Writes a new card with `stage="verified"` and the
    evidence URLs it actually found. Never touches `projects.link`.
@@ -125,50 +193,114 @@ Scorer backends (`ARCHIVED_SCORER`):
   scoring uses the user's Claude subscription. Validate the JSON strictly.
 - `ollama`: local model via `OLLAMA_URL` (`/api/chat` with `format` = JSON schema).
 - `none`: code-only scorecard (stage `code`) from code signals with conservative
-  defaults, so the board works with no AI at all.
+  defaults, so the board works with no AI at all. Its `market` is 40 for an expired patent
+  (`patent_expired` signal), else 30 with reason "unknown"; its `summary` is always "".
 
-`PROMPT_VERSION` constant; bump it when the rubric changes.
+`PROMPT_VERSION` constant; bump it when the rubric changes (now `score-v4-2026-12-20`:
+achievable; v3 added market, sell, summary). Cards of `ACCEPTED_PROMPT_VERSIONS` (v4 and v3) count
+as current, so `archived score` does not re-score the board; `archived score --top N [--rank-by ...
+filters]` re-scores only the top N rows whose `achievable` is NULL (respecting `--max-calls`).
+Stage 2 order: what a find-more/import run just kept first, then the backlog (one source: its queue
+order, patents spread over category/5-year buckets by a code-only priority and `sha256(source_id)`;
+all sources: round-robin across sources). A Message Batch
+still pending from an older prompt version is collected with no new call: its paid results are
+checked against what that prompt asked for (`market` may be missing -> NULL, `summary` "") and
+saved with their own `prompt_version`; an unusable item is not retried there (the queue scores
+it with the current prompt).
 
 ## CLI
 
 ```
 archived find-more [--source S] [--limit 100] [--max-calls 25]   # fetch -> stages 0-2
 archived import --source S FILE [--max-calls 25]                  # local bulk file -> stages 0-2
-archived score [--max-calls 25]                                    # (re)score unscored records
+archived score [--source S] [--max-calls 25]                       # score records without a card
+archived score --top N [--rank-by ...] [...filters] [--max-calls 25]  # re-score the top N rows lacking achievable
+archived retitle --source patents                                  # derived patent titles + queue keys, code only
+archived compact-db                                                # lean dropped rows + VACUUM, code only
 archived verify [--top 10] [--rank-by money,recognition] [...filters]
-archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget 1k|any]
+archived top [--n 10] [--rank-by ...] [--source ...] [--years 1800-1950] [--difficulty easy,medium] [--budget-min USD] [--budget-max USD] [--starred]
 archived brief ID                                                  # findings/briefs/<id>-<slug>.md
 archived export-starred                                            # findings/starred.md
 archived serve [--port 8787]                                       # 127.0.0.1 only
+archived status ID STATUS [--note TEXT]                            # extra: new/skipped/working/solved/dead
+archived star ID [--off]                                           # extra: the star flag (status stays)
+archived counts                                                    # extra: scanned/dropped/scored/ranked
+archived patents build-cache [--project P] [--dataset archived_cache] [--table patents_compact]
+                             [--location US] [--max-gb GB] [--dry-run] [--yes]   # one-time patents cache
 ```
+`top` and `verify` also take `--category C`, `--search TEXT`, `--all` (include
+skipped/dead) and `--starred` (starred only). `archived status ID starred` still works: it is
+`archived star ID` (the status stays). `--budget-min` / `--budget-max` take US dollars (`500`, `1,000`, `$250`); the
+old `--budget` is refused with a usage error (exit 2) that names the new flags. Exit codes:
+0 ok, 1 error (incl. source unavailable), 2 bad usage, 3 a part or package is missing.
 
 ## Server (`server.py`, bind 127.0.0.1)
 
 - `GET /` -> `web/index.html`
-- `GET /api/board?include_hidden=0` -> board rows
+- `GET /api/board?include_hidden=0` -> board rows. Optional `budget_min` / `budget_max`
+  (USD, inclusive) filter the rows like the ranker does (either bound drops unknown cost);
+  `starred_only=1` keeps starred rows only (skipped/dead still need `include_hidden=1`);
+  rows stay in id order. A bad bound, or the old `budget` param, is a 422.
 - `GET /api/weights` -> `{base, boosts, rank_fields, options, difficulty, sources, source_labels, categories}`
+  (+ `cheapness`, `achievable`, `conditional_boosts`, `explain`, `hidden_statuses`, `rounding`; `budget_limit_usd` is gone)
 - `GET /api/counts`
-- `POST /api/status {id, status, note?}`
+- `POST /api/status {id, status, note?}` -> `{id, status, note, starred}`. Status `starred` is
+  an alias: it sets the star and leaves the status unchanged.
+- `POST /api/star {id, starred}` (starred a JSON boolean) -> `{id, status, note, starred}`;
+  404 for an unknown id, 422 for a bad body
 - `POST /api/find-more {source?, limit?, max_calls?}` -> runs the pipeline in a
   background task; `GET /api/jobs/{id}` for progress
 - `GET /api/brief/{id}` -> writes + returns the brief markdown
-- `POST /api/export-starred` -> writes `findings/starred.md`
+- `POST /api/export-starred` -> writes `findings/starred.md` (every starred project, whatever its
+  status)
+- Extras: `GET /api/jobs` (recent jobs, so a reloaded page resumes), `?format=json`
+  on `/api/brief/{id}`. Local-only guards: Host must be 127.0.0.1/localhost, no
+  cross-site `/api/` requests, JSON-only same-origin POSTs, strict CSP.
 
-## UI (`web/index.html`): a leaderboard with a filter, nothing else
+## UI (`web/index.html`): a leaderboard with a filter, and a page per project
 
-Match `docs/mockup.html` (sample rows there are fake; the real page reads the API).
-- Monochrome, monospace, 1px borders, no gradients, no popups, lots of space.
-  Dark default `#111` / `#e6e6e6`; tiny moon toggle for light. Wordmark `archived_`.
-- Filter lines (text toggles): rank by (pick any) | source | years from-to |
-  difficulty (pick any) | budget | category (only when one source is picked).
-  Filters persist in localStorage. `/` focuses search.
-- Columns: # | SCORE | PROJECT | YEAR | SOURCE | LEVEL | WHY | COST | PAYOFF.
-- Row 1 boxed and tagged `NEXT`. Re-rank instantly in the browser on any change.
-- Click a row to expand: source id + link, excerpt, why it died + what changed,
-  physics risk, first test, prior-art links (Google Patents / GitHub / Scholar
-  searches built from the title), evidence, star / skip / working / solved / dead,
-  private note, SOLVE (brief).
-- Footer: `N scanned · N ranked · findings/ is private` and `FIND MORE (next 100)`.
+`docs/mockup.html` (board + filter) and `docs/mockup-detail.html` (project page) are the
+approved mockups, with fake rows; where they differ, this section wins.
+- Dark only (`#111` / `#e6e6e6` and greys), no light mode or theme toggle. Monospace,
+  1px lines, no rounded corners, shadows, gradients, colour accents, icons or emoji,
+  no popups. Buttons keep their 1px border. Wordmark `archived_`, search at top right.
+- Filter frame (the one outlined box on the page): rank by (pick any; none = best
+  overall) | source | years from / to | level (pick any) | budget $min / $max |
+  category (only when one source is picked). An empty budget field means no limit;
+  a bound hides unknown cost and is sent as `budget_min` / `budget_max`. Budget fields
+  take whole dollars up to $99,999 (`$` and `,` are fine, cents are dropped); anything
+  else is refused, never rewritten into another number. A `starred only` checkbox
+  (under search) keeps starred projects only. Esc in a
+  field undoes the edit. The frame's bottom line says `nothing set` or `N set · reset`. Filters persist
+  in localStorage. `/` focuses search.
+- Columns: # | SCORE | PROJECT | SOURCE (`source · year`) | LEVEL | COST | PAYOFF.
+  Approximate years show as `~1700` with the source wording on hover. The SCORE header
+  and the status line carry `/api/weights` `explain` (`ranking.SCORE_EXPLAIN`) as a tooltip.
+- Each row ends in a star toggle (`☆` off, dim / `★` on, no box, `aria-pressed`,
+  `aria-label="star"`) that posts `/api/star` and never opens the project page. `NEXT` and
+  the large row 1 style go to the first row whose status is not solved, skipped or dead
+  (`models.NOT_NEXT_STATUSES`), as in `archived top`.
+- No box, border or outline around any project row, row 1 included (it is larger and
+  tagged `NEXT`). Each row is one `<a href="#/p/ID">`: a click anywhere on it, or Enter,
+  opens the project page. Hover shows only a faint background and a title underline;
+  keyboard focus only the title underline (no tint on an opened or focused row). Row 1's
+  title wraps to two lines before it is cut.
+  Re-rank instantly in the browser on any change.
+- Project page (`#/p/ID`, Esc or `← board` goes back to the same scroll spot, also after
+  a reload; focus returns to the row, or the row now in its place if it left the board): title,
+  meta line, big score; WHAT IT IS (the summary; when it is empty, the excerpt under a
+  dim `from the source` label; nothing is invented), WHY NOBODY DID IT, FIRST TEST,
+  SCORES (an `achievable` bar first, a dash and a dim `est. from solvable now` when the card has
+  none, then the sub-score bars), SOURCE (record link, prior-art links: Google Patents / GitHub / Scholar
+  searches built from the title), STATUS (new / working / solved / skip /
+  dead + private note; the star is its own toggle next to the title), then `SOLVE BRIEF` and `copy text` (copies the brief markdown,
+  shows `copied`), then `show evidence` (folded by default; empty values and the run's
+  `call` telemetry are left out). Links come only from verified sources, URL code
+  signals and the record's own link, matched exactly (only the host's case, a trailing
+  slash and the fragment may differ).
+- Footer: `N scanned · N ranked · findings/ is private`, `N unscored · score`,
+  `N starred · export`, and `FIND MORE`; job progress on its own line under it. One job
+  at a time: a second click while a job starts or runs does nothing.
 - Escape every string from the API (no innerHTML with raw data).
 
 ## Sources
@@ -188,6 +320,28 @@ with the exact setup step.
   business methods, pure software). Pre-1970 patents have no abstract: excerpt from
   OCR description/claims. `import_file` accepts CSV/JSON/JSONL/Parquet with
   documented columns. Link from the stored publication number only.
+  - **Compact cache** (optional, `archived/sources/patents_cache.py`):
+    `archived patents build-cache` runs ONE `CREATE OR REPLACE TABLE ... CLUSTER BY
+    grant_date AS SELECT` from the public table with the source's exact scope
+    (`patents.scope_where`: US, kind A, grant date 1880-01-01..1995-12-31). Columns:
+    `publication_number, grant_date, filing_date, priority_date, title` (English),
+    `cpc_codes` (ARRAY<STRING>), `cpc_first`, `abstract` (the English abstract) and
+    `description` (`SUBSTR(..., 1, 6000)` of the English description): the same text, from the
+    same SQL expressions, that the public text stage reads (`DESCRIPTION_CHARS`). Cost guard:
+    the SELECT is always dry-run first and printed at $6.25/TiB (first 1 TiB/month free);
+    refuse above `--max-gb` (default `ARCHIVED_BQ_MAX_GB`); y/N confirmation unless `--yes`
+    (refuse when stdin is not a TTY); the job's `maximum_bytes_billed` = dry run + 10%, never
+    above `--max-gb`; `--dry-run` prints the estimate and the SQL and creates nothing. Exit 1
+    when it refuses. A GB cap (`--max-gb` or `ARCHIVED_BQ_MAX_GB`) must be a finite number above
+    0 whose bytes fit an INT64 (`inf`, `nan`, `1e300` are refused: exit 2 for the flag, exit 1
+    "source unavailable" for the env value, as for any bad env value).
+  - `ARCHIVED_BQ_CACHE_TABLE=project.dataset.table`: when set, `fetch` runs one query on that
+    table with the same stage-1 filters and cursor (dry-run first, capped by
+    `ARCHIVED_BQ_MAX_GB`) and builds the records from its `abstract` and `description` exactly
+    as the public path does: the same records, excerpts and links. No claims stage (a patent with
+    neither text gets no excerpt). A table built by older code (a `text` column) is refused with
+    the rebuild step. Unset: the public two-stage fetch, unchanged. `source_state.last_fetch.table`
+    is `cache` or `public`.
 - **ciphers**: historical unsolved ciphers / encrypted documents. Real sources only
   (e.g. Wikipedia category/list pages via the MediaWiki API, public cipher archives).
   Code signals: has_wikipedia, prize_usd if a documented prize exists, length.
